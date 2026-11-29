@@ -1,4 +1,4 @@
-import { CaptureActions } from '../ui/CaptureActions.tsx'
+import { CaptureActions, captureShortcutModifier } from '../ui/CaptureActions.tsx'
 import { finishCapturedDraft, openDraftInWriting, savedDraftRecord } from './captureHandoff.ts'
 import { writingForCapturedNote } from '../writing/capture.ts'
 import { FolderExplorer } from '../reading/FolderExplorer.tsx'
@@ -420,7 +420,6 @@ function Today({ captureRef, hash, panelEditing, resumeDraft }: { panelEditing: 
     } catch (failure) { if (current()) setError(savedDraftRecord('draft', submitted) ? 'Your thought is saved. Choose Open full editor to retry. ' + message(failure) : message(failure)) }
     finally { expanding.current = false; setSaving(false) }
   }
-  const shortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
   return <div className="knowledge-today">
     <section className="knowledge-capture" hidden={panelEditing}>
       <header className="knowledge-today-heading"><div>
@@ -452,7 +451,7 @@ function Today({ captureRef, hash, panelEditing, resumeDraft }: { panelEditing: 
           {(otherDraft || staged) && <button type="button" className="knowledge-text-button" onClick={event => resumeDraft(event.currentTarget)}>Resume panel draft</button>}
           <a href="#/write">Writing studio <ArrowUpRight size={13} aria-hidden="true" /></a>
         </div>
-        <span><kbd>{shortcut}</kbd><kbd>↵</kbd> Save thought</span>
+        <span><kbd>{captureShortcutModifier()}</kbd><kbd>↵</kbd> Save thought</span>
       </div>
       {error && <p className="knowledge-error" role="alert">{error}</p>}
       {saved && <p key={saved} className="knowledge-saved" role="status"><Check size={16} />Saved to your record.

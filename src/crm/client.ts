@@ -91,19 +91,22 @@ export function useCrmQuery<T>(
   continuityKey: string | null = path,
 ) {
   const scope = workspaceScope()
-  const [state, setState] = useState({ path, continuityKey, scope, data: initial, loading: !!path, error: '' }), [epoch, setEpoch] = useState(0)
+  const [state, setState] = useState({ path, dataPath: null as string | null, continuityKey, scope, data: initial, loading: !!path, error: '' }), [epoch, setEpoch] = useState(0)
   const serial = useRef(0), initialRef = useRef(initial); initialRef.current = initial
   useEffect(() => { const changed = () => setEpoch((value) => value + 1); window.addEventListener(CHANGED, changed); const unsubscribe = subscribeRepo((change) => { if (change.type === 'kv' && (change.keys.includes('crm.v1') || change.keys.includes('writing.v1')) || change.type === 'import' || change.type === 'wipe') changed() }); return () => { window.removeEventListener(CHANGED, changed); unsubscribe() } }, [])
   useEffect(() => {
     if (!path) return
     const id = ++serial.current, controller = new AbortController(), queryScope = workspaceScope()
-    setState((old) => ({ path, continuityKey, scope: queryScope, data: old.continuityKey === continuityKey && old.scope?.store === queryScope?.store && old.scope?.generation === queryScope?.generation ? old.data : initialRef.current, loading: true, error: '' }))
-    void load(path, { signal: controller.signal }).then((data) => { if (!controller.signal.aborted && serial.current === id) setState({ path, continuityKey, scope: queryScope, data, loading: false, error: '' }) }).catch((cause) => { if (!controller.signal.aborted && serial.current === id) setState({ path, continuityKey, scope: queryScope, data: initialRef.current, loading: false, error: crmMessage(cause) }) })
+    setState((old) => {
+      const retain = old.continuityKey === continuityKey && old.scope?.store === queryScope?.store && old.scope?.generation === queryScope?.generation
+      return { path, dataPath: retain ? old.dataPath : null, continuityKey, scope: queryScope, data: retain ? old.data : initialRef.current, loading: true, error: '' }
+    })
+    void load(path, { signal: controller.signal }).then((data) => { if (!controller.signal.aborted && serial.current === id) setState({ path, dataPath: path, continuityKey, scope: queryScope, data, loading: false, error: '' }) }).catch((cause) => { if (!controller.signal.aborted && serial.current === id) setState({ path, dataPath: null, continuityKey, scope: queryScope, data: initialRef.current, loading: false, error: crmMessage(cause) }) })
     return () => { controller.abort() }
   }, [path, epoch, load, continuityKey])
   const sameScope = state.continuityKey === continuityKey && state.scope?.store === scope?.store && state.scope?.generation === scope?.generation
   const current = sameScope && state.path === path
-  return { data: sameScope ? state.data : initial, loading: current ? state.loading : !!path, error: current ? state.error : '', refresh: () => setEpoch((value) => value + 1) }
+  return { data: sameScope ? state.data : initial, showingPreviousResults: sameScope && state.dataPath !== null && state.dataPath !== path, loading: current ? state.loading : !!path, error: current ? state.error : '', refresh: () => setEpoch((value) => value + 1) }
 }
 export const emptyCrmPage = <T,>(collection: CrmCollection): CrmListResult<T> => ({ revision: 0, collection, rows: [], total: 0, nextOffset: null })
 export function useCrmList<K extends CrmCollection>(collection: K, params: Record<string, string | number | undefined> = {}, continuous = false) {

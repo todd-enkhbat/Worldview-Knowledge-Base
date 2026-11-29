@@ -4,6 +4,7 @@ import type { PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfj
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { SourceVersion } from '../knowledge/types.ts'
 import { getStore, getWorldGeneration, isRepoReady } from '../data/repo.ts'
+import { rememberReaderPosition, useWorkspace } from '../workspace/state.ts'
 import type { ReadingPdfHighlight } from './types.ts'
 import { LocalPdfDataFactory } from './pdfAssets.ts'
 import { pdfSelection, readPdfOriginal, type PdfSelection } from './pdfModel.ts'
@@ -11,17 +12,31 @@ import './pdf.css'
 
 interface PdfReaderProps { version: SourceVersion; onDownloadOriginal?: () => void; downloading?: boolean; highlights: ReadingPdfHighlight[]; onSelect: (selection: PdfSelection) => void; onHighlight: (id: string) => void; locateId?: string | null; locateRequest?: number; onProgress?: (value: { fraction: number; position: number }) => void }
 const failureText = (error: unknown) => error instanceof Error ? error.message : String(error)
+function linkedPdfPage(version: SourceVersion): number | null {
+  const params = new URLSearchParams(location.hash.split('?')[1])
+  if (!location.hash.startsWith('#/library') || params.get('source') !== version.sourceId) return null
+  const pageVersion = params.get('version') ?? history.state?.pdfPageVersion
+  const requested = Number(params.get('page'))
+  return (!pageVersion || pageVersion === version.id) && Number.isSafeInteger(requested) && requested >= 1 ? requested : null
+}
+
 export default function PdfReader({ version, onDownloadOriginal, downloading, highlights, onSelect, onHighlight, locateId, locateRequest, onProgress }: PdfReaderProps) {
-  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null), [error, setError] = useState(''), [page, setPage] = useState(1), [zoom, setZoom] = useState<number | 'fit'>('fit')
+  const [loaded, setLoaded] = useState<{ version: SourceVersion; document: PDFDocumentProxy } | null>(null)
+  const pdf = loaded?.version === version ? loaded.document : null
+  const positionKey = 'pdf-page:' + version.id
+  const [error, setError] = useState(''), [page, setPage] = useState(1), [zoom, setZoom] = useState<number | 'fit'>('fit')
   const container = useRef<HTMLDivElement>(null), [width, setWidth] = useState(640)
   useLayoutEffect(() => { const element = container.current; if (!element) return; const measure = () => setWidth(Math.max(200, element.clientWidth - 26)); measure(); if (typeof ResizeObserver === 'undefined') return; const observer = new ResizeObserver(measure); observer.observe(element); return () => observer.disconnect() }, [])
   useEffect(() => {
     let active = true, loading: ReturnType<typeof import('pdfjs-dist')['getDocument']> | undefined
     const store = getStore(), generation = getWorldGeneration(), current = () => active && isRepoReady() && getStore() === store && getWorldGeneration() === generation
-    setPdf(null); setError(''); const requested = Number(new URLSearchParams(location.hash.split('?')[1] ?? '').get('page')); setPage(Number.isSafeInteger(requested) && requested >= 1 ? requested : 1)
-    void (async () => { const [bytes, library] = await Promise.all([readPdfOriginal(version, store), import('pdfjs-dist')]); if (!current()) return; library.GlobalWorkerOptions.workerSrc = pdfWorkerUrl; loading = library.getDocument({ data: bytes, useWorkerFetch: false, BinaryDataFactory: LocalPdfDataFactory, enableXfa: false, useSystemFonts: true, maxImageSize: 32_000_000, stopAtErrors: true }); const document = await loading.promise; if (!current()) return; if (document.numPages > 5000) throw new Error('This PDF has more than 5,000 pages. Use Extracted text or download its retained original.'); setPdf(document) })().catch((cause: unknown) => { if (current()) setError(failureText(cause)) })
+    setLoaded(null)
+    setError('')
+    const remembered = useWorkspace.getState().readerPositions[positionKey]
+    setPage(linkedPdfPage(version) ?? (Number.isSafeInteger(remembered) && remembered >= 1 ? remembered : 1))
+    void (async () => { const [bytes, library] = await Promise.all([readPdfOriginal(version, store), import('pdfjs-dist')]); if (!current()) return; library.GlobalWorkerOptions.workerSrc = pdfWorkerUrl; loading = library.getDocument({ data: bytes, useWorkerFetch: false, BinaryDataFactory: LocalPdfDataFactory, enableXfa: false, useSystemFonts: true, maxImageSize: 32_000_000, stopAtErrors: true }); const document = await loading.promise; if (!current()) return; if (document.numPages > 5000) throw new Error('This PDF has more than 5,000 pages. Use Extracted text or download its retained original.'); setLoaded({ version, document }) })().catch((cause: unknown) => { if (current()) setError(failureText(cause)) })
     return () => { active = false; void loading?.destroy().catch(() => {}) }
-  }, [version])
+  }, [version, positionKey])
   const locatePage = highlights.find((entry) => entry.id === locateId)?.page
   useEffect(() => { if (locatePage && pdf && locatePage <= pdf.numPages) setPage(locatePage) }, [locatePage, locateId, locateRequest, pdf])
   const selectedPage = Math.min(page, pdf?.numPages ?? 1)
@@ -29,11 +44,22 @@ export default function PdfReader({ version, onDownloadOriginal, downloading, hi
     // Internal paging writes with replaceState (no hashchange). Only a real route
     // navigation may replay its page query. Re-reading that query during a render
     // would let the previous page override a newly requested highlight location.
-    const navigate = () => { const params = new URLSearchParams(location.hash.split('?')[1] ?? ''), requested = Number(params.get('page')); if (!location.hash.startsWith('#/library') || params.get('source') !== version.sourceId || params.has('version') && params.get('version') !== version.id) return; if (pdf && Number.isSafeInteger(requested) && requested >= 1 && requested <= pdf.numPages) setPage(requested) }
+    const navigate = () => {
+      const requested = linkedPdfPage(version)
+      if (requested && pdf && requested <= pdf.numPages) setPage(requested)
+    }
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
-  }, [pdf, version.sourceId, version.id])
-  useEffect(() => { if (!pdf) return; const params = new URLSearchParams(location.hash.split('?')[1] ?? ''); params.set('page', String(selectedPage)); history.replaceState(history.state, '', `${location.hash.split('?')[0]}?${params}`) }, [pdf, selectedPage])
+  }, [pdf, version])
+  useEffect(() => {
+    if (!pdf) return
+    if (useWorkspace.getState().readerPositions[positionKey] !== selectedPage) rememberReaderPosition(positionKey, selectedPage)
+    const params = new URLSearchParams(location.hash.split('?')[1])
+    if (!location.hash.startsWith('#/library') || (params.has('source') && params.get('source') !== version.sourceId)) return
+    if (params.has('version')) params.set('version', version.id)
+    params.set('page', String(selectedPage))
+    history.replaceState({ ...history.state, pdfPageVersion: version.id }, '', `${location.hash.split('?')[0]}?${params}`)
+  }, [pdf, selectedPage, positionKey, version.id, version.sourceId])
   const downloadOriginal = !version.originalPurged && onDownloadOriginal && (
     <button type="button" className="knowledge-text-button" disabled={downloading} onClick={onDownloadOriginal}>
       {downloading ? 'Preparing original…' : 'Download original PDF'}

@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryStore } from '../../src/data/memoryStore.ts'
 import { closeRepo, completeFirstRun, getStore, initRepo } from '../../src/data/repo.ts'
+import { useWorkspace } from '../../src/workspace/state.ts'
 import type { ReadingPdfHighlight } from '../../src/reading/types.ts'
 import type { SourceVersion } from '../../src/knowledge/types.ts'
 import PdfReader from '../../src/reading/PdfReader.tsx'
@@ -21,6 +22,7 @@ const version: SourceVersion = { id: 'version-pdf', sourceId: 'source-pdf', cont
 const highlight: ReadingPdfHighlight = { id: 'page-one-highlight', sourceId: version.sourceId, versionId: version.id, page: 1, quote: 'copper orchard', rects: [{ x: .1, y: .1, width: .2, height: .03 }], note: 'My saved thought.', color: 'yellow', createdAt: 1, updatedAt: 1 }
 let root: Root, host: HTMLDivElement
 beforeEach(async () => {
+  useWorkspace.setState({ readerPositions: {} })
   vi.stubGlobal('crypto', webcrypto); vi.stubGlobal('Blob', NodeBlob)
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   vi.stubGlobal('CSS', { escape: (value: string) => value })
@@ -59,6 +61,26 @@ it('honors an external page deep link only for the currently open source and ret
   expect(page().value).toBe('2')
   await act(async () => { history.replaceState(null, '', '#/library?source=other-source&version=other-version&page=1'); window.dispatchEvent(new HashChangeEvent('hashchange')) })
   expect(page().value).toBe('2')
+})
+
+it('remembers each retained PDF version when reopening without a page link', async () => {
+  const second = { ...version, sourceId: 'second-source', id: 'second-pdf' }
+  const revision = { ...version, id: 'revised-pdf' }
+  const open = async (source: SourceVersion, query = '') => {
+    history.replaceState(null, '', `#/library?source=${source.sourceId}&version=${source.id}${query}`)
+    await act(async () => root.render(<PdfReader version={source} highlights={[]} onSelect={() => {}} onHighlight={() => {}} />))
+  }
+  await open(version)
+  await act(async () => next().click())
+  await open(second)
+  expect(page().value).toBe('1')
+  await open(revision)
+  expect(page().value).toBe('1')
+  await open(version)
+  expect(page().value).toBe('2')
+  await open(second)
+  await open(version, '&page=1')
+  expect(page().value).toBe('1')
 })
 
 it('offers the original when PDF rendering fails and honors an intentional purge', async () => {

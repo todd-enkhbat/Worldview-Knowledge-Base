@@ -15,22 +15,24 @@
     "node": "v26.5.0"
   },
   "localReviewZip": {
-    "file": "data/desktop/design-clean/Worldview-mac-arm64.zip",
-    "sha256": "707f9402011a1f0335e9620c26b85052c01f50acb20ada0f155544cf32202a1e",
+    "file": "data/desktop/Worldview-0.1.3/Worldview-mac-arm64.zip",
+    "sha256": "a82fe049c251bc2e962c88f6d77ceeedcc5c55b4d209508d619b289013f60b01",
     "architecture": "mac-arm64",
-    "signature": "Ad-hoc. codesign --verify --deep --strict passed after extracting this archive to a local temporary directory.",
+    "signature": "Ad-hoc. codesign --verify --deep --strict passed on the independently extracted arm64 archive and the installed Applications copy.",
     "fileParity": {
-      "dist": 377,
+      "dist": 379,
       "server": 85,
       "src": 657,
       "extensions/worldview-reader": 30
     },
-    "installedReviewName": "Worldview Design Review.app"
+    "installedReviewName": "Worldview Design Review.app",
+    "bytes": 421668415,
+    "installedCDHash": "9b1770c0db1d922b58fc8b5ef53e2c30e0cc2a7a"
   },
   "suites": {
     "all": {
       "files": 334,
-      "passed": 2228,
+      "passed": 2230,
       "failed": 0,
       "skipped": 0,
       "optIns": [
@@ -45,14 +47,14 @@
     },
     "packaged": {
       "files": 7,
-      "passed": 134
+      "passed": 135
     },
     "typecheck": "passed",
     "eslint": "passed",
     "productionBuild": "passed"
   },
   "screenWalkthrough": {
-    "localDirectory": "data/design-review/run-bJjJY5",
+    "localDirectory": "data/design-review/run-QS3QFm",
     "runtime": "Packaged assets and bundled service in a disposable Electron review window. Native app and VoiceOver checked separately.",
     "journeys": {
       "today": {
@@ -205,7 +207,7 @@
   },
   "pairedFrames": {
     "total": 30,
-    "localDirectory": "data/design-review/comparison-5NbqoX",
+    "localDirectory": "data/design-review/comparison-CyU5HJ",
     "frames": [
       {
         "label": "today-light-1280",
@@ -1326,7 +1328,240 @@
       "storageRetry": true,
       "localThoughtSurvivedReload": true
     },
-    "versions": "Attachment and company recovery, spoken focus return and floating focus were exercised on the preceding 0.1.3 review package. The delivered package also ran the isolated installed-app check recorded here. Reader and server input files matched across both packages."
+    "versions": "The delivered installation exercised capture, retry, field description, cancel and archive focus, two retained PDF positions and the original behind a saved annotation. An earlier 0.1.3 package exercised attachment and company recovery, spoken capture focus and floating focus. The shipped Reader 0.11.9 and packaged server matched the preceding verified package byte for byte.",
+    "archiveFocus": {
+      "pass": true,
+      "record": "sample-12",
+      "focus": {
+        "kind": "BUTTON",
+        "id": "sample-13",
+        "label": null,
+        "text": "T1Test Person 13"
+      },
+      "log": [
+        {
+          "node": "BUTTON",
+          "label": "Edit contact",
+          "section": "dialog"
+        },
+        {
+          "node": "BUTTON",
+          "label": null,
+          "section": "dialog"
+        },
+        {
+          "node": "BUTTON",
+          "label": null,
+          "id": "sample-13",
+          "section": "workspace"
+        }
+      ],
+      "next": {
+        "kind": "BUTTON",
+        "id": "sample-13",
+        "label": "Delete contact actions",
+        "text": ""
+      }
+    },
+    "spokenFormLimit": "The installed form exposed its invalid value and corrective hint to the accessibility tree. Focus left the isolated window during the additional spoken-field exercise. Automatic approval review rejected the repeat because system-wide input could reach another application.",
+    "reading": {
+      "pdfPositions": {
+        "pass": true,
+        "sources": [
+          "43c77398-4325-4c8e-93d4-8541af1d9c07",
+          "63c70c9b-7bd1-4985-97ab-8fcde7e590a2"
+        ],
+        "savedPositions": [
+          2,
+          1
+        ],
+        "reopened": [
+          "2",
+          "1"
+        ]
+      },
+      "originalAndAnnotation": {
+        "pass": true,
+        "quote": "Landscape source page",
+        "annotationColor": "rgba(125, 174, 215, 0.396)",
+        "page": "2",
+        "savedAnnotation": "ac298760-d961-4e48-ae81-f1521f391ccd",
+        "original": "Position mx1lp271 One.pdf",
+        "bytes": 869,
+        "sourceRetained": true
+      }
+    },
+    "browserZoom": {
+      "baseline": {
+        "fixture": "ba863028ce09ffa3a2b8893f8fa624956feecd1b40e2b4ef6a319ad267295226",
+        "rows": [
+          {
+            "viewport": 1280,
+            "dpr": 2,
+            "overflow": 0,
+            "title": {
+              "text": "Sol Example With A Long Hyphenated-Family-Name",
+              "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+              "weight": "400",
+              "tracking": "-1.488px",
+              "height": 60,
+              "width": 327.00006103515625,
+              "textWidth": 250.01568603515625,
+              "visibleX": true
+            },
+            "shell": {
+              "text": "People",
+              "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+              "weight": "400",
+              "tracking": "-0.868px",
+              "height": 21,
+              "width": 38.3515625,
+              "textWidth": 38.3515625,
+              "visibleX": true
+            },
+            "zoom": 1
+          },
+          {
+            "viewport": 640,
+            "dpr": 4,
+            "overflow": 0,
+            "title": {
+              "text": "Sol Example With A Long Hyphenated-Family-Name",
+              "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+              "weight": "400",
+              "tracking": "-1.426px",
+              "height": 57.5,
+              "width": 433,
+              "textWidth": 417.68359375,
+              "visibleX": true
+            },
+            "shell": {
+              "text": "People",
+              "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+              "weight": "400",
+              "tracking": "-0.806px",
+              "height": 19.5,
+              "width": 35.609375,
+              "textWidth": 35.609375,
+              "visibleX": true
+            },
+            "zoom": 2
+          }
+        ]
+      },
+      "candidate": {
+        "fixture": "ba863028ce09ffa3a2b8893f8fa624956feecd1b40e2b4ef6a319ad267295226",
+        "rows": [
+          {
+            "viewport": 1280,
+            "dpr": 2,
+            "overflow": 0,
+            "title": {
+              "text": "Sol Example With A Long Hyphenated-Family-Name",
+              "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+              "weight": "400",
+              "tracking": "-1.488px",
+              "height": 60,
+              "width": 324.99993896484375,
+              "textWidth": 250.01556396484375,
+              "visibleX": true
+            },
+            "shell": {
+              "text": "People",
+              "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+              "weight": "400",
+              "tracking": "-0.868px",
+              "height": 21,
+              "width": 38.3515625,
+              "textWidth": 38.3515625,
+              "visibleX": true
+            },
+            "zoom": 1
+          },
+          {
+            "viewport": 640,
+            "dpr": 4,
+            "overflow": 0,
+            "title": {
+              "text": "Sol Example With A Long Hyphenated-Family-Name",
+              "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+              "weight": "400",
+              "tracking": "-1.426px",
+              "height": 57.5,
+              "width": 431,
+              "textWidth": 417.68359375,
+              "visibleX": true
+            },
+            "shell": {
+              "text": "People",
+              "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+              "weight": "400",
+              "tracking": "-0.806px",
+              "height": 19.5,
+              "width": 35.609375,
+              "textWidth": 35.609375,
+              "visibleX": true
+            },
+            "zoom": 2
+          }
+        ],
+        "finalRow": {
+          "target": {
+            "id": "sample-1",
+            "name": "Select Болор Жишээ"
+          },
+          "steps": [
+            {
+              "id": "sample-1",
+              "name": "Болор Жишээ",
+              "box": [
+                64,
+                333,
+                177,
+                25
+              ],
+              "visible": true
+            },
+            {
+              "id": "sample-1",
+              "name": "Delete contact actions",
+              "box": [
+                245,
+                329.5,
+                32,
+                32
+              ],
+              "visible": true
+            }
+          ]
+        },
+        "longMenu": {
+          "name": "Recover the selected contact and return to the previous folder in the shared personal address book",
+          "focused": true,
+          "viewport": 640,
+          "box": [
+            13,
+            338.6015625,
+            614,
+            48.3984375
+          ],
+          "wraps": true,
+          "visible": true,
+          "overflow": 0
+        }
+      },
+      "pass": true
+    },
+    "storageRelaunch": {
+      "exact": "Storage interruption before quit 1795941819255\nKeep this second line exactly.",
+      "failedRequests": 1,
+      "status": 507,
+      "failedBeforeQuit": true,
+      "relaunchedSameProfile": true,
+      "savedAndReopened": true,
+      "pass": true
+    },
+    "storageRelaunchStage": "Observed after quitting and reopening the preceding 0.1.3 package using the same save implementation. The final installed package also recovered a failed save and reopened its receipt."
   },
   "extendedElectronChecks": [
     {
@@ -1463,106 +1698,106 @@
     }
   ],
   "performance": {
-    "conditions": "Apple Silicon Mac, Darwin 25.6.0, Electron 45.4.1. Six fresh document entries within a running process and six warm in-app entries per fixture. Input acknowledgement measured 24 keystrokes to the second animation frame. Collected after the search continuity change.",
+    "conditions": "Apple Silicon Mac, Darwin 25.6.0, Electron 45.4.1. Six fresh document entries within a running process and six warm in-app entries per fixture. Input acknowledgement samples cover 24 keystrokes to the second animation frame.",
     "roster": {
       "1500": {
-        "p50Cold": 114,
-        "p95Cold": 838,
+        "p50Cold": 832,
+        "p95Cold": 851,
         "p50Warm": 36,
-        "p95Warm": 44,
-        "p95Acknowledgement": 16,
+        "p95Warm": 43,
+        "p95Acknowledgement": 18,
         "maxMounted": 29,
         "coldMs": [
-          838,
-          125,
-          105,
-          111,
-          114,
-          116
+          851,
+          844,
+          137,
+          836,
+          832,
+          119
         ],
         "warmMs": [
-          44,
+          43,
           36,
-          33,
-          32,
           37,
-          40
+          42,
+          34,
+          36
         ],
         "inputMs": [
-          10.200000047683716,
-          14.700000047683716,
-          15.700000047683716,
-          15.699999809265137,
-          15.800000190734863,
-          15.700000047683716,
-          15.899999856948853,
-          15.599999904632568,
-          16,
-          15.700000047683716,
-          15.700000047683716,
-          15.599999904632568,
-          16,
-          15.799999952316284,
-          16,
-          15.799999952316284,
-          16,
-          15.699999809265137,
-          15.599999904632568,
-          15,
           15.299999952316284,
-          16,
+          9.5,
+          14.5,
+          16.799999952316284,
+          15.700000047683716,
+          15.5,
+          15.5,
+          15.600000143051147,
+          15.700000047683716,
+          18.899999856948853,
+          15.799999952316284,
+          16.40000009536743,
+          15.600000143051147,
+          15.700000047683716,
+          15.699999809265137,
+          17.800000190734863,
+          16.799999952316284,
+          16.100000143051147,
+          15.800000190734863,
           15.599999904632568,
-          15.300000190734863
+          15.5,
+          15.700000047683716,
+          18,
+          16.5
         ]
       },
       "10000": {
-        "p50Cold": 902,
-        "p95Cold": 1333,
-        "p50Warm": 34,
-        "p95Warm": 45,
-        "p95Acknowledgement": 16.40000009536743,
+        "p50Cold": 880,
+        "p95Cold": 1369,
+        "p50Warm": 33,
+        "p95Warm": 35,
+        "p95Acknowledgement": 16.700000047683716,
         "maxMounted": 29,
         "coldMs": [
-          1328,
-          849,
-          902,
-          829,
-          926,
-          1333
+          1369,
+          925,
+          880,
+          892,
+          852,
+          850
         ],
         "warmMs": [
-          38,
+          33,
+          33,
           35,
-          45,
+          35,
           34,
-          32,
-          34
+          33
         ],
         "inputMs": [
-          14.5,
-          18.5,
-          10.700000047683716,
+          9.200000047683716,
+          9.699999809265137,
+          16.09999990463257,
           15.200000047683716,
+          15.800000190734863,
+          16.299999952316284,
+          15.700000047683716,
+          15.900000095367432,
+          15.299999952316284,
+          16.700000047683716,
+          16,
+          15.899999856948853,
+          15.899999856948853,
           15.799999952316284,
           15,
-          15.099999904632568,
           16.40000009536743,
-          15.299999952316284,
-          14.699999809265137,
-          16.40000009536743,
-          16,
-          14.800000190734863,
-          15.100000143051147,
-          16.100000143051147,
-          15.600000143051147,
-          14.799999952316284,
-          16.399999856948853,
-          15.400000095367432,
-          15.299999952316284,
-          15.799999952316284,
           15.200000047683716,
-          14.299999952316284,
-          16.299999952316284
+          15.5,
+          16.700000047683716,
+          15.799999952316284,
+          15,
+          16.799999952316284,
+          16,
+          15.600000143051147
         ]
       }
     },
@@ -1694,6 +1929,63 @@
           "canvases": 0
         }
       ]
+    },
+    "sceneDeparture": {
+      "pass": true,
+      "tenTrips": [
+        {
+          "active": 1,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 1,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 1,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 1,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 1,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 1,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 1,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 1,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 1,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 1,
+          "after": 0,
+          "visible": 0
+        }
+      ],
+      "allGone": true,
+      "allHidden": true
     }
   },
   "restore": {
@@ -1705,7 +1997,7 @@
       "views": 2,
       "documents": 1,
       "originals": 1,
-      "sha256": "2c404ab63fd334b27a392bbb657e9679bc2aab841dc216d60b6b490db155814b"
+      "sha256": "5cc3ed3c2c4d93a3b00e481de811800193b50b2b3d431920f9aa1ed344807238"
     },
     "after": {
       "contacts": 49,
@@ -1713,18 +2005,18 @@
       "views": 2,
       "documents": 1,
       "originals": 1,
-      "sha256": "ab90533481b1bd01aaa46a0ecdc9155b01cbe79c27dec9ad96f0c0bbad2008cb"
+      "sha256": "473d9bf225f0974d4147359024cc499e8c1e7b415157d27cf897e26d1e9abf28"
     },
     "inPlaceUpgradeAndRollback": "passed",
     "archiveRestoreAndReopen": "passed all four version combinations"
   },
   "evidenceCounts": {
-    "Measured in comparison": 17,
-    "Observed in Electron": 94,
-    "Partially verified": 117,
-    "Observed in package": 25,
-    "Code-derived": 15,
-    "Observed in tests": 43,
+    "Measured in comparison": 19,
+    "Observed in Electron": 153,
+    "Observed in package": 31,
+    "Partially verified": 61,
+    "Observed in tests": 45,
+    "Code-derived": 2,
     "Conditional decision": 4
   },
   "additionalWorkflowChecks": {
@@ -2526,6 +2818,22 @@
     }
   },
   "furtherWorkflows": {
+    "vocabArchive": {
+      "pass": true,
+      "word": "гэр",
+      "reopened": true,
+      "searchMatched": true,
+      "backupBytes": 381085,
+      "filesContainingOriginalText": [
+        "kv.json"
+      ]
+    },
+    "deadline": {
+      "pass": true,
+      "published": "December 2, 2026 at 00:30 UTC",
+      "localZone": "America/New_York",
+      "retainedVerbatim": true
+    },
     "mapWheel": {
       "pass": true,
       "before": "5000 km",
@@ -2555,6 +2863,1475 @@
       "start": "0",
       "stopped": "Import 7 files\nimport\nPaused · 0/7\nResume",
       "receipt": "Processing paused. 7 of 7 original files retained. Resume to process the remaining items."
+    }
+  },
+  "navigationDetails": {
+    "navigationPreference": {
+      "pass": true,
+      "destination": "custom-paper",
+      "order": [
+        "todos",
+        "today",
+        "library",
+        "bookshelf",
+        "search",
+        "write",
+        "people"
+      ],
+      "before": {
+        "x": 1110,
+        "width": 170
+      },
+      "after": {
+        "x": 1110,
+        "width": 170
+      }
+    },
+    "readerShortcut": {
+      "pass": true,
+      "route": "#/library?record=268c8c6d-9fc5-4ac2-b570-1380cd6a4574",
+      "clickReturnedTo": "Open quick capture",
+      "shortcutAndButtonUsedSameField": true
+    },
+    "draftOriginals": {
+      "pass": true,
+      "savedOriginals": [
+        {
+          "name": "one-note.txt",
+          "body": "First unchanged original"
+        },
+        {
+          "name": "two-note.txt",
+          "body": "Second unchanged original"
+        }
+      ]
+    },
+    "emailAndHeader": {
+      "pass": true,
+      "emailCapturedInFixture": "sample-0@example.test",
+      "visibleName": "closed",
+      "desktopHeader": {
+        "y": 121,
+        "height": 128
+      },
+      "narrowCloseReturnedTo": "sample-0"
+    },
+    "sourceStates": {
+      "pass": true,
+      "failure": [
+        "Failed to fetch Retry"
+      ],
+      "retryRestored": "Ari Example",
+      "sameQuery": true
+    },
+    "viewFields": {
+      "pass": true,
+      "headings": [
+        "",
+        "Name",
+        "Company",
+        "Job title",
+        "Email",
+        "Last logged interaction",
+        "Links",
+        "Description",
+        "Groups"
+      ],
+      "scroll": 505,
+      "last": "Groups",
+      "lastRight": 1237,
+      "viewportRight": 1238,
+      "documentOverflow": 0
+    },
+    "grayReceipts": {
+      "pass": true,
+      "failed-capture": {
+        "width": 880,
+        "height": 310,
+        "screenshot": "data/design-review/focused-states/failed-capture-grayscale.png"
+      },
+      "saved-capture": {
+        "width": 880,
+        "height": 309,
+        "screenshot": "data/design-review/focused-states/saved-capture-grayscale.png"
+      }
+    },
+    "fontFallback": {
+      "pass": true,
+      "fallback": {
+        "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+        "loaded": false,
+        "textWidth": 342.5625,
+        "height": 49,
+        "outerOverflow": 0
+      },
+      "settled": {
+        "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+        "loaded": true,
+        "textWidth": 370.140625,
+        "height": 49,
+        "outerOverflow": 0
+      }
+    }
+  },
+  "desktopAcceptance": {
+    "affiliationAndFocus": {
+      "pass": true,
+      "emptySchoolHeight": 119.78125,
+      "twoSchoolHeight": 243.375,
+      "header": "SM\nSample Librarian mx1kaq6x\n\nDesign lead · Fieldwork Studio",
+      "headerBottom": 303,
+      "viewport": 768,
+      "fieldCaptureMethods": "From Dia\nPublic URL\nSaved sources"
+    },
+    "logoFrame": {
+      "pass": true,
+      "before": {
+        "x": 941,
+        "y": 138,
+        "h": 22.5,
+        "w": 227
+      },
+      "during": {
+        "x": 941,
+        "y": 138,
+        "h": 22.5,
+        "w": 227
+      },
+      "frameWidth": 40,
+      "progress": "true",
+      "saved": true
+    },
+    "selectionScope": {
+      "pass": true,
+      "label": "Select all contacts in this view",
+      "total": "1500 selected",
+      "filtered": "1 selected",
+      "pagesAfterFirst": 2,
+      "disabledBeforeComplete": true
+    },
+    "folderDrag": {
+      "pass": true,
+      "activeFolder": "Fixture mx1ip6hn Level 1",
+      "alsoExpanded": "New folder",
+      "activeBackground": "rgb(231, 231, 228)",
+      "expandedBackground": "rgba(0, 0, 0, 0)",
+      "highlightedDropDestination": "708ac8a0-d4a1-4b5d-af6f-f0d80b107cf5",
+      "storedFolder": "708ac8a0-d4a1-4b5d-af6f-f0d80b107cf5",
+      "file": "Fixture mx1itvwc on editions"
+    },
+    "buttonMotion": {
+      "pass": true,
+      "eightCrossings": true,
+      "trial": [
+        {
+          "color": "rgb(242, 242, 240)",
+          "ms": "0.1s, 0.1s, 0.15s"
+        },
+        {
+          "color": "rgb(242, 242, 240)",
+          "ms": "0.1s, 0.1s, 0.15s"
+        }
+      ],
+      "restoredByMs": 115,
+      "shippedDuration": "0.1s, 0.1s, 0.15s"
+    },
+    "spacing": {
+      "pass": true,
+      "samples": [
+        {
+          "step": 4,
+          "component": ".knowledge-job-progress",
+          "property": "rowGap",
+          "value": "4px"
+        },
+        {
+          "step": 8,
+          "component": ".knowledge-capture-save-actions",
+          "property": "columnGap",
+          "value": "8px"
+        },
+        {
+          "step": 12,
+          "component": ".knowledge-save-thought",
+          "property": "paddingLeft",
+          "value": "12px"
+        },
+        {
+          "step": 16,
+          "component": ".knowledge-today-heading",
+          "property": "marginBottom",
+          "value": "16px"
+        },
+        {
+          "step": 24,
+          "component": ".knowledge-capture",
+          "property": "marginBottom",
+          "value": "24px"
+        },
+        {
+          "step": 32,
+          "component": ".knowledge-page[data-section=today]",
+          "property": "paddingLeft",
+          "value": "32px"
+        }
+      ],
+      "opticalExceptions": "Authored editor, PDF and map keep their viewport metrics."
+    }
+  },
+  "readingGeometry": {
+    "coverGeometry": {
+      "pass": true,
+      "values": [
+        {
+          "title": "Field catalogue mx1ku74p Typeset",
+          "stage": "Unread · Print",
+          "slot": {
+            "w": 158.046875,
+            "h": 237.0703125,
+            "y": 328
+          },
+          "image": null
+        },
+        {
+          "title": "Field catalogue mx1ku74p Landscape",
+          "stage": "Unread · Print",
+          "slot": {
+            "w": 158.0546875,
+            "h": 237.078125,
+            "y": 328
+          },
+          "image": {
+            "w": 150,
+            "h": 90,
+            "fit": "contain"
+          }
+        },
+        {
+          "title": "Field catalogue mx1ku74p Portrait",
+          "stage": "Reading · Print",
+          "slot": {
+            "w": 158.0546875,
+            "h": 237.078125,
+            "y": 328
+          },
+          "image": {
+            "w": 90,
+            "h": 150,
+            "fit": "contain"
+          }
+        }
+      ]
+    },
+    "pdfToolbar": {
+      "pass": true,
+      "portrait": {
+        "page": {
+          "x": 65.1953125,
+          "y": 594.2421875,
+          "w": 676,
+          "h": 1014
+        },
+        "tools": {
+          "x": 52.1953125,
+          "y": 524.2421875,
+          "w": 701.609375,
+          "h": 57
+        }
+      },
+      "landscape": {
+        "page": {
+          "x": 65.1953125,
+          "y": 594.2421875,
+          "w": 676,
+          "h": 450.6640625
+        },
+        "tools": {
+          "x": 52.1953125,
+          "y": 524.2421875,
+          "w": 701.609375,
+          "h": 57
+        }
+      },
+      "returnedTo": "2",
+      "retainedOriginalBytes": 869
+    }
+  },
+  "storageAndFeedback": {
+    "interruptedImport": {
+      "pass": true,
+      "receipt": "7 files\nComplete\n\n6 saved · 1 unchanged · 0 failed · 7 input items\n\nNov 29, 2026 · 7 processed",
+      "retainedOriginals": 7,
+      "uniqueSources": 7,
+      "allOriginalsMatched": true
+    },
+    "spinner": {
+      "pass": true,
+      "frameTimings": [
+        {
+          "preference": "reduce",
+          "artificialDelay": 50,
+          "frames": 103,
+          "firstPresent": 35,
+          "firstVisible": null,
+          "visibleFrames": 0
+        },
+        {
+          "preference": "reduce",
+          "artificialDelay": 700,
+          "frames": 104,
+          "firstPresent": 26,
+          "firstVisible": 184,
+          "visibleFrames": 65
+        },
+        {
+          "preference": "no-preference",
+          "artificialDelay": 50,
+          "frames": 104,
+          "firstPresent": 195,
+          "firstVisible": null,
+          "visibleFrames": 0
+        },
+        {
+          "preference": "no-preference",
+          "artificialDelay": 700,
+          "frames": 103,
+          "firstPresent": 25,
+          "firstVisible": 175,
+          "visibleFrames": 66
+        }
+      ]
+    },
+    "shelfOffline": {
+      "pass": true,
+      "visible": [
+        {
+          "title": "Fixture mx1itvwc on editions",
+          "author": "Author Example",
+          "remoteImage": false
+        },
+        {
+          "title": "Fixture mx1itvwc on editions",
+          "author": "Author Example",
+          "remoteImage": false
+        }
+      ],
+      "externalAttempts": 0
+    },
+    "offlineEdit": {
+      "pass": true,
+      "providerUnavailable": 1,
+      "localBioPersistedAfterReload": true,
+      "person": "Ari Example"
+    },
+    "saveNames": {
+      "pass": true,
+      "inToday": {
+        "label": "Save thought",
+        "ariaNameMatches": true,
+        "tooltip": "Save thought (⌘ + Enter)",
+        "keyboardHelp": "⌘\n↵\nSave thought",
+        "surface": "Today"
+      },
+      "inPanel": {
+        "label": "Save thought",
+        "ariaNameMatches": true,
+        "tooltip": "Save thought (⌘ + Enter)",
+        "keyboardHelp": "Local capture · ⌘ + Enter · Save thought",
+        "surface": "Panel"
+      }
+    },
+    "storageCopy": {
+      "pass": true,
+      "lines": 2,
+      "copyEventExact": true,
+      "retried": true,
+      "clipboard": "Fixture intercepted Copy before it could change the Mac clipboard."
+    }
+  },
+  "importPauseAndResume": {
+    "importCheckpoint": {
+      "pass": true,
+      "total": "7",
+      "start": "0",
+      "stopped": "Import 7 files\nimport\nPaused · 0/7\nResume",
+      "receipt": "Processing paused. 7 of 7 original files retained. Resume to process the remaining items."
+    },
+    "import": {
+      "pass": true,
+      "total": "7",
+      "start": "0",
+      "stopped": "Import 7 files\nimport\nPaused · 0/7\nResume",
+      "receipt": "Processing paused. 7 of 7 original files retained. Resume to process the remaining items.",
+      "ended": "Import 7 files\nimport\ncomplete · 7/7"
+    }
+  },
+  "finalRosterSearch": {
+    "slow": {
+      "pass": true,
+      "staticRows": [
+        {
+          "height": 34,
+          "animation": "none"
+        },
+        {
+          "height": 34,
+          "animation": "none"
+        },
+        {
+          "height": 34,
+          "animation": "none"
+        },
+        {
+          "height": 34,
+          "animation": "none"
+        }
+      ],
+      "headerY": [
+        280,
+        280
+      ],
+      "retainedRows": 23,
+      "searchHeaderY": [
+        372,
+        372
+      ],
+      "staleCommands": 0,
+      "newRowCount": 1
+    },
+    "late": {
+      "pass": true,
+      "query": "Болор",
+      "result": [
+        "БЖБолор Жишээ"
+      ]
+    },
+    "filters": {
+      "pass": true,
+      "counts": [
+        2,
+        1,
+        0
+      ],
+      "selectedField": "fullName",
+      "directionBefore": "Ascending · Reverse sort",
+      "directionAfter": "Descending · Reverse sort",
+      "accessibleDescription": "Descending",
+      "controlHeight": [
+        32,
+        32,
+        32
+      ],
+      "baseline": [
+        327,
+        327,
+        327
+      ]
+    },
+    "selection": {
+      "pass": true,
+      "continuedDockNavigation": true,
+      "current": "sample-3",
+      "selectionClearedAcrossGroups": true
+    }
+  },
+  "archiveFocusRegression": {
+    "beforeFix": {
+      "record": "sample-12",
+      "focus": {
+        "kind": "BODY",
+        "label": null,
+        "text": "Skip to workspaceWorldviewNew thoughtTo-doTodayLibraryBookshelfSe"
+      },
+      "log": [
+        {
+          "node": "BUTTON",
+          "label": "Edit contact",
+          "section": "dialog"
+        },
+        {
+          "node": "BUTTON",
+          "label": null,
+          "section": "dialog"
+        }
+      ],
+      "next": {
+        "kind": "A",
+        "label": null,
+        "text": "Skip to workspace"
+      }
+    },
+    "installedAfterFix": {
+      "pass": true,
+      "record": "sample-12",
+      "focus": {
+        "kind": "BUTTON",
+        "id": "sample-13",
+        "label": null,
+        "text": "T1Test Person 13"
+      },
+      "log": [
+        {
+          "node": "BUTTON",
+          "label": "Edit contact",
+          "section": "dialog"
+        },
+        {
+          "node": "BUTTON",
+          "label": null,
+          "section": "dialog"
+        },
+        {
+          "node": "BUTTON",
+          "label": null,
+          "id": "sample-13",
+          "section": "workspace"
+        }
+      ],
+      "next": {
+        "kind": "BUTTON",
+        "id": "sample-13",
+        "label": "Delete contact actions",
+        "text": ""
+      }
+    },
+    "lastVisibleRows": [
+      {
+        "pass": true,
+        "focused": "Search contacts",
+        "unchangedSearch": "Test Person 26",
+        "results": 0
+      },
+      {
+        "pass": true,
+        "focused": "Search contacts",
+        "unchangedSearch": "Test Person 27",
+        "results": 0
+      }
+    ]
+  },
+  "productionIcons": {
+    "pass": true,
+    "modulesRepresented": 163,
+    "availableIconModules": 1512,
+    "unusedModulesAbsent": 1349,
+    "chunksWithIcons": 29,
+    "fullFamilyBundles": [],
+    "peopleSymbols": [
+      "Buildings",
+      "Butterfly",
+      "CircleNotch",
+      "Coffee",
+      "Columns",
+      "FacebookLogo",
+      "FloppyDisk",
+      "Folder",
+      "GithubLogo",
+      "GlobeSimple",
+      "ImageSquare",
+      "InstagramLogo",
+      "Lightning",
+      "LinkedinLogo",
+      "MastodonLogo",
+      "MediumLogo",
+      "Mountains",
+      "MusicNotes",
+      "PinterestLogo",
+      "Scan",
+      "ThreadsLogo",
+      "TiktokLogo",
+      "UserCircle",
+      "WarningCircle",
+      "XLogo",
+      "YoutubeLogo"
+    ],
+    "pdfSymbols": [
+      "FilePdf",
+      "MagnifyingGlassMinus",
+      "MagnifyingGlassPlus"
+    ]
+  },
+  "finishingWorkflows": {
+    "iconActions": {
+      "pass": true,
+      "search": {
+        "width": "16",
+        "height": "16",
+        "viewBox": "0 0 256 256",
+        "fill": "currentColor"
+      },
+      "filter": {
+        "width": "15",
+        "height": "15",
+        "viewBox": "0 0 256 256",
+        "fill": "currentColor"
+      },
+      "settings": {
+        "width": "16",
+        "height": "16",
+        "viewBox": "0 0 256 256",
+        "fill": "currentColor"
+      },
+      "identicalFolderPath": true,
+      "folderPathCharacters": 323,
+      "utilities": [
+        "Close capture panel",
+        "Attach files",
+        "Folder",
+        "Continue in Writing",
+        "Save thought (⌘ + Enter)",
+        "Reflect on today",
+        "Export all your notes and original files as an Obsidian vault"
+      ],
+      "names": [
+        "Settings and backups",
+        "Panel layout"
+      ]
+    },
+    "identitySpace": {
+      "pass": true,
+      "roleGap": 4,
+      "identityGroupGap": 0,
+      "groupPaddingBottom": "16px",
+      "nextGroupPadding": "0px",
+      "toolbarSectionGap": 65,
+      "searchToFilter": 8,
+      "recordCreation": {
+        "x": 937.4296875,
+        "y": 134,
+        "w": 141.734375,
+        "h": 36,
+        "bottom": 170,
+        "right": 1079.1640625
+      },
+      "search": {
+        "x": 209,
+        "y": 235,
+        "w": 665.171875,
+        "h": 32,
+        "bottom": 267,
+        "right": 874.171875
+      },
+      "heading": {
+        "x": 209,
+        "y": 134,
+        "w": 1029,
+        "h": 36,
+        "bottom": 170,
+        "right": 1238
+      }
+    },
+    "nestedInsets": {
+      "pass": true,
+      "data": [
+        {
+          "depth": 1,
+          "content": {
+            "x": 57.59375,
+            "y": 146,
+            "w": 922.8125,
+            "h": 366.2890625,
+            "bottom": 512.2890625,
+            "right": 980.40625
+          },
+          "identity": {
+            "x": 57.59375,
+            "y": 445.1953125,
+            "w": 922.8125,
+            "h": 67.09375,
+            "bottom": 512.2890625,
+            "right": 980.40625
+          },
+          "page": {
+            "x": 0,
+            "y": 118,
+            "w": 1270,
+            "h": 732,
+            "bottom": 850,
+            "right": 1270
+          },
+          "tree": {
+            "x": 1066,
+            "y": 244.1875,
+            "w": 158,
+            "h": 31.1953125,
+            "bottom": 275.3828125,
+            "right": 1224
+          }
+        },
+        {
+          "depth": 2,
+          "content": {
+            "x": 57.59375,
+            "y": 146,
+            "w": 922.8125,
+            "h": 366.2890625,
+            "bottom": 512.2890625,
+            "right": 980.40625
+          },
+          "identity": {
+            "x": 57.59375,
+            "y": 445.1953125,
+            "w": 922.8125,
+            "h": 67.09375,
+            "bottom": 512.2890625,
+            "right": 980.40625
+          },
+          "page": {
+            "x": 0,
+            "y": 118,
+            "w": 1270,
+            "h": 732,
+            "bottom": 850,
+            "right": 1270
+          },
+          "tree": {
+            "x": 1078,
+            "y": 340.1875,
+            "w": 146,
+            "h": 31.1953125,
+            "bottom": 371.3828125,
+            "right": 1224
+          }
+        },
+        {
+          "depth": 3,
+          "content": {
+            "x": 57.59375,
+            "y": 146,
+            "w": 922.8125,
+            "h": 366.2890625,
+            "bottom": 512.2890625,
+            "right": 980.40625
+          },
+          "identity": {
+            "x": 57.59375,
+            "y": 445.1953125,
+            "w": 922.8125,
+            "h": 67.09375,
+            "bottom": 512.2890625,
+            "right": 980.40625
+          },
+          "page": {
+            "x": 0,
+            "y": 118,
+            "w": 1270,
+            "h": 732,
+            "bottom": 850,
+            "right": 1270
+          },
+          "tree": {
+            "x": 1090,
+            "y": 372.1875,
+            "w": 134,
+            "h": 31.1953125,
+            "bottom": 403.3828125,
+            "right": 1224
+          }
+        },
+        {
+          "depth": 4,
+          "content": {
+            "x": 57.59375,
+            "y": 146,
+            "w": 922.8125,
+            "h": 432.984375,
+            "bottom": 578.984375,
+            "right": 980.40625
+          },
+          "identity": {
+            "x": 57.59375,
+            "y": 469.390625,
+            "w": 922.8125,
+            "h": 109.59375,
+            "bottom": 578.984375,
+            "right": 980.40625
+          },
+          "page": {
+            "x": 0,
+            "y": 118,
+            "w": 1270,
+            "h": 732,
+            "bottom": 850,
+            "right": 1270
+          },
+          "tree": {
+            "x": 1102,
+            "y": 404.1875,
+            "w": 122,
+            "h": 31.1953125,
+            "bottom": 435.3828125,
+            "right": 1224
+          }
+        }
+      ]
+    },
+    "mapFocus": {
+      "pass": true,
+      "allText": "42 people · 0 confirmed connections · 42 unconnected",
+      "groupFilter": [
+        {
+          "name": "Design comfortable (39)",
+          "text": "39 people · 0 confirmed connections · 39 unconnected",
+          "nodes": 39
+        }
+      ],
+      "selected": "Sample Librarian mx1k7qdq",
+      "related": "0 related people",
+      "label": "Sample Librarian mx1k7qdq",
+      "openedHeading": "Sample Librarian mx1k7qdq",
+      "original": "translate(195.15811965811963 36) scale(0.4658119658119658)",
+      "afterPanAndZoom": "translate(-909.4674813034189 -278.2265625) scale(1.13723624465812)",
+      "oneClickFit": "translate(195.15811965811963 36) scale(0.4658119658119658)"
+    },
+    "recentStability": {
+      "pass": true,
+      "rounds": [
+        {
+          "label": "Sequence mx1kyoke 0",
+          "initial": {
+            "top": 659.3828125,
+            "width": 900,
+            "transform": "none",
+            "opacity": "1"
+          },
+          "final": {
+            "top": 659.3828125,
+            "width": 900,
+            "transform": "none",
+            "opacity": "1"
+          },
+          "movement": 0,
+          "receiptY": 425.9921875
+        },
+        {
+          "label": "Sequence mx1kyoke 1",
+          "initial": {
+            "top": 659.3828125,
+            "width": 900,
+            "transform": "none",
+            "opacity": "1"
+          },
+          "final": {
+            "top": 659.3828125,
+            "width": 900,
+            "transform": "none",
+            "opacity": "1"
+          },
+          "movement": 0,
+          "receiptY": 425.9921875
+        },
+        {
+          "label": "Sequence mx1kyoke 2",
+          "initial": {
+            "top": 659.3828125,
+            "width": 900,
+            "transform": "none",
+            "opacity": "1"
+          },
+          "final": {
+            "top": 659.3828125,
+            "width": 900,
+            "transform": "none",
+            "opacity": "1"
+          },
+          "movement": 0,
+          "receiptY": 425.9921875
+        },
+        {
+          "label": "Sequence mx1kyoke 3",
+          "initial": {
+            "top": 659.3828125,
+            "width": 900,
+            "transform": "none",
+            "opacity": "1"
+          },
+          "final": {
+            "top": 659.3828125,
+            "width": 900,
+            "transform": "none",
+            "opacity": "1"
+          },
+          "movement": 0,
+          "receiptY": 425.9921875
+        }
+      ]
+    },
+    "pdfPositions": {
+      "pass": true,
+      "sources": [
+        "1308e561-138c-4aa2-91b4-c8cddf56988f",
+        "1e9bd5ce-44de-4725-bc63-4e1dc4bbfb34"
+      ],
+      "savedPositions": [
+        2,
+        1
+      ],
+      "reopened": [
+        "2",
+        "1"
+      ]
+    },
+    "documentExports": {
+      "pass": true,
+      "exported": [
+        {
+          "name": "Review notebook.html",
+          "format": "Formatted HTML",
+          "bytes": 2637,
+          "foundAuthoredText": true
+        },
+        {
+          "name": "Review notebook.md",
+          "format": "Markdown",
+          "bytes": 200,
+          "foundAuthoredText": true
+        },
+        {
+          "name": "Review notebook-writing.zip",
+          "format": "Document + original media (ZIP)",
+          "bytes": 2656,
+          "foundAuthoredText": true
+        }
+      ],
+      "notice": "Your document has been exported with its saved formatting.",
+      "pending": "Unsaved changes",
+      "afterNextSave": "Saved locally"
+    },
+    "hoverTrial": {
+      "pass": true,
+      "eightCrossings": true,
+      "trial": [
+        {
+          "color": "rgb(242, 242, 240)",
+          "ms": "0.1s, 0.1s, 0.15s"
+        },
+        {
+          "color": "rgb(242, 242, 240)",
+          "ms": "0.1s, 0.1s, 0.15s"
+        }
+      ],
+      "restoredByMs": 115,
+      "shippedDuration": "0.1s, 0.1s, 0.15s"
+    },
+    "originalAndAnnotation": {
+      "pass": true,
+      "quote": "Landscape source page",
+      "annotationColor": "rgba(125, 174, 215, 0.396)",
+      "page": "2",
+      "savedAnnotation": "33153890-5a96-4a31-8937-ef411221928f",
+      "original": "Position mx1l36bx One.pdf",
+      "bytes": 869,
+      "sourceRetained": true
+    }
+  },
+  "productionInputs": {
+    "matchedFiles": 1151,
+    "readerAndServerMatchedPreviousVerifiedPackage": true
+  },
+  "profileChecks": {
+    "portraitAndSwitch": {
+      "pass": true,
+      "headerBefore": {
+        "x": 864.6015625,
+        "y": 175,
+        "w": 405.3984375,
+        "h": 126,
+        "bottom": 301,
+        "right": 1270
+      },
+      "headerAfter": {
+        "x": 864.6015625,
+        "y": 175,
+        "w": 405.3984375,
+        "h": 126,
+        "bottom": 301,
+        "right": 1270
+      },
+      "avatarBefore": {
+        "x": 892.6015625,
+        "y": 206,
+        "w": 70,
+        "h": 76,
+        "bottom": 282,
+        "right": 962.6015625
+      },
+      "avatarAfter": {
+        "x": 892.6015625,
+        "y": 206,
+        "w": 70,
+        "h": 76,
+        "bottom": 282,
+        "right": 962.6015625
+      },
+      "blockedRequests": [
+        "/api/crm/people/photo-plan-a-mx1llqyc",
+        "/api/world/blobs/crm-avatar-19e92b64944271c5a8eedaf67408e3c505686b36f8452f88a2948097561c680e"
+      ],
+      "firstHadPortraitSchoolAndNote": true,
+      "secondHeading": "Portrait Trial mx1llqyc Beta",
+      "firstDataAppearedInSecond": false
+    },
+    "dockWidths": {
+      "pass": true,
+      "trials": [
+        {
+          "trial": 400,
+          "dock": {
+            "x": 1110,
+            "y": 118,
+            "w": 400,
+            "h": 782,
+            "bottom": 900,
+            "right": 1510
+          },
+          "roster": {
+            "x": 209,
+            "y": 279,
+            "w": 869,
+            "h": 340,
+            "bottom": 619,
+            "right": 1078
+          },
+          "name": {
+            "x": 253,
+            "y": 316,
+            "w": 177,
+            "h": 25,
+            "bottom": 341,
+            "right": 430
+          }
+        },
+        {
+          "trial": 440,
+          "dock": {
+            "x": 1070,
+            "y": 118,
+            "w": 440,
+            "h": 782,
+            "bottom": 900,
+            "right": 1510
+          },
+          "roster": {
+            "x": 209,
+            "y": 279,
+            "w": 829,
+            "h": 340,
+            "bottom": 619,
+            "right": 1038
+          },
+          "name": {
+            "x": 253,
+            "y": 316,
+            "w": 177,
+            "h": 25,
+            "bottom": 341,
+            "right": 430
+          }
+        },
+        {
+          "trial": 480,
+          "dock": {
+            "x": 1030,
+            "y": 118,
+            "w": 480,
+            "h": 782,
+            "bottom": 900,
+            "right": 1510
+          },
+          "roster": {
+            "x": 209,
+            "y": 279,
+            "w": 789,
+            "h": 340,
+            "bottom": 619,
+            "right": 998
+          },
+          "name": {
+            "x": 253,
+            "y": 316,
+            "w": 177,
+            "h": 25,
+            "bottom": 341,
+            "right": 430
+          }
+        }
+      ],
+      "modalAt": 1024
+    }
+  },
+  "additionalInteractionChecks": {
+    "localTrashRoundTrip": {
+      "pass": true,
+      "preview": "Move these records to Trash?\n\n36 selected records. Their comments, source records and history remain saved.\n\nCancel\nMove to Trash",
+      "initial": "Close dialog",
+      "restoredId": "sample-31",
+      "section": "All people",
+      "keyboard": true,
+      "writes": [
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "archive"
+        },
+        {
+          "origin": "http://127.0.0.1:64663",
+          "path": "/api/crm/command",
+          "operation": "restore"
+        }
+      ]
+    },
+    "movingPanels": {
+      "pass": true,
+      "dialog": {
+        "first": {
+          "x": 873.6015625,
+          "y": 118,
+          "at": 646.3999998569489,
+          "opacity": 1,
+          "transform": "matrix(1, 0, 0, 1, 10, 0)",
+          "duration": "0.18s",
+          "focus": true,
+          "text": "Ari Example"
+        },
+        "last": {
+          "x": 863.6015625,
+          "y": 118,
+          "at": 835,
+          "opacity": 1,
+          "transform": "none",
+          "duration": "0.18s",
+          "focus": true,
+          "text": "Ari Example"
+        },
+        "firstFocused": 0,
+        "frames": 24,
+        "minOpacity": 1
+      },
+      "menu": {
+        "anchor": {
+          "x": 434,
+          "y": 516.5,
+          "w": 32,
+          "h": 32,
+          "bottom": 548.5,
+          "right": 466
+        },
+        "box": {
+          "x": 286,
+          "y": 553.5,
+          "w": 180,
+          "h": 42,
+          "bottom": 595.5,
+          "right": 466
+        },
+        "first": {
+          "x": 286,
+          "y": 553.5,
+          "at": 885.0999999046326,
+          "opacity": 0,
+          "transform": "none",
+          "duration": "0.11s",
+          "focus": true,
+          "text": "Delete contact"
+        },
+        "last": {
+          "x": 286,
+          "y": 553.5,
+          "at": 1076.7000000476837,
+          "opacity": 1,
+          "transform": "none",
+          "duration": "0.11s",
+          "focus": true,
+          "text": "Delete contact"
+        },
+        "frames": 24,
+        "hit": true,
+        "scroll": 0,
+        "focusedRow": "sample-1"
+      }
+    },
+    "selectionPalette": {
+      "pass": true,
+      "range": {
+        "selection": "Landscape source page",
+        "color": "rgba(124, 156, 183, 0.5)"
+      },
+      "saved": "rgba(125, 174, 215, 0.396)",
+      "cleared": true,
+      "screens": [
+        "reading-selection-over-highlight.png",
+        "reading-saved-highlight.png"
+      ]
+    },
+    "inactiveCanvas": {
+      "pass": true,
+      "tenTrips": [
+        {
+          "active": 0,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 0,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 0,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 0,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 0,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 0,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 0,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 0,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 0,
+          "after": 0,
+          "visible": 0
+        },
+        {
+          "active": 0,
+          "after": 0,
+          "visible": 0
+        }
+      ],
+      "allGone": true,
+      "allHidden": true
+    }
+  },
+  "workerTiming": {
+    "pass": true,
+    "fixtureRecords": 160,
+    "active": 160,
+    "slots": 200,
+    "poseBytes": 5000,
+    "worker": "Production PhysicsHost and frameTransfer inside a Node worker thread on the arm64 Mac. Five warm-up iterations excluded. Each compute sample advances one step. Post times cover serializing the same three typed-array fields. Round trip includes both timing and reply delivery.",
+    "computeMs": {
+      "samples": 30,
+      "p50": 0.5299590000000052,
+      "p95": 0.7035829999999947
+    },
+    "postMs": {
+      "clone": {
+        "samples": 30,
+        "p50": 0.0025420000000053733,
+        "p95": 0.0037080000000031532
+      },
+      "transfer": {
+        "samples": 30,
+        "p50": 0.00333299999999781,
+        "p95": 0.005124999999992497
+      }
+    },
+    "roundTripMs": {
+      "clone": {
+        "samples": 30,
+        "p50": 0.026041999999989685,
+        "p95": 0.05062499999999659
+      },
+      "transfer": {
+        "samples": 30,
+        "p50": 0.025666999999998552,
+        "p95": 0.046999999999997044
+      }
     }
   }
 }

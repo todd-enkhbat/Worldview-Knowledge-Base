@@ -67,6 +67,22 @@ const typeFor = (collection: Collection) => collection === 'people' ? 'person' :
 const initialFilter: CrmFilter = { op: 'and', rules: [] }
 function Loading() { return <div className="crm-loading" role="status">Opening your people workspace…</div> }
 
+function RosterNameCell({ record, collection, portraitSize, disabled, onOpen }: {
+  record: Entity; collection: Collection; portraitSize: number; disabled: boolean; onOpen: (row: Entity) => void
+}) {
+  const name = entityName(record)
+  const deleteLabel = collection === 'companies' ? 'Delete company' : collection === 'people' ? 'Delete contact' : 'Delete record'
+  return <div className="crm-person-cell-actions">
+    <button type="button" className="crm-person-cell" title={name} onClick={() => onOpen(record)}>
+      {collection === 'companies'
+        ? <OrganizationMark allowRemote={false} company={record as CrmCompany} name={name} size={portraitSize} />
+        : <CrmAvatar name={name} assetId={collection === 'people' ? (record as CrmPerson).avatarAssetId : null} size={portraitSize} />}
+      <span>{name}</span>
+    </button>
+    <CrmDeleteButton key={record.id} collection={collection} record={record} label={deleteLabel} disabled={disabled} />
+  </div>
+}
+
 export default function PeopleWorkspace({ hash }: { hash: string }) {
   const account = useAuth((state) => state.user?.id ?? 'local'), ready = useRepoStatus(state => state.ready), [epoch, setEpoch] = useState(0)
   useEffect(() => subscribeRepo(change => { if (change.type === 'wipe' || change.type === 'import') setEpoch(value => value + 1) }), [])
@@ -173,6 +189,7 @@ function PeopleSession({ hash, account }: { hash: string; account: string }) {
   const collection: Collection = area === 'companies' ? 'companies' : area === 'objects' ? 'objects' : 'people', entityType = typeFor(collection)
   const continuous = layout === 'table'
   const mainScroll = useRef<HTMLDivElement>(null)
+  const removedContact = useRef<{ id: string; index: number } | null>(null)
   const bulkBar = useCallback((element: HTMLDivElement | null) => {
     const main = mainScroll.current
     if (!element || !main) return
@@ -270,7 +287,33 @@ function PeopleSession({ hash, account }: { hash: string; account: string }) {
     }
     return records
   }, [metadata.groups, metadata.memberships, entityType])
+  const resultsFromEarlierQuery = query !== debouncedQuery || page.showingPreviousResults
   const searchPending = query !== debouncedQuery || page.loading
+  function closePerson(removedId?: string) {
+    if (removedId) {
+      const index = rows.findIndex(row => row.id === removedId)
+      removedContact.current = { id: removedId, index }
+    }
+    setSelected(null)
+    if (location.hash.includes('person=')) location.hash = '#/people'
+  }
+  useEffect(() => {
+    const removed = removedContact.current
+    if (!removed) return
+    if (selected) { removedContact.current = null; return }
+    if (searchPending || (!page.error && rows.some(row => row.id === removed.id))) return
+    removedContact.current = null
+    const main = mainScroll.current
+    const focus = document.activeElement
+    if (!main || main.closest('[hidden]') || (focus && focus !== document.body && focus.isConnected)) return
+    // The old row can still be mounted and inert when the inspector closes.
+    // Wait for the refreshed roster before choosing the row that took its place.
+    const mounted = [...main.querySelectorAll<HTMLTableRowElement>('tr[data-entity-id]')]
+    const neighbor = removed.index < 0 ? null : mounted.find(row => Number(row.getAttribute('aria-rowindex')) >= removed.index + 2) ?? mounted.at(-1)
+    const target = neighbor?.querySelector<HTMLButtonElement>('.crm-person-cell')
+      ?? main.querySelector<HTMLInputElement>('[aria-label="Search contacts"]')
+    target?.focus({ preventScroll: true })
+  }, [selected, searchPending, page.error, rows])
   const pendingCount = searchPending && !page.data.total
   const filterCount = countConditions(filter)
   const sortDirection = sort[0]?.direction === 'asc' ? 'Ascending' : sort[0]?.direction === 'desc' ? 'Descending' : ''
@@ -289,16 +332,7 @@ function PeopleSession({ hash, account }: { hash: string; account: string }) {
   const tableColumns = useMemo<Array<ColumnDef<typeof features, Entity>>>(() => {
     const definitions: Array<ColumnDef<typeof features, Entity>> = [{ id: 'select' }]
     for (const key of columns) {
-      if (key === 'name' || key === 'fullName') definitions.push({
-        id: key, header: 'Name', cell: (info) => {
-          const row = info.row.original, name = entityName(row)
-          return <div className="crm-person-cell-actions"><button type="button" className="crm-person-cell" title={name} onClick={() => setSelected(row)}>
-            {collection === 'companies' ? <OrganizationMark allowRemote={false} company={row as CrmCompany} name={name} size={portraitSize} />
-              : <CrmAvatar name={name} assetId={collection === 'people' ? (row as CrmPerson).avatarAssetId : null} size={portraitSize} />}
-            <span>{name}</span>
-          </button><CrmDeleteButton key={row.id} collection={collection} record={row} label={collection === 'companies' ? 'Delete company' : collection === 'people' ? 'Delete contact' : 'Delete record'} disabled={!writer || !!busy} /></div>
-        },
-      })
+      if (key === 'name' || key === 'fullName') definitions.push({ id: key, header: 'Name' })
       else if (key === 'companyIds') definitions.push({ id: key, header: 'Company', cell: (info) => {
         const companies = ((info.row.original as CrmPerson).companyIds ?? []).flatMap(id => {
           const company = companiesById.get(id)
@@ -323,7 +357,7 @@ function PeopleSession({ hash, account }: { hash: string; account: string }) {
       else definitions.push({ id: key, header: columnLabels[key] ?? key, cell: (info) => <CrmInlineCell record={info.row.original} collection={collection} field={key} disabled={!writer || !!busy} /> })
     }
     return definitions
-  }, [columns, metadata, collection, writer, busy, portraitSize, companiesById, recordGroups, page.data.lastInteractionAt])
+  }, [columns, metadata, collection, writer, busy, companiesById, recordGroups, page.data.lastInteractionAt])
   const getItemKey = useCallback((index: number) => rows[index].id, [rows])
   const table = useTable({ features, columns: tableColumns, data: rows, getRowId: row => row.id }), scroll = useRef<HTMLDivElement>(null), virtual = useVirtualizer({ count: rows.length, getItemKey, getScrollElement: () => mainScroll.current, scrollMargin: tableMargin, estimateSize: () => rowHeight, overscan: 8, useFlushSync: false })
   useEffect(() => { virtual.measure() }, [virtual, rowHeight])
@@ -428,7 +462,7 @@ function PeopleSession({ hash, account }: { hash: string; account: string }) {
               </th>
             })}
           </tr>)}</thead>
-          <tbody inert={searchPending || undefined} style={{ height: pendingCount ? rowHeight * 4 : virtual.getTotalSize(), position: 'relative', display: 'block' }}>
+          <tbody inert={resultsFromEarlierQuery || undefined} style={{ height: pendingCount ? rowHeight * 4 : virtual.getTotalSize(), position: 'relative', display: 'block' }}>
             {pendingCount && [0, 1, 2, 3].map(index => <tr key={index} aria-hidden="true" className="crm-placeholder-row" style={{ height: rowHeight }}>
               <td colSpan={tableColumns.length}><span /><span /><span /></td>
             </tr>)}
@@ -443,7 +477,9 @@ function PeopleSession({ hash, account }: { hash: string; account: string }) {
                     if (check) next.add(row.original.id)
                     else next.delete(row.original.id)
                     return next
-                  })} /> : <table.FlexRender cell={cell} />}</td>)}
+                  })} /> : cell.column.id === 'name' || cell.column.id === 'fullName'
+                    ? <RosterNameCell record={row.original} collection={collection} portraitSize={portraitSize} disabled={!writer || !!busy} onOpen={setSelected} />
+                    : <table.FlexRender cell={cell} />}</td>)}
               </tr>
             })}
           </tbody>
@@ -457,7 +493,7 @@ function PeopleSession({ hash, account }: { hash: string; account: string }) {
       {area === 'trash' && <CrmTrash />}{area === 'tasks' && <TaskWorkspace onSelectPerson={openPerson} />}{area === 'calendar' && <InteractionWorkspace onSelectPerson={openPerson} />}
       {area === 'review' && <Suspense fallback={<Loading />}><CrmReview onSelectPerson={openPerson} onOpenCapture={id => { setCaptureId(id); setCaptureOpen(true) }} /></Suspense>}{area === 'outreach' && <Suspense fallback={<Loading />}><CrmOutreach disabled={!writer} /></Suspense>}{area === 'connections' && <CrmConnections writer={writer} local={local} onChanged={status.refresh} />}
     </div>
-    {selectedPerson && <Suspense fallback={<Loading />}><PersonInspector key={selectedPerson.id} person={selectedPerson} onBrowseAffiliation={browseAffiliation} onNearby={city => { navigate('people'); setQuery(''); setDebouncedQuery(''); setMapCity(city); setLayout('places') }} onOpenCompany={company => { navigate('companies'); setSelected(company) }} onCollectProfile={() => collectProfile(selectedPerson.urls.find(url => /linkedin\.com\/in\//i.test(url)) ?? selectedPerson.urls[0] ?? '')} onClose={() => { setSelected(null); if (location.hash.includes('person=')) location.hash = '#/people' }} onChanged={status.refresh} onSelectPerson={(id) => void crmGet<CrmDetail>(`people/${encodeURIComponent(id)}`).then((detail) => setSelected(detail.record)).catch((cause) => setError(crmMessage(cause)))} /></Suspense>}
+    {selectedPerson && <Suspense fallback={<Loading />}><PersonInspector key={selectedPerson.id} person={selectedPerson} onBrowseAffiliation={browseAffiliation} onNearby={city => { navigate('people'); setQuery(''); setDebouncedQuery(''); setMapCity(city); setLayout('places') }} onOpenCompany={company => { navigate('companies'); setSelected(company) }} onCollectProfile={() => collectProfile(selectedPerson.urls.find(url => /linkedin\.com\/in\//i.test(url)) ?? selectedPerson.urls[0] ?? '')} onClose={closePerson} onChanged={status.refresh} onSelectPerson={(id) => void crmGet<CrmDetail>(`people/${encodeURIComponent(id)}`).then((detail) => setSelected(detail.record)).catch((cause) => setError(crmMessage(cause)))} /></Suspense>}
     {selected && !selectedPerson && <EntityInspector key={selected.id} entity={selected} collection={inspectorCollection} onSelectPerson={openPerson} onCollectProfile={() => collectProfile(Array.isArray(selected.urls) ? String(selected.urls[0] ?? '') : '')} onClose={() => { setSelected(null); if (new URLSearchParams(location.hash.split('?')[1]).has('company')) location.hash = '#/people?tab=companies' }} onChanged={() => { if (inspectorCollection !== 'companies') setSelected(null); status.refresh() }} />}
     {captureOpen && <ProfileCapturePanel key={captureId || 'inbox'} draftId={captureId || undefined} initialUrl={captureUrl} disabled={!writer} onClose={closeCapture} onApplied={() => status.refresh()} />}
     {photoCheck && <PhotoCoveragePanel onClose={() => setPhotoCheck(false)} onSelect={id => { setPhotoCheck(false); void crmGet<CrmDetail>(`people/${encodeURIComponent(id)}`).then(detail => setSelected(detail.record)).catch(cause => setError(crmMessage(cause))) }} onShowMissing={() => { setPhotoCheck(false); navigate('people'); setLayout('gallery'); const missingFilter: CrmFilter = { op: 'and', rules: [{ field: 'avatarAssetId', operator: 'empty' }] }; setFilter(missingFilter); setFilterDraft(missingFilter) }} />}

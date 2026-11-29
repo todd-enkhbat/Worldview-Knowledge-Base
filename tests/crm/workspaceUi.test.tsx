@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createCrmRecord, emptyCrm } from '../../src/crm/model.ts'
 import type { CrmCollection, CrmSnapshot } from '../../src/crm/types.ts'
 import PeopleWorkspace from '../../src/crm/PeopleWorkspace.tsx'
+import { notifyCrmChanged } from '../../src/crm/client.ts'
 import PeoplePlaces from '../../src/crm/PeoplePlaces.tsx'
 import PeopleNetwork from '../../src/crm/PeopleNetwork.tsx'
 import CrmReview from '../../src/crm/CrmReview.tsx'
@@ -21,7 +22,12 @@ const scope = vi.hoisted(() => ({ writer: true, store: { info: { kind: 'sqlite' 
 vi.mock('../../src/data/repo.ts', async importOriginal => ({ ...await importOriginal<Record<string, unknown>>(), isRepoReady: () => true, getWorldGeneration: () => 1, getStore: () => scope.store, useRepoStatus: Object.assign((selector: (state: { writer: boolean }) => unknown) => selector({ writer: scope.writer }), { getState: () => ({ writer: scope.writer }) }) }))
 vi.mock('../../src/data/auth.ts', () => ({ useAuth: (selector: (state: { user: null }) => unknown) => selector({ user: null }) }))
 vi.mock('@tanstack/react-virtual', () => ({ useVirtualizer: ({ count }: { count: number }) => ({ measure: vi.fn(), getTotalSize: () => count * 52, getVirtualItems: () => Array.from({ length: count }, (_, index) => ({ index, start: index * 52, size: 52 })) }) }))
-vi.mock('../../src/crm/PersonInspector.tsx', () => ({ default: ({ person }: { person: { fullName: string } }) => <aside>Opened contact: {person.fullName}</aside> }))
+vi.mock('../../src/crm/PersonInspector.tsx', () => ({
+  default: ({ person, onClose }: { person: { id: string; fullName: string }; onClose: (removedId?: string) => void }) => <aside>
+    Opened contact: {person.fullName}
+    <button onClick={() => onClose(person.id)}>Close archived contact</button>
+  </aside>,
+}))
 vi.mock('../../src/crm/CrmConnections.tsx', () => ({ CrmConnections: () => <div>Connection setup</div> }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root, host: HTMLDivElement, state: CrmSnapshot, fingerprint: string
@@ -575,4 +581,21 @@ it('keeps open, checked and keyboard-focused roster controls independent', async
   expect(basil.closest('tr')!.dataset.selected).toBe('true')
   expect(basil.closest('tr')!.dataset.open).toBeUndefined()
   expect(requests).toHaveLength(0)
+})
+
+it('returns to the next visible contact when an archived opener leaves the refreshed roster', async () => {
+  await act(async () => root.render(<PeopleWorkspace hash="#/people" />))
+  await until(() => !!host.querySelector('tr[data-entity-id="per_2"]'))
+  const opener = host.querySelector<HTMLButtonElement>('tr[data-entity-id="per_2"] .crm-person-cell')!
+  await act(async () => { opener.focus(); opener.click() })
+  const close = button('Close archived contact')
+  await act(async () => { close.focus(); close.click() })
+  state.people = state.people.filter(person => person.id !== 'per_2')
+  await act(async () => notifyCrmChanged())
+  await until(() => document.activeElement?.closest('tr')?.dataset.entityId === 'per_3')
+  const neighbor = document.activeElement
+  await act(async () => notifyCrmChanged())
+  await until(() => host.querySelector('table')?.getAttribute('aria-busy') === 'false')
+  expect(document.activeElement).toBe(neighbor)
+  expect(neighbor?.isConnected).toBe(true)
 })

@@ -1,4 +1,4 @@
-import { CaptureActions } from '../ui/CaptureActions.tsx'
+import { CaptureActions, captureShortcutModifier } from '../ui/CaptureActions.tsx'
 import { finishCapturedDraft, openDraftInWriting, savedDraftRecord } from '../workspace/captureHandoff.ts'
 import { writingForCapturedNote } from '../writing/capture.ts'
 import { ArrowsOutSimple, ArrowUp, ArrowUpRight, CheckCircle, FolderOpen, Notebook, Paperclip, Sparkle, X } from '@phosphor-icons/react'
@@ -571,7 +571,7 @@ export function Chat({ embedded = false, localOnly = false, onDismiss = () => us
               {cloudEnabled && <button type="button" className="chat-send" aria-label="Send to AI" disabled={working || !writer || (!text.trim() && !staged.length)} onClick={() => void submit()} title="Send to the AI assistant"><ArrowUp size={18} /></button>}
             </div>
           </div>
-          <p className="chat-privacy">{cloudEnabled ? 'Save to your world, or send to AI.' : <>Local capture · <kbd>⌘ / Ctrl</kbd> + <kbd>Enter</kbd> to save</>}</p>
+          <p className="chat-privacy">{cloudEnabled ? 'Save to your world, or send to AI.' : <>Local capture · <kbd>{captureShortcutModifier()}</kbd> + <kbd>Enter</kbd> · Save thought</>}</p>
           <div className="chat-bottom-tools">
             {!cloudEnabled && !reflection && <button type="button" onClick={() => { setReflection(true); inputRef.current?.focus() }}>Reflect on today</button>}
             <button type="button" onClick={() => void downloadVault()} title="Export all your notes and original files as an Obsidian vault">Export notes</button>
