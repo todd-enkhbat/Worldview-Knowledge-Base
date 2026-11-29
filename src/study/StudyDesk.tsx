@@ -529,6 +529,7 @@ export function Applications({
     [raw, setRaw] = useState(''),
     [edit, setEdit] = useState(!!captured),
     [q, setQ] = useState(initialQuery),
+    [tagFilter, setTagFilter] = useState<string | null>(null),
     [msg, setMsg] = useState(''),
     [files, setFiles] = useState<File[]>([]),
     [source, setSource] = useState('dia'),
@@ -602,8 +603,15 @@ export function Applications({
     setMsg(parseApplicationPaste(text).length?'Review the question and answer pairs.':'No application questions found. You can keep this as a supporting document.')
   }
   const focused = new URLSearchParams(location.hash.split('?')[1]).get('application')
-  const answers = state.applications
-    .filter((a) => !focused || q || a.id === focused)
+  const scopedApplications = state.applications.filter(a => !focused || q || a.id === focused)
+  const tagsFor = (a: StudyState['applications'][number]) => applicationTags(a.category, a.opportunity)
+  const availableTags = new Map<string, string>()
+  for (const application of scopedApplications) {
+    for (const tag of tagsFor(application)) availableTags.set(tag.toLowerCase(), tag)
+  }
+  const activeTag = tagFilter && availableTags.has(tagFilter) ? tagFilter : null
+  const filteredApplications = scopedApplications.filter(a => !activeTag || tagsFor(a).some(tag => tag.toLowerCase() === activeTag))
+  const answers = filteredApplications
     .flatMap((a) =>
       a.revisions.flatMap((r) =>
         r.answers.map((v, i) => ({ ...v, key: r.id + ':' + i, application: a, revision: r }))
@@ -753,6 +761,12 @@ export function Applications({
           onChange={(e) => setQ(e.target.value)}
         />
       </div>
+      {!(helper && edit) && availableTags.size > 0 && <div role="group" aria-label="Filter applications by tag" className="application-tag-choices application-tag-filters">
+        <button type="button" aria-pressed={!activeTag} onClick={() => setTagFilter(null)}>All applications</button>
+        {[...availableTags.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([key, tag]) =>
+          <button type="button" key={key} style={tagStyle(tag)} aria-pressed={activeTag === key}
+            onClick={() => setTagFilter(activeTag === key ? null : key)}>{tag}</button>)}
+      </div>}
       {!edit && !state.applications.length && <p className="enki-hint">{helper ? 'Capture a form to keep its questions and your answers together.' : 'Capture your first application to keep the opportunity, deadline and answers together.'}</p>}
       {!edit && !!state.applications.length && !!q && !matches.length && <p className="enki-hint">No saved answers match this search.</p>}
       {edit && (
@@ -891,8 +905,7 @@ export function Applications({
       )}
       {!(helper && edit) && <p role="status">{msg}</p>}
       {!(helper && edit) &&
-        state.applications
-          .filter((a) => !focused || q || a.id === focused)
+        filteredApplications
           .filter(a => !q || matchedApplications.has(a.id))
           .map((a) => (
             <article className="study-application-card" key={a.id}>
