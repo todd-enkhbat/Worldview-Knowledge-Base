@@ -45,8 +45,8 @@
 .knowledge-workbench .enki-list-controls { gap: 12px; margin-bottom: 16px; }
 .knowledge-workbench .enki-todos :is(.enki-create-list, .enki-delete-actions) { flex-wrap: wrap; gap: 8px; }
 .knowledge-workbench .enki-todos button { border-radius: 6px; min-height: 36px; padding: 6px 10px; }
-.knowledge-workbench .enki-todos :is(.enki-icon-button, .enki-submit) { width: 36px; height: 36px; padding: 0; }
-.knowledge-workbench .enki-submit { color: var(--kb-bg); }
+.knowledge-workbench .enki-todos .enki-icon-button { width: 36px; height: 36px; padding: 0; }
+.knowledge-workbench .enki-todos .enki-submit { flex: none; width: auto; height: auto; min-height: 36px; padding: 6px 12px; white-space: nowrap; color: white; }
 .knowledge-workbench .enki-task { padding-block: 10px; gap: 8px; }
 .knowledge-workbench .enki-completed { margin-top: 24px; }
 .knowledge-workbench .enki-todos button:hover:enabled { background: var(--kb-hover); color: var(--kb-text); }
@@ -114,3 +114,15 @@
 }
 .knowledge-workbench .knowledge-today .knowledge-today-heading { margin-bottom: var(--space-4); }
 .knowledge-workbench .knowledge-today .knowledge-capture { margin-bottom: var(--workspace-section-gap); }
+
+.knowledge-workbench .study-desk > :is(.study-page-heading, .study-saved-heading) {
+  margin: 0 0 16px; font: 400 clamp(24px, 3vw, 32px)/1.2 'Alte Haas', Inter, sans-serif;
+}
+.knowledge-workbench .study-desk > .study-saved-heading { margin-top: 24px; font-size: 20px; }
+.knowledge-workbench .study-desk :is(.study-empty, .enki-hint) {
+  margin: 12px 0; color: var(--kb-muted); font: 14px/1.6 var(--font-sans);
+}
+.knowledge-workbench .study-desk .study-empty button { margin-inline-start: 6px; }
+
+.knowledge-job-progress { display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
+.knowledge-job-progress progress { width: min(100%, 9rem); height: 5px; accent-color: var(--wv-focus); }

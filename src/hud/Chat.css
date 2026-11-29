@@ -101,7 +101,7 @@
 .chat-header-title { min-width: 0; }
 .chat-header-title p { margin: 3px 0 0; color: var(--chat-muted); font-size: 12px; line-height: 1.5; }
 .chat-local-save.is-primary { min-height: 36px; padding: 7px 12px; background: var(--chat-accent); color: var(--kb-nav, #121315); font-size: 12px; font-weight: 600; }
-.knowledge-workbench[data-theme=light] .chat-local-save.is-primary { background: var(--wv-evergreen); color: white; }
+.knowledge-workbench .chat-local-save.is-primary { background: var(--wv-evergreen); color: white; }
 .chat-local-save.is-primary:hover { filter: brightness(1.08); }
 .chat-bottom-tools .chat-cloud-setting { margin-left: auto; color: var(--chat-muted); text-decoration: none; padding-block: 4px; }
 .chat-bottom-tools .chat-cloud-setting:hover { color: var(--chat-text); text-decoration: underline; }

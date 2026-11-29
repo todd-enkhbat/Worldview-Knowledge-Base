@@ -1,6 +1,6 @@
 # Today capture and People roster
 
-This prototype covers the first implementation brief in the Worldview production design plan. The November 28 Mac rehearsal compared the installed app with the rebuilt candidate. The November 29 Dia follow-up verified a Reader save into the disposable workspace. The [Mac release rehearsal](#mac-release-rehearsal) and [accessibility rehearsal](#accessibility-rehearsal) record the results.
+The final design review covered all 16 workspace destinations and Explore, with additional native Mac and Dia checks against a disposable workspace. The [final design review](#final-design-review) records the current candidate. Earlier sections retain the history of the capture, roster and accessibility work.
 
 ## What to verify
 
@@ -142,10 +142,47 @@ On November 29 the Mac ran the production build from the changes following `bd83
 
 Touch evidence uses Chromium emulation. Physical-phone edge taps, photo and solid covers, the remaining control states and palettes, and native microphone and floating capture still have open checks in the ledger.
 
-The final arm64 review ZIP is `data/desktop/accessibility-2026-11-29/Worldview-mac-arm64.zip` with SHA-256 `a8a5358cf49e3bf18e37c8023873700336e2a5d1a4049cce0dbfa3782440f887`. Its fresh extraction passed strict ad-hoc signature verification. The loose synced app failed that check because of filesystem metadata. All 368 web files, 657 frontend source files, 85 server files and 30 Reader files matched the checkout. Installed 0.1.2 and this candidate produced 30 matching fixture frame pairs with zero document overflow. Upgrade, rollback and all four combinations of archive restore and reopen passed.
+The arm64 ZIP for this earlier accessibility pass is `data/desktop/accessibility-2026-11-29/Worldview-mac-arm64.zip` with SHA-256 `a8a5358cf49e3bf18e37c8023873700336e2a5d1a4049cce0dbfa3782440f887`. Its fresh extraction passed strict ad-hoc signature verification. The loose synced app failed that check because of filesystem metadata. All 368 web files, 657 frontend source files, 85 server files and 30 Reader files matched the checkout. Installed 0.1.2 and this candidate produced 30 matching fixture frame pairs with zero document overflow. Upgrade, rollback and all four combinations of archive restore and reopen passed.
 
 All 716 tests in the 95 related files, all 188 tests in the original 23 affected files with the pinned speech model, and all 132 packaged workflow tests passed. TypeScript, ESLint and the production build passed. The test groups overlap.
 
 ## Parallel checkout at 616637a
 
-The fresh 0.1.3 review ZIP with Reader 0.11.9 passed strict ad-hoc signature verification after extraction. All 1,149 compared files matched the packaging inputs. Seven packaged workflow suites passed 127 checks. Installed 0.1.2 and the candidate completed the disposable in-place upgrade and rollback and all four archive restore/reopen combinations. The Reader comparison exercised synthetic records in jsdom. Native startup stopped at the loopback bind with EPERM. Installed Dia capture, VoiceOver, native focus, 320 px and 200% text signoff remain open.
+The fresh 0.1.3 review ZIP with Reader 0.11.9 passed strict ad-hoc signature verification after extraction. All 1,149 compared files matched the packaging inputs. Seven packaged workflow suites passed 127 checks. Installed 0.1.2 and the candidate completed the disposable in-place upgrade and rollback and all four archive restore/reopen combinations. The Reader comparison exercised synthetic records in jsdom. At that revision, native startup stopped at the loopback bind with EPERM. The final review below obtained loopback access and repeated native focus, VoiceOver, signed-in Dia, 320 px reflow and 200% text checks.
+
+
+## Final design review
+
+The 0.1.3 candidate combines the retained attachment and stale company recovery work with the separately verified Mac accessibility changes. Reviewers used installed 0.1.2 and disposable SQLite workspaces. The [acceptance ledger](production-roadmap-status.md) retains all 315 original checks. The [portable evidence](../evaluations/production-design-cleanup-2026-11-29.json) includes the actions, counts, measured geometry and actual VoiceOver captions.
+
+| Workflow | Final observation |
+| --- | --- |
+| Today and capture | One visible local composer recovered the Today draft and its selection. The panel kept its separate draft. Continue moved from y=584.5 to y=400.0 at 1280 × 800. Dragging off the pressed Save thought button made zero writes. |
+| People | The group sidebar has its own remembered width and visibility. The title, search and table shared a leading edge at three desktop widths. Selection left the clicked row at the same y-coordinate. An empty profile offered Add school, focused the right field, saved the school and closed back to the invoking name. |
+| Writing and Library | A Library card opened the custom notebook and Back returned to the file list. The notebook retained its paper settings, accepted mixed-script edits and printed with the title and Cyrillic body. At 320 px with doubled text, the Library title had 220 px to itself above its file actions. |
+| Research and study | Bookshelf, Search, Quotes, Topics, Graph, Knowledge pages, Review, Sources, Vocabulary, Applications and Explore ran their listed journeys. Maps changed projection, zoom and filter. A task could be edited, completed and restored. Each journey is described next to its screenshots. |
+| Contact edits | Canceling an edit returns to Edit contact. Escape then returns to the exact roster row. A malformed URL retained its value, identified the corrective hint and preserved a separate unsaved display name. Eight write actions were unavailable in a second read-only window. Searching and changing panel width left the CRM database digest unchanged. |
+| Slow search | Within the same roster, pending results stayed visible and inert. Reversing the order of responses left only the newest result. Switching groups cleared the old results. Both density settings showed four static rows during the initial load. |
+| Filing and backup | Selected a notebook with the keyboard, moved it four folders deep and reopened its original document ID. Chose the 2020 digital edition of a book beside the 1992 print edition after a reload. A failed backup stayed visible after the routine reminder was dismissed and the retry streamed a real archive. |
+| Native recovery | Failing the middle of three uploads and reloading left one thought. Two retry clicks restored exactly three distinct originals with byte-for-byte contents. During company merge a second client changed a domain. The app showed the revised values, required fresh confirmation and restored both companies with Undo. |
+| Native input | In the extracted app, the actual keyboard shortcut opened the capture field from compact and comfortable contact rows. VoiceOver named Your thought, Attach files and the returning Ari Example button in its records table. Floating capture also returned to the original caret in a separate native text editor. The original VoiceOver setting was restored. |
+| Signed-in Dia | Reader 0.11.9 showed **Lil Miquela saved in Worldview** and **Open contact**. SQLite changed from zero to one contact with the public fictional profile’s URL and a retained original. Only the temporary review copy of Reader was paired. Its credential was revoked and the temporary extension removed. |
+| Load and recovery | Six fresh entries and six warm entries per roster were timed. With 10,000 synthetic contacts, search input measured 16.4 ms at p95, warm navigation 45 ms at p95, and sampled visible windows mounted at most 29 rows. A five-minute trace found zero visible canvases on Today after visiting Graph. |
+| Release | Strict signature verification passed for a fresh extraction of the arm64 ZIP. Package parity matched all 1,149 compared files. All 2,228 repository tests, the 188 affected checks and 134 packaged workflow checks passed. These groups overlap. Upgrade, rollback and all four writer/reader archive combinations passed. |
+
+The [screen walkthrough](../../data/design-review/run-bJjJY5/index.html) has 68 actual Electron images. It covers 17 destinations at four combinations of viewport, theme and text size. The [installed-versus-candidate comparison](../../data/design-review/comparison-5NbqoX/index.html) pairs a further 30 frames. The [printed notebook](../../data/design-review/run-bJjJY5/writing.pdf) contains the fixture’s actual authored text. The local [Mac archive](../../data/desktop/design-clean/Worldview-mac-arm64.zip) has SHA-256 `707f9402011a1f0335e9620c26b85052c01f50acb20ada0f155544cf32202a1e`. It is ad-hoc signed. The existing installation was used as the baseline. The side-by-side copy is in the current user’s Applications folder under **Worldview Design Review**. On its disposable profile the app retained the failed draft, retried and recovered the saved note after reopening.
+
+### Reproduce the screen review
+
+Install the checkout’s locked development dependencies, then pass the path to an extracted Worldview application. The runner creates its own local server, database and Electron profile. It prints the output directory when the review completes. The screen review includes a local dictionary entry so Vocabulary can be checked offline.
+
+```sh
+node scripts/design/review.mjs --screens "/path/to/Worldview.app"
+node scripts/design/package-contents.mjs "/path/to/Worldview.app"
+node scripts/design/package-workflows.mjs "/path/to/Worldview.app"
+node scripts/design/restore-rehearsal.mjs "/Applications/Worldview.app" "/path/to/Worldview.app"
+```
+
+Native attachment and company recovery, spoken capture focus and the floating window were verified on the preceding 0.1.3 package. The delivered package repeated all screen journeys, the read-only and focus regressions, storage retry and restore compatibility. The installed app exposed the invalid contact field, its entered value and its specific hint in the macOS Chromium accessibility tree. An additional spoken-field attempt lost the isolated window’s focus. Automatic approval review stopped the proposed repeat because system-wide input could reach another app.
+
+The 200% screen samples double rendered text at a constant CSS viewport. Axe covered the wide light-theme route states. Physical-phone touch, differently scaled external displays, full VoiceOver form-state coverage and the other partial acceptance rows require their own evidence. The retained earlier accessibility run includes native Reduce Motion, coarse-pointer emulation, forced colors and composited contrast samples.

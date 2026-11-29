@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
 import { loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -17,7 +18,11 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss(), ...(process.env.VITEST ? [] : [hyperspaceEngine({ env, accounts: env.HYPERSPACE_ACCOUNTS === '1', dataDir: env.HYPERSPACE_DATA_DIR || undefined })])],
     // Retained files and desktop staging are data; their HTML/CSS must not reload
     // an open writing or reading session when an import or package is written.
-    server: { host: 'localhost', port: PORT, strictPort: true, watch: { ignored: ['**/data/**'] } },
+    server: {
+      host: 'localhost', port: PORT, strictPort: true, watch: { ignored: ['**/data/**'] },
+      // A review checkout may share dependencies with its parent. Vitest serves the real PDF worker URL.
+      ...(process.env.VITEST ? { fs: { allow: [process.cwd(), realpathSync('node_modules')] } } : {}),
+    },
     preview: { host: 'localhost', port: PORT, strictPort: true },
     worker: { format: 'es' as const },
     build: { rollupOptions: { input: { main: 'index.html', helper: 'study-helper.html' } }, target: 'es2023', sourcemap: true, chunkSizeWarningLimit: 4096 },

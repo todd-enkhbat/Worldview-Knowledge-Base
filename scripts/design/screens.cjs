@@ -1,0 +1,325 @@
+// Invoked by review.mjs --screens on a new synthetic database. Leaves the evidence, closes its own window.
+const { chromium } = require('playwright-core')
+const { writeGallery } = require('./screen-gallery.cjs')
+const { createHash } = require('node:crypto')
+const { spawn } = require('node:child_process')
+const { setTimeout: sleep } = require('node:timers/promises')
+const axe = require.resolve('axe-core/axe.min.js')
+const { mkdir, readFile, writeFile } = require('node:fs/promises')
+const path = require('node:path')
+const assert = require('node:assert/strict')
+
+const [origin, evidence, profile] = process.argv.slice(2)
+const routes = {
+  today: '.knowledge-capture textarea', library: '.library-files-layout', bookshelf: '.bookshelf',
+  write: '.tiptap', people: '.crm-person-cell', todos: '.enki-compose', search: '.knowledge-search-form',
+  quotes: '.quote-collection', maps: '.atlas-layout', graph: '.reading-graph', topics: '.topic-home',
+  knowledge: '.maintained-index', review: '.knowledge-review', sources: '.knowledge-sources',
+  vocabulary: '.study-lookup', applications: '.study-desk', explore: '.spatial-header',
+}
+const target = route => route === 'write' ? 'write?doc=custom-paper' : route
+
+async function inspect() {
+  if (new URL(origin).hostname !== '127.0.0.1' || !profile) throw Error('Use the disposable review runner.')
+  await mkdir(evidence, { recursive: true })
+  const processWindow = spawn(require('electron'), [path.join(__dirname,'screen-window.cjs'), origin, profile, evidence], { stdio:['ignore','inherit','inherit','ipc'] })
+  let client
+  const results = { screens: [], journeys: {} }
+  const save = () => writeFile(path.join(evidence, 'screens.json'), JSON.stringify(results, null, 2))
+  try {
+    const deadline = Date.now() + 20000
+    let port = 0
+    while (!port && Date.now() < deadline && processWindow.exitCode === null) {
+      try { port = Number((await readFile(path.join(profile, 'DevToolsActivePort'),'utf8')).split('\n')[0]) } catch { await sleep(80) }
+    }
+    if (!port) throw Error('The disposable Electron window did not expose its review port.')
+    client = await chromium.connectOverCDP('http://127.0.0.1:'+port)
+    const context = client.contexts()[0]
+    const page = context.pages()[0] || await context.waitForEvent('page', { timeout: 10000 })
+    await page.waitForURL(url => url.origin === origin,{timeout:15000,waitUntil:'domcontentloaded'})
+    page.setDefaultTimeout(6000)
+    page.on('dialog', d => { void (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}) })
+    const button = name => page.getByRole('button', { name, exact: typeof name === 'string' })
+    const go = async route => {
+      // Reload makes text-only changes independent and gives each route a clean first paint.
+      await page.goto(origin + '/?review=' + Date.now() + '#/' + target(route),{waitUntil:'domcontentloaded'})
+      await page.locator(routes[route]).first().waitFor({ state: 'visible', timeout: 15000 })
+      await page.evaluate(() => document.fonts.ready.then(() => true))
+    }
+    const step = async (route, fn) => {
+      try { await go(route); results.journeys[route] = { passed: true, ...await fn() } }
+      catch (error) { results.journeys[route] = { passed: false, error: error.message.split('\n').slice(0,5).join('\n') } }
+      console.log(route, results.journeys[route].passed ? 'passed' : results.journeys[route].error)
+      await save()
+    }
+    const text = async (locator, expected) => {
+      await locator.filter({ hasText: expected }).first().waitFor({ state: 'visible' })
+    }
+    await step('today', async () => {
+      const field = page.locator('.knowledge-capture textarea')
+      const draft = await field.inputValue()
+      await field.focus()
+      await field.evaluate(e => e.setSelectionRange(2, 5))
+      await button('Open quick capture').click()
+      assert.deepEqual(await field.evaluate(e => [document.activeElement === e, e.selectionStart, e.selectionEnd, e.value]), [true, 2, 5, draft])
+      await field.fill('Synthetic studio note for the design review')
+      await button('Save thought').click()
+      await text(page.locator('.knowledge-recent-section'), 'Synthetic studio note')
+      return { checked: 'Existing draft and selected range survived Quick capture. A new thought appeared under Recent captures.' }
+    })
+    await step('library', async () => {
+      await button('Read Review notebook').click()
+      await text(page.locator('main'), 'A synthetic passage.')
+      const route = new URL(page.url()).hash
+      await page.goBack()
+      await button('Read Review notebook').waitFor()
+      return { checked: 'Opened the seeded notebook from its Library card and returned to the same file list.', reader: route }
+    })
+    await step('bookshelf', async () => {
+      await button('Add a book').click()
+      await button(/Identify my copy/).click()
+      await page.getByPlaceholder('The title you want to keep').fill('Two editions')
+      await page.getByLabel('Authors', { exact: true }).fill('Ari Example')
+      await page.locator('.book-details-form button[type=submit]').click()
+      await page.waitForURL(url => url.hash.includes('book=') && !url.hash.includes('new='),{waitUntil:'commit'})
+      await button('Close book details').click()
+      await text(page.locator('.bookshelf'), 'Two editions')
+      await page.reload({waitUntil:'domcontentloaded'})
+      await text(page.locator('.bookshelf'), 'Two editions')
+      return { checked: 'Entered a book manually with an author, saved it and found it again after reload.' }
+    })
+    await step('write', async () => {
+      const editor = page.locator('.tiptap:visible').first()
+      await text(editor, 'Хоёр дахь мөр.')
+      const appearance = await editor.evaluate(e => ({ font: getComputedStyle(e).fontFamily, size: getComputedStyle(e).fontSize, leading: getComputedStyle(e).lineHeight, width: e.clientWidth }))
+      await editor.press('Control+End')
+      await page.keyboard.insertText(' Printed design fixture.')
+      await text(editor, 'Printed design fixture.')
+      await page.waitForFunction(()=>document.querySelector('.writing-studio')?.textContent.includes('Saved locally'),{timeout:8000})
+      await button('Preview').click()
+      await text(page.locator('main'), 'Printed design fixture.')
+      const pdf = new Promise((resolve,reject) => {
+        const timeout = setTimeout(() => reject(Error('Printing did not finish.')), 12000)
+        processWindow.once('message', message => { clearTimeout(timeout); message.error ? reject(Error(message.error)) : resolve(message) })
+      })
+      processWindow.send('print')
+      await pdf
+      return { checked: 'Edited mixed-script text in the customized notebook, opened preview, and printed a PDF.', appearance }
+    })
+    await step('people', async () => {
+      await button(/Design compact/).click()
+      const rail = page.locator('.crm-nav')
+      await button('Panel layout').click()
+      const width = page.getByLabel('People group rail width')
+      await width.focus(); await width.press('End')
+      await page.getByLabel('Show groups').uncheck()
+      assert.equal(await rail.isVisible(), false)
+      await page.keyboard.press('Escape')
+      await page.reload({waitUntil:'domcontentloaded'})
+      await page.locator('.crm-person-cell').first().waitFor()
+      assert.equal(await rail.isVisible(), false)
+      await button('Panel layout').click()
+      await page.getByLabel('Show groups').check()
+      assert.equal(await width.inputValue(), '300')
+      const measured = await rail.evaluate(e => e.getBoundingClientRect().width)
+      assert.equal(measured,300)
+      await page.keyboard.press('Escape')
+      const checkbox = page.getByRole('checkbox', { name: 'Select Ari Example', exact: true })
+      await checkbox.focus(); await checkbox.press('Space'); assert.ok(await checkbox.isChecked())
+      const name = page.locator('.crm-person-cell').filter({ hasText: 'Ari Example' })
+      await name.click()
+      await button('Add school').click()
+      const school = page.getByRole('combobox', { name:'School or organization' })
+      assert.ok(await school.evaluate(e => e === document.activeElement))
+      await school.fill('Review School')
+      await button('Save affiliation').click()
+      await text(page.locator('.crm-affiliation-boxes'), 'Review School')
+      await button('Close contact').click()
+      assert.ok(await name.evaluate(e => e === document.activeElement))
+      return { checked: 'Group rail width and visibility survived reload. Space checked a contact. Added a school, then closed back to the invoking name.', railWidth: measured }
+    })
+    await step('todos', async () => {
+      const input = page.getByLabel('New task', { exact:true })
+      await input.fill('Review the first draft'); await input.press('Enter')
+      const check = page.getByRole('checkbox', { name:'Mark Review the first draft complete' })
+      await button('Edit Review the first draft').click()
+      assert.equal(await check.count(), 0)
+      await page.getByLabel('Edit task').press('Escape')
+      assert.equal(await check.isChecked(), false)
+      await check.click()
+      await page.locator('.enki-completed summary').click()
+      await page.getByRole('checkbox', { name:'Mark Review the first draft incomplete' }).click()
+      await check.waitFor()
+      assert.equal(await check.isChecked(), false)
+      return { checked:'Created with Enter, edited by title, completed by checkbox, reopened completed history, and restored the task.' }
+    })
+    await step('search', async () => {
+      const field = page.locator('#knowledge-search')
+      await field.fill('Boltzmann')
+      await text(page.locator('.knowledge-search-view'), /Boltzmann/i)
+      await field.fill('no-such-record-qjx928')
+      await text(page.locator('.knowledge-search-view'), /no .*match|no .*result|couldn.t find/i)
+      await field.fill('Boltzmann')
+      return { checked: 'Searched seeded source text, then submitted a unique term and verified the empty results state.' }
+    })
+    await step('quotes', async () => {
+      await button('Add quote').click()
+      await page.getByLabel('Quoted words').fill('A passage to keep — Монгол.')
+      await button('Enter manually').click()
+      await page.getByLabel('Source title or article URL').fill('Review notebook')
+      await button('Save quote').click()
+      await text(page.locator('.quote-card'), 'A passage to keep')
+      await page.reload({waitUntil:'domcontentloaded'})
+      await text(page.locator('.quote-card'), 'A passage to keep')
+      return { checked:'Saved a mixed-script quotation with a manual source title and found both in the reopened collection.' }
+    })
+    await step('maps', async () => {
+      await button('Zoom in').click(); await button('Zoom out').click()
+      await button('Globe').click(); await button('Map').click()
+      await button('Visits').click()
+      const state = await button('Visits').getAttribute('aria-pressed')
+      assert.equal(state,'true')
+      return { checked:'Operated both zoom controls, switched Map → Globe → Map and selected the Visits filter.' }
+    })
+    await step('topics', async () => {
+      await page.getByPlaceholder('A new idea to explore…').fill('Studio observations')
+      await button('Create topic').click()
+      await text(page.locator('.topic-home-heading'), 'Studio observations')
+      await page.reload({waitUntil:'domcontentloaded'})
+      await text(page.locator('.topic-home-heading'), 'Studio observations')
+      return { checked:'Created and reopened a topic through the Topics screen.' }
+    })
+    await step('graph', async () => {
+      await button('All nodes').click(); await button('Zoom in graph').click(); await button('Fit graph to view').click()
+      await page.locator('summary').filter({hasText:'Browse nodes'}).click()
+      await text(page.locator('.reading-graph'), 'Studio observations')
+      return { checked:'Switched graph scope, zoomed and reset, then located the newly created topic in the node browser.' }
+    })
+    await step('knowledge', async () => {
+      await button('New page').click()
+      await page.getByLabel('Page title', {exact:true}).fill('Studio design notes')
+      await page.getByPlaceholder('Start with your own wording, or leave this empty for an evidence draft').fill('Keep this original wording.')
+      await page.locator('.maintained-detail button[type=submit]').click()
+      await text(page.locator('.maintained-page-list'), 'Studio design notes')
+      const search = page.getByPlaceholder('Title, subject or question')
+      await search.fill('NoSuchPage928'); await button('Clear search').click()
+      await text(page.locator('.maintained-page-list'), 'Studio design notes')
+      return { checked: 'Created a knowledge page and recovered it from a no-match filter using Clear search.' }
+    })
+    await step('review', async () => {
+      await button('Reject').first().click()
+      await button(/^Rejected/i).click()
+      await page.locator('.knowledge-review article').first().waitFor()
+      return { checked:'Rejected a synthetic proposal, switched to rejected history and found the entry.' }
+    })
+    await step('sources', async () => {
+      const toggler = page.locator('summary').filter({hasText:'Source access'}).first()
+      await toggler.click()
+      assert.ok(await toggler.evaluate(e=>e.parentElement.open))
+      await button('Refresh connection status').click()
+      return { checked:'Opened source-access details and refreshed the local connection status.' }
+    })
+    await step('vocabulary', async () => {
+      await page.getByPlaceholder('Enter a word or phrase…').fill('гэр')
+      await button('Look up').click()
+      await text(page.locator('.study-lookup [role=status]'), 'Saved to vocabulary')
+      await text(page.locator('.study-lookup article h3'), 'гэр')
+      await page.reload({waitUntil:'domcontentloaded'})
+      await text(page.locator('.study-desk'), 'гэр')
+      return { checked:'Looked up a Mongolian Cyrillic term, then reopened Vocabulary and verified the stored spelling.' }
+    })
+    await step('applications', async () => {
+      await button('Capture application').click()
+      await page.getByLabel('opportunity',{exact:true}).fill('Design residency')
+      await page.getByLabel('organization',{exact:true}).fill('Review studio')
+      await button('Add question').click()
+      const row = page.locator('.application-answer-review').last()
+      await row.locator('textarea,input').first().fill('What are you studying?')
+      await row.locator('textarea,input').nth(1).fill('How people read.')
+      await button('Save application').click()
+      await page.reload({waitUntil:'domcontentloaded'})
+      await text(page.locator('.study-desk'), 'Design residency')
+      return { checked:'Saved an application with an organization and an answer and reopened its entry.' }
+    })
+    await step('explore', async () => {
+      await page.getByLabel('Find a graph node').fill('Studio')
+      await page.getByRole('link', {name:'2D graph',exact:true}).click()
+      await page.locator('.reading-graph').waitFor()
+      await page.goBack({waitUntil:'domcontentloaded'})
+      await page.locator('.spatial-header').waitFor()
+      await page.getByRole('link', {name:'Workspace'}).click()
+      await page.locator(routes.today).waitFor()
+      return { checked:'Used the 2D graph and node search, then followed Workspace back to Today.' }
+    })
+    for (const [width,height,scale,colorScheme] of [[1280,800,1,'light'],[320,844,1,'light'],[320,844,2,'dark'],[1280,800,2,'dark']]) {
+      await page.setViewportSize({ width,height })
+      await page.emulateMedia({ colorScheme, reducedMotion:'reduce' })
+      for (const route of Object.keys(routes)) {
+        const screen = { route,width,height,textScale:scale,theme:colorScheme }
+        results.screens.push(screen)
+        try {
+          await go(route)
+          if (scale === 2) await page.evaluate(() => {
+            const elements = [document.body,...document.body.querySelectorAll('*')].filter(el=>el instanceof HTMLElement)
+            const sizes = elements.map(el=>getComputedStyle(el).fontSize)
+            elements.forEach((el,i)=>el.style.setProperty('font-size',parseFloat(sizes[i])*2+'px','important'))
+          })
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+          const measures = await page.evaluate(() => {
+            const scope = document.querySelector('main') || document.body
+            const controls = [...scope.querySelectorAll('button,summary,input,select,textarea,a')].filter(el=>el.checkVisibility({visibilityProperty:true}) && !el.closest('[inert]') && el.clientWidth)
+            function isClipped(el) {
+              const b=el.getBoundingClientRect()
+              if(b.right<=innerWidth+1&&b.left>=-1)return false
+              for(let p=el.parentElement;p&&p!==document.body;p=p.parentElement) {
+                if(['auto','scroll'].includes(getComputedStyle(p).overflowX)&&p.scrollWidth>p.clientWidth+1&&p.getBoundingClientRect().right<=innerWidth+1)return false
+              }
+              return true
+            }
+            return { viewport:innerWidth, renderedTheme:document.querySelector('.knowledge-workbench')?.dataset.theme, overflow:document.documentElement.scrollWidth-innerWidth,
+              heading: [...scope.querySelectorAll('h1,h2,h3')].find(el=>el.checkVisibility({visibilityProperty:true}))?.textContent,
+              outsideViewport: controls.filter(isClipped).map(el=>(el.getAttribute('aria-label')||el.textContent||el.title||el.placeholder||el.tagName).trim().slice(0,80)).slice(0,25) }
+          })
+          Object.assign(screen,measures)
+          if (width===1280 && scale===1) {
+            await page.addScriptTag({ path:axe })
+            screen.accessibility = await page.evaluate(async () => {
+              const result=await window.axe.run(document, { runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']},resultTypes:['violations'] })
+              return result.violations.map(issue=>({ id:issue.id,impact:issue.impact,nodes:issue.nodes.map(n=>({ selector:n.target,detail:n.failureSummary })).slice(0,12),total:issue.nodes.length }))
+            })
+          }
+          screen.image = [route,width,scale,colorScheme].join('-')+'.png'
+          await page.screenshot({path:path.join(evidence,screen.image),timeout:12000})
+        } catch (error) { screen.error=error.message.slice(0,280) }
+        await save()
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    await go('today')
+    const saveButton = button('Save thought')
+    const actions = saveButton.locator('..')
+    const sample = async () => ({
+      x: (await saveButton.boundingBox()).x,
+      image: createHash('sha256').update(await actions.screenshot()).digest('hex'),
+    })
+    const original = await sample()
+    const injected = await page.addStyleTag({ content: '.knowledge-save-thought { transform: translateX(-24px) !important }' })
+    try {
+      const shifted = await sample()
+      assert.equal(original.x - shifted.x, 24)
+      assert.notEqual(original.image, shifted.image)
+      results.visualRegression = { reference: original, intentionalShift: shifted, cssPixels: 24 }
+    } finally { await injected.evaluate(element => element.remove()) }
+    const restored = await sample()
+    assert.equal(restored.x, original.x)
+    assert.equal(restored.image, original.image)
+    results.visualRegression.restored = true
+  } finally { try { await client?.close() } finally { processWindow.kill(); await save() } }
+  await writeGallery(evidence)
+  const failed = Object.values(results.journeys).filter(j => !j.passed).length +
+    results.screens.filter(s => s.error || s.overflow || s.outsideViewport?.length || s.accessibility?.length ||
+      (s.renderedTheme && s.renderedTheme !== s.theme)).length
+  if (failed) throw Error(failed + ' interactions, screen measurements or accessibility scans require review. See screens.json.')
+}
+inspect().catch(error=>{console.error(error.message);process.exitCode=1})

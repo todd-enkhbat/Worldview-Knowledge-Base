@@ -331,7 +331,8 @@ function Vocabulary({ state, refresh }: { state: StudyState; refresh: () => void
         <summary>Offline dictionaries</summary>
         <Packs />
       </details>
-      <div className="study-tools">
+      <h2 className="study-saved-heading">Saved vocabulary</h2>
+      {state.words.length > 0 && <div className="study-tools">
         <input
           aria-label="Filter words and books"
           placeholder="Find a word or book"
@@ -355,7 +356,9 @@ function Vocabulary({ state, refresh }: { state: StudyState; refresh: () => void
         >
           {studyMode ? 'End review' : 'Review · ' + due.length}
         </button>
-      </div>
+      </div>}
+      {!state.words.length && <p className="study-empty">Look up a word to save its meaning here.</p>}
+      {state.words.length > 0 && !visible.length && <p className="study-empty">No words match these filters. <button type="button" onClick={() => { setFilter(''); setLang(''); setDay('') }}>Clear filters</button></p>}
       {err && <p role="alert">{err}</p>}
       {studyMode ? (
         active ? (
@@ -677,6 +680,7 @@ export function Applications({
   </>
   return (
     <>
+      {!helper && <h2 className="study-page-heading">Saved applications</h2>}
       <div className="study-tools" hidden={helper && edit}>
         <button
           ref={startCapture}
@@ -697,8 +701,8 @@ export function Applications({
           onChange={(e) => setQ(e.target.value)}
         />
       </div>
-      {helper && !edit && !state.applications.length && <p className="enki-hint">Capture a form to keep its questions and your answers together.</p>}
-      {helper && !edit && !!state.applications.length && !!q && !matches.length && <p className="enki-hint">No saved answers match this search.</p>}
+      {!edit && !state.applications.length && <p className="enki-hint">{helper ? 'Capture a form to keep its questions and your answers together.' : 'Capture your first application to keep the opportunity, deadline and answers together.'}</p>}
+      {!edit && !!state.applications.length && !!q && !matches.length && <p className="enki-hint">No saved answers match this search.</p>}
       {edit && (
         <section className="study-edit">
           {!helper && appendTo}
@@ -911,15 +915,16 @@ export function StudyDesk({
   native?: StudyNative
   adapt?: Parameters<typeof Applications>[0]['adapt']
 }) {
-  const [state, setState] = useState<StudyState>({ schemaVersion: 1, revision: 0, words: [], applications: [] }),
-    [error, setError] = useState('')
+  const [state, setState] = useState<StudyState | null>(null)
+  const [error, setError] = useState('')
+  const request = useRef<AbortController | null>(null)
   const refresh = useCallback(() => {
-    void study<StudyState>('state')
-      .then((s) => {
-        setState(s)
-        setError('')
-      })
-      .catch((e) => setError(explain(e)))
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
+    void study<StudyState>('state', undefined, controller.signal).then(next => {
+      if (!controller.signal.aborted) { setState(next); setError('') }
+    }).catch(cause => { if (!controller.signal.aborted) setError(explain(cause)) })
   }, [])
   useEffect(() => {
     let stopped = false,
@@ -933,6 +938,7 @@ export function StudyDesk({
     })
     window.addEventListener('focus', refresh)
     return () => {
+      request.current?.abort()
       stopped = true
       unsub?.()
       window.removeEventListener('focus', refresh)
@@ -940,8 +946,8 @@ export function StudyDesk({
   }, [refresh])
   return (
     <section className="study-desk">
-      {error && <p role="alert">{error}</p>}
-      {mode === 'word' ? (
+      {error && <p role="alert">{error} <button type="button" onClick={refresh}>Retry</button></p>}
+      {!state ? !error && <p role="status">Opening {mode === 'word' ? 'vocabulary' : 'applications'}…</p> : mode === 'word' ? (
         <Vocabulary state={state} refresh={refresh} />
       ) : (
         <Applications initialQuery={initialQuery} state={state} refresh={refresh} native={native} adapt={adapt} helper={helper} />

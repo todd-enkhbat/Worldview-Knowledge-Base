@@ -183,3 +183,27 @@
  .knowledge-workbench .writing-credits-toggle { font-size:10px; }
 }
 .writing-document-title::placeholder{color:var(--kb-muted,#969a93);opacity:.55;font-weight:400}.writing-document-title:placeholder-shown{color:var(--kb-muted,#969a93)}
+
+@media (max-width: 600px) {
+  .knowledge-workbench .writing-studio .writing-studio-header {
+    flex-wrap: wrap; height: auto; gap: 6px 12px; padding: 8px 12px;
+  }
+  .knowledge-workbench .writing-studio .writing-studio-location {
+    flex: 1 1 12em; min-width: 0; gap: 8px;
+  }
+  .knowledge-workbench .writing-studio .writing-studio-actions {
+    flex: 1 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 4px;
+  }
+  .knowledge-workbench .writing-studio-location > a,
+  .knowledge-workbench .writing-studio .writing-studio-actions :is(.knowledge-button, summary) {
+    min-width: 32px; min-height: 32px;
+  }
+  .knowledge-workbench .writing-studio .writing-studio-actions > .is-primary { padding-inline: 10px; white-space: normal; }
+  .knowledge-workbench .writing-document-format { flex-wrap: wrap; }
+}
+
+.writing-studio select[aria-label="Form of writing"] { color:var(--writing-ink, var(--kb-text)); }
+
+@media print {
+  .writing-document-format, .writing-document-heading button, .writing-outline-toggle { display:none !important; }
+}

@@ -84,25 +84,36 @@ export async function crmCommand(input: Omit<CrmCommand, 'requestId'> & { reques
   selected.pending = pending
   return pending
 }
-export function useCrmQuery<T>(path: string | null, initial: T, load: (path: string, options: { signal?: AbortSignal }) => Promise<T> = crmGet) {
+export function useCrmQuery<T>(
+  path: string | null,
+  initial: T,
+  load: (path: string, options: { signal?: AbortSignal }) => Promise<T> = crmGet,
+  continuityKey: string | null = path,
+) {
   const scope = workspaceScope()
-  const [state, setState] = useState({ path, scope, data: initial, loading: !!path, error: '' }), [epoch, setEpoch] = useState(0)
+  const [state, setState] = useState({ path, continuityKey, scope, data: initial, loading: !!path, error: '' }), [epoch, setEpoch] = useState(0)
   const serial = useRef(0), initialRef = useRef(initial); initialRef.current = initial
   useEffect(() => { const changed = () => setEpoch((value) => value + 1); window.addEventListener(CHANGED, changed); const unsubscribe = subscribeRepo((change) => { if (change.type === 'kv' && (change.keys.includes('crm.v1') || change.keys.includes('writing.v1')) || change.type === 'import' || change.type === 'wipe') changed() }); return () => { window.removeEventListener(CHANGED, changed); unsubscribe() } }, [])
   useEffect(() => {
     if (!path) return
     const id = ++serial.current, controller = new AbortController(), queryScope = workspaceScope()
-    setState((old) => ({ path, scope: queryScope, data: old.path === path && old.scope?.store === queryScope?.store && old.scope?.generation === queryScope?.generation ? old.data : initialRef.current, loading: true, error: '' }))
-    void load(path, { signal: controller.signal }).then((data) => { if (!controller.signal.aborted && serial.current === id) setState({ path, scope: queryScope, data, loading: false, error: '' }) }).catch((cause) => { if (!controller.signal.aborted && serial.current === id) setState({ path, scope: queryScope, data: initialRef.current, loading: false, error: crmMessage(cause) }) })
+    setState((old) => ({ path, continuityKey, scope: queryScope, data: old.continuityKey === continuityKey && old.scope?.store === queryScope?.store && old.scope?.generation === queryScope?.generation ? old.data : initialRef.current, loading: true, error: '' }))
+    void load(path, { signal: controller.signal }).then((data) => { if (!controller.signal.aborted && serial.current === id) setState({ path, continuityKey, scope: queryScope, data, loading: false, error: '' }) }).catch((cause) => { if (!controller.signal.aborted && serial.current === id) setState({ path, continuityKey, scope: queryScope, data: initialRef.current, loading: false, error: crmMessage(cause) }) })
     return () => { controller.abort() }
-  }, [path, epoch, load])
-  const valid = state.path === path && state.scope?.store === scope?.store && state.scope?.generation === scope?.generation
-  return { data: valid ? state.data : initial, loading: valid ? state.loading : !!path, error: valid ? state.error : '', refresh: () => setEpoch((value) => value + 1) }
+  }, [path, epoch, load, continuityKey])
+  const sameScope = state.continuityKey === continuityKey && state.scope?.store === scope?.store && state.scope?.generation === scope?.generation
+  const current = sameScope && state.path === path
+  return { data: sameScope ? state.data : initial, loading: current ? state.loading : !!path, error: current ? state.error : '', refresh: () => setEpoch((value) => value + 1) }
 }
 export const emptyCrmPage = <T,>(collection: CrmCollection): CrmListResult<T> => ({ revision: 0, collection, rows: [], total: 0, nextOffset: null })
 export function useCrmList<K extends CrmCollection>(collection: K, params: Record<string, string | number | undefined> = {}, continuous = false) {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]))
-  return useCrmQuery<CrmListResult<CrmCollectionMap[K]>>(`${collection}?${query}`, emptyCrmPage<CrmCollectionMap[K]>(collection), continuous ? crmScrollableList : crmGet)
+  const path = `${collection}?${query}`
+  // Only the text query may reuse the preceding table. Changing the group, filter,
+  // sort, paging mode or workspace must immediately remove the previous rows.
+  if (continuous) query.delete('q')
+  const continuityKey = continuous ? `table/${collection}?${query}` : path
+  return useCrmQuery<CrmListResult<CrmCollectionMap[K]>>(path, emptyCrmPage<CrmCollectionMap[K]>(collection), continuous ? crmScrollableList : crmGet, continuityKey)
 }
 /** Read every matching page for a continuous, virtualized table, retaining activity metadata. */
 export async function crmScrollableList<T>(path: string, options: { signal?: AbortSignal } = {}): Promise<CrmListResult<T>> {

@@ -151,3 +151,5 @@
 
 .writing-crm-picker .crm-avatar{display:grid;place-items:center;flex-shrink:0;overflow:hidden;border-radius:50%;background:var(--crm-avatar-background);color:var(--crm-avatar-color)}
 .writing-crm-picker .crm-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+
+.writing-rich-body :is(.writing-concept-link,.writing-concept-mention,.writing-topic-link) { color:color-mix(in srgb,var(--write-accent,currentColor) 65%,currentColor); }

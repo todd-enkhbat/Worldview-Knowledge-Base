@@ -3,7 +3,7 @@ import { webcrypto } from 'node:crypto'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { crmCommand, crmScrollableList, useCrmQuery } from '../../src/crm/client.ts'
+import { crmCommand, crmScrollableList, useCrmList, useCrmQuery } from '../../src/crm/client.ts'
 const scope = vi.hoisted(() => ({ store: {}, generation: 1, ready: true, writer: true, listeners: new Set<(change: { type: string }) => void>() }))
 vi.mock('../../src/data/repo.ts', () => ({ isRepoReady: () => scope.ready, getStore: () => scope.store, getWorldGeneration: () => scope.generation, subscribeRepo: (listener: (change: { type: string }) => void) => { scope.listeners.add(listener); return () => scope.listeners.delete(listener) }, useRepoStatus: { getState: () => ({ writer: scope.writer }) } }))
 const fetcher = vi.fn<typeof fetch>(), result = (revision = 1) => ({ ok: true, operation: 'create', revision }), response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status }), input = { operation: 'create', collection: 'people' as const, record: { fullName: 'Ada' } }
@@ -61,6 +61,33 @@ it('never shows or edits the previous record while the query path changes', asyn
   await act(async () => next(response({ name: 'Second person' }))); expect(host.textContent).toBe('Second person')
 })
 
+
+it('retains inert search results only within the same continuous roster and workspace', async () => {
+  const pending: Array<(value: Response) => void> = []
+  const page = (id: string) => response({ revision: 1, collection: 'people', rows: [{ id }], total: 1, nextOffset: null })
+  fetcher.mockResolvedValueOnce(page('original')).mockImplementation(() => new Promise(resolve => pending.push(resolve)))
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  function Table({ group, term }: { group: string; term: string }) {
+    const query = useCrmList('people', { groupId: group, q: term }, true)
+    return <output aria-busy={query.loading}>{query.data.rows.map(row => row.id).join(',')}</output>
+  }
+  const render = async (group: string, term: string) => act(async () => root!.render(<Table group={group} term={term} />))
+  await render('group-a', '')
+  await render('group-a', 'new')
+  expect(host.textContent).toBe('original')
+  expect(host.querySelector('output')?.getAttribute('aria-busy')).toBe('true')
+  await render('group-b', 'new')
+  expect(host.textContent).toBe('')
+  await act(async () => pending.shift()!(page('obsolete')))
+  expect(host.textContent).toBe('')
+  await act(async () => pending.shift()!(page('new-group-record')))
+  expect(host.textContent).toBe('new-group-record')
+  scope.generation++
+  await render('group-b', 'again')
+  expect(host.textContent).toBe('')
+})
 
 it('loads all table pages with filters and per-record activity intact', async () => {
   fetcher.mockResolvedValueOnce(response({ revision: 1, collection: 'companies', rows: [{ id: 'a' }], total: 2, nextOffset: 1, lastInteractionAt: { a: 100 } })).mockResolvedValueOnce(response({ revision: 1, collection: 'companies', rows: [{ id: 'b' }], total: 2, nextOffset: null, lastInteractionAt: { b: 200 } }))

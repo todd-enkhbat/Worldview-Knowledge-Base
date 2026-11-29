@@ -148,3 +148,12 @@
   .world-atlas .atlas-layout.is-expanded .atlas-chart :is(.atlas-street-map,.atlas-globe-scene) { height:clamp(195px,48dvh,440px); }
   .world-atlas .atlas-index { min-height:clamp(180px,38dvh,360px); }
 }
+
+/* Light and dark outlines keep the active place visible on mixed terrain. */
+.atlas-pin[data-selected="true"] i { outline: 2px solid #fff; box-shadow: 0 0 0 4px #29342e; }
+@media (forced-colors: active) {
+  .atlas-pin[data-selected="true"] i { outline: 3px double Highlight; }
+}
+
+.atlas-chart > header, .atlas-projections { flex-wrap:wrap; row-gap:4px; max-width:100%; }
+.atlas-map-tools { flex-wrap:wrap; }

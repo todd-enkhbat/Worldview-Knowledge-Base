@@ -462,7 +462,8 @@ async function processReceipt(snapshot: KnowledgeSnapshot, receipt: ImportReceip
     job.status = 'cancelled'
     job.updatedAt = Date.now()
     receipt.status = 'partial'
-    receipt.errors.push('Processing paused. Originals already saved; Resume continues unfinished items.')
+    const retained = receipt.items.filter(item => item.blobId).length
+    receipt.errors.push(`Processing paused. ${retained} of ${receipt.total} original files retained. Resume to process the remaining items.`)
     await persist(snapshot)
     return true
   }

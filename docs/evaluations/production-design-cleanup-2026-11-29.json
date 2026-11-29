@@ -1,0 +1,2560 @@
+{
+  "date": "2026-11-29",
+  "candidate": "0.1.3",
+  "reader": "0.11.9",
+  "baseline": "installed 0.1.2",
+  "fixture": {
+    "fixtureSha256": "ba863028ce09ffa3a2b8893f8fa624956feecd1b40e2b4ef6a319ad267295226",
+    "fixtureTime": "2026-01-15T12:00:00.000Z",
+    "people": 48,
+    "groups": 2,
+    "views": 2,
+    "platform": "darwin",
+    "osVersion": "25.6.0",
+    "arch": "arm64",
+    "node": "v26.5.0"
+  },
+  "localReviewZip": {
+    "file": "data/desktop/design-clean/Worldview-mac-arm64.zip",
+    "sha256": "707f9402011a1f0335e9620c26b85052c01f50acb20ada0f155544cf32202a1e",
+    "architecture": "mac-arm64",
+    "signature": "Ad-hoc. codesign --verify --deep --strict passed after extracting this archive to a local temporary directory.",
+    "fileParity": {
+      "dist": 377,
+      "server": 85,
+      "src": 657,
+      "extensions/worldview-reader": 30
+    },
+    "installedReviewName": "Worldview Design Review.app"
+  },
+  "suites": {
+    "all": {
+      "files": 334,
+      "passed": 2228,
+      "failed": 0,
+      "skipped": 0,
+      "optIns": [
+        "local speech inference",
+        "50,000-source performance benchmark"
+      ]
+    },
+    "affected": {
+      "files": 23,
+      "passed": 188,
+      "timeouts": "normal"
+    },
+    "packaged": {
+      "files": 7,
+      "passed": 134
+    },
+    "typecheck": "passed",
+    "eslint": "passed",
+    "productionBuild": "passed"
+  },
+  "screenWalkthrough": {
+    "localDirectory": "data/design-review/run-bJjJY5",
+    "runtime": "Packaged assets and bundled service in a disposable Electron review window. Native app and VoiceOver checked separately.",
+    "journeys": {
+      "today": {
+        "passed": true,
+        "checked": "Existing draft and selected range survived Quick capture. A new thought appeared under Recent captures."
+      },
+      "library": {
+        "passed": true,
+        "checked": "Opened the seeded notebook from its Library card and returned to the same file list.",
+        "reader": "#/write?doc=custom-paper"
+      },
+      "bookshelf": {
+        "passed": true,
+        "checked": "Entered a book manually with an author, saved it and found it again after reload."
+      },
+      "write": {
+        "passed": true,
+        "checked": "Edited mixed-script text in the customized notebook, opened preview, and printed a PDF.",
+        "appearance": {
+          "font": "\"JetBrains Mono\", monospace",
+          "size": "20px",
+          "leading": "33px",
+          "width": 583
+        }
+      },
+      "people": {
+        "passed": true,
+        "checked": "Group rail width and visibility survived reload. Space checked a contact. Added a school, then closed back to the invoking name.",
+        "railWidth": 300
+      },
+      "todos": {
+        "passed": true,
+        "checked": "Created with Enter, edited by title, completed by checkbox, reopened completed history, and restored the task."
+      },
+      "search": {
+        "passed": true,
+        "checked": "Searched seeded source text, then submitted a unique term and verified the empty results state."
+      },
+      "quotes": {
+        "passed": true,
+        "checked": "Saved a mixed-script quotation with a manual source title and found both in the reopened collection."
+      },
+      "maps": {
+        "passed": true,
+        "checked": "Operated both zoom controls, switched Map → Globe → Map and selected the Visits filter."
+      },
+      "topics": {
+        "passed": true,
+        "checked": "Created and reopened a topic through the Topics screen."
+      },
+      "graph": {
+        "passed": true,
+        "checked": "Switched graph scope, zoomed and reset, then located the newly created topic in the node browser."
+      },
+      "knowledge": {
+        "passed": true,
+        "checked": "Created a knowledge page and recovered it from a no-match filter using Clear search."
+      },
+      "review": {
+        "passed": true,
+        "checked": "Rejected a synthetic proposal, switched to rejected history and found the entry."
+      },
+      "sources": {
+        "passed": true,
+        "checked": "Opened source-access details and refreshed the local connection status."
+      },
+      "vocabulary": {
+        "passed": true,
+        "checked": "Looked up a Mongolian Cyrillic term, then reopened Vocabulary and verified the stored spelling."
+      },
+      "applications": {
+        "passed": true,
+        "checked": "Saved an application with an organization and an answer and reopened its entry."
+      },
+      "explore": {
+        "passed": true,
+        "checked": "Used the 2D graph and node search, then followed Workspace back to Today."
+      }
+    },
+    "dimensions": [
+      {
+        "width": 1280,
+        "textPercent": 100,
+        "theme": "light",
+        "captured": 17
+      },
+      {
+        "width": 320,
+        "textPercent": 100,
+        "theme": "light",
+        "captured": 17
+      },
+      {
+        "width": 320,
+        "textPercent": 200,
+        "theme": "dark",
+        "captured": 17
+      },
+      {
+        "width": 1280,
+        "textPercent": 200,
+        "theme": "dark",
+        "captured": 17
+      }
+    ],
+    "geometryFailures": [],
+    "axe": {
+      "version": "4.14.1",
+      "wideLightScreens": 17,
+      "reportedViolations": 0,
+      "tags": [
+        "wcag2a",
+        "wcag2aa",
+        "wcag21a",
+        "wcag21aa"
+      ]
+    },
+    "deliberateScreenshotRegression": {
+      "reference": {
+        "x": 1039.2109375,
+        "image": "8caf018041907a9b88ec3e95489010cd3096e34c8cf06b6fc405e09e5926ef2a"
+      },
+      "intentionalShift": {
+        "x": 1015.2109375,
+        "image": "742326142e2be62d6a81d4579cd8761fc302735c0971ec228ed751fcb46ce73d"
+      },
+      "cssPixels": 24,
+      "restored": true
+    },
+    "print": {
+      "actualPDF": "writing.pdf",
+      "observedText": [
+        "Review notebook",
+        "Printed design fixture.",
+        "Хоёр дахь мөр."
+      ],
+      "embeddedFonts": [
+        "JetBrains Mono",
+        "Inter"
+      ]
+    },
+    "paintedExploreControls": {
+      "reloads": 15,
+      "minFramesPerReload": 8,
+      "width": 320,
+      "textPercent": 200,
+      "outOfBounds": 0,
+      "method": "CSS visibility checked before geometry. Hidden projected labels have no pointer or keyboard target."
+    }
+  },
+  "pairedFrames": {
+    "total": 30,
+    "localDirectory": "data/design-review/comparison-5NbqoX",
+    "frames": [
+      {
+        "label": "today-light-1280",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": null,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 584.5078125
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": null,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 399.9921875
+        }
+      },
+      {
+        "label": "people-light-1280",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 635,
+          "rosterWidth": 848,
+          "firstRowY": 293,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 686,
+          "rosterWidth": 848,
+          "firstRowY": 258,
+          "continueY": null
+        }
+      },
+      {
+        "label": "today-light-1440",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 584.5078125
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 400.5234375
+        }
+      },
+      {
+        "label": "people-light-1440",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 487,
+          "rosterWidth": 996,
+          "firstRowY": 293,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 538,
+          "rosterWidth": 996,
+          "firstRowY": 258,
+          "continueY": null
+        }
+      },
+      {
+        "label": "today-light-1024",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 569.8671875
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 390.234375
+        }
+      },
+      {
+        "label": "people-light-1024",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 867,
+          "rosterWidth": 616,
+          "firstRowY": 285,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 918,
+          "rosterWidth": 616,
+          "firstRowY": 250,
+          "continueY": null
+        }
+      },
+      {
+        "label": "today-light-390",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 579.9765625
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 448.3359375
+        }
+      },
+      {
+        "label": "people-light-390",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 1125,
+          "rosterWidth": 358,
+          "firstRowY": 558.25,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 1176,
+          "rosterWidth": 358,
+          "firstRowY": 417.75,
+          "continueY": null
+        }
+      },
+      {
+        "label": "today-light-320",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 628.6015625
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 488.6953125
+        }
+      },
+      {
+        "label": "people-light-320",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 1195,
+          "rosterWidth": 288,
+          "firstRowY": 566.25,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 1246,
+          "rosterWidth": 288,
+          "firstRowY": 457.75,
+          "continueY": null
+        }
+      },
+      {
+        "label": "today-dark-1280",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 584.5078125
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 399.9921875
+        }
+      },
+      {
+        "label": "people-dark-1280",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 635,
+          "rosterWidth": 848,
+          "firstRowY": 293,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 686,
+          "rosterWidth": 848,
+          "firstRowY": 258,
+          "continueY": null
+        }
+      },
+      {
+        "label": "today-dark-1440",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 584.5078125
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 400.5234375
+        }
+      },
+      {
+        "label": "people-dark-1440",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 487,
+          "rosterWidth": 996,
+          "firstRowY": 293,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 538,
+          "rosterWidth": 996,
+          "firstRowY": 258,
+          "continueY": null
+        }
+      },
+      {
+        "label": "today-dark-1024",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 569.8671875
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 390.234375
+        }
+      },
+      {
+        "label": "people-dark-1024",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 867,
+          "rosterWidth": 616,
+          "firstRowY": 285,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 918,
+          "rosterWidth": 616,
+          "firstRowY": 250,
+          "continueY": null
+        }
+      },
+      {
+        "label": "today-dark-390",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 579.9765625
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 448.3359375
+        }
+      },
+      {
+        "label": "people-dark-390",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 1125,
+          "rosterWidth": 358,
+          "firstRowY": 558.25,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 1176,
+          "rosterWidth": 358,
+          "firstRowY": 417.75,
+          "continueY": null
+        }
+      },
+      {
+        "label": "today-dark-320",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 628.6015625
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": 488.6953125
+        }
+      },
+      {
+        "label": "people-dark-320",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 1195,
+          "rosterWidth": 288,
+          "firstRowY": 566.25,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 1246,
+          "rosterWidth": 288,
+          "firstRowY": 457.75,
+          "continueY": null
+        }
+      },
+      {
+        "label": "group-compact",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 635,
+          "rosterWidth": 848,
+          "firstRowY": 385,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 686,
+          "rosterWidth": 848,
+          "firstRowY": 350,
+          "continueY": null
+        }
+      },
+      {
+        "label": "saved-view-0-names",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": 848,
+          "firstRowY": 385,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": 848,
+          "firstRowY": 350,
+          "continueY": null
+        }
+      },
+      {
+        "label": "saved-view-1-roles",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": 848,
+          "firstRowY": 385,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": 848,
+          "firstRowY": 350,
+          "continueY": null
+        }
+      },
+      {
+        "label": "saved-view-2-names",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": 848,
+          "firstRowY": 385,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": 848,
+          "firstRowY": 350,
+          "continueY": null
+        }
+      },
+      {
+        "label": "saved-view-3-roles",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": 848,
+          "firstRowY": 385,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 0,
+          "rosterWidth": 848,
+          "firstRowY": 350,
+          "continueY": null
+        }
+      },
+      {
+        "label": "group-comfortable",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 635,
+          "rosterWidth": 848,
+          "firstRowY": 385,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 686,
+          "rosterWidth": 848,
+          "firstRowY": 350,
+          "continueY": null
+        }
+      },
+      {
+        "label": "custom-writing",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": null,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": null,
+          "rosterWidth": null,
+          "firstRowY": null,
+          "continueY": null
+        }
+      },
+      {
+        "label": "01-roster-focus",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 667,
+          "rosterWidth": 816,
+          "firstRowY": 385,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 718,
+          "rosterWidth": 816,
+          "firstRowY": 350,
+          "continueY": null
+        }
+      },
+      {
+        "label": "02-capture-open",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 1017,
+          "rosterWidth": 466,
+          "firstRowY": 516.75,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 1068,
+          "rosterWidth": 466,
+          "firstRowY": 430.75,
+          "continueY": null
+        }
+      },
+      {
+        "label": "03-capture-dismissed",
+        "baseline": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 667,
+          "rosterWidth": 816,
+          "firstRowY": 385,
+          "continueY": null
+        },
+        "candidate": {
+          "documentOverflow": 0,
+          "internalRosterScroll": 718,
+          "rosterWidth": 816,
+          "firstRowY": 350,
+          "continueY": null
+        }
+      }
+    ]
+  },
+  "native": {
+    "attachmentAndMerge": {
+      "focus-compact": {
+        "before": [
+          null,
+          "Ari Example",
+          "AEAri Example"
+        ],
+        "opened": [
+          "Your thought",
+          "",
+          "A separate panel draft."
+        ],
+        "after": [
+          null,
+          "Ari Example",
+          "AEAri Example"
+        ]
+      },
+      "focus-comfortable": {
+        "before": [
+          null,
+          "Ari Example",
+          "AEAri Example"
+        ],
+        "opened": [
+          "Your thought",
+          "",
+          "A separate panel draft."
+        ],
+        "after": [
+          null,
+          "Ari Example",
+          "AEAri Example"
+        ]
+      },
+      "attachment-failure": "Couldn’t attach middle.txt to the saved record. The SQLite engine is unreachable: Failed to fetch\n\nRetry attachmentDismiss",
+      "originals-after-reload": {
+        "records": 1,
+        "id": "7c747cee-b955-4062-91bf-34e31709f377",
+        "files": [
+          {
+            "name": "first.txt",
+            "id": "d92f9618-4623-4c77-9ccb-70fbc6a69b07",
+            "bytes": "original first"
+          },
+          {
+            "name": "last.txt",
+            "id": "a1182557-feb8-4952-8992-a27eecf61196",
+            "bytes": "original last"
+          },
+          {
+            "name": "middle.txt",
+            "id": "47565ff3-6415-4bee-8850-229f09908cf3",
+            "bytes": "original middle"
+          }
+        ],
+        "putAttempts": 4
+      },
+      "stale-review": {
+        "focus": "Company details changed. Review the updated comparison and confirm the merge again.",
+        "details": "Conflicting details\nField\tRehearsal A\nCompany to keep\n\tRehearsal B\nDomain\toriginal.example\trevised.example",
+        "survivor": "native-keep"
+      },
+      "merge-undo": true,
+      "merge-after-undo": "Merge 2 companies"
+    },
+    "voiceOverCaptions": [
+      {
+        "step": "capture",
+        "focus": "Your thought",
+        "caption": "× Your thought Add a thought, file, or link..., text entry area,\nQuick capture, region"
+      },
+      {
+        "step": "attach",
+        "focus": "Attach files",
+        "caption": "× Attach files, button"
+      },
+      {
+        "step": "row",
+        "focus": "Ari Example",
+        "caption": "× Ari Example, button, people records, table, 9 columns, 49\nrows"
+      }
+    ],
+    "textResize": [
+      {
+        "width": 1280,
+        "route": "today",
+        "before": {
+          "viewport": 1280,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Open full editor",
+              "font": "12px",
+              "width": 136,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Save thought",
+              "font": "12px",
+              "width": 126,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        },
+        "after": {
+          "viewport": 1280,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Open full editor",
+              "font": "24px",
+              "width": 224,
+              "height": 45,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Save thought",
+              "font": "24px",
+              "width": 204,
+              "height": 45,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        }
+      },
+      {
+        "width": 1280,
+        "route": "people",
+        "before": {
+          "viewport": 1280,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "13px",
+              "width": 142,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Add person",
+              "font": "12px",
+              "width": 111,
+              "height": 32,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        },
+        "after": {
+          "viewport": 1280,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "26px",
+              "width": 233,
+              "height": 53,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Add person",
+              "font": "24px",
+              "width": 177,
+              "height": 46,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        }
+      },
+      {
+        "width": 1280,
+        "route": "merge",
+        "before": {
+          "viewport": 1280,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "13px",
+              "width": 142,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Cancel",
+              "font": "12px",
+              "width": 65,
+              "height": 35,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Merge 2 companies",
+              "font": "12px",
+              "width": 139,
+              "height": 35,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        },
+        "after": {
+          "viewport": 1280,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "26px",
+              "width": 233,
+              "height": 53,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Cancel",
+              "font": "24px",
+              "width": 105,
+              "height": 52,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Merge 2 companies",
+              "font": "24px",
+              "width": 251,
+              "height": 52,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        }
+      },
+      {
+        "width": 1280,
+        "route": "panel",
+        "before": {
+          "viewport": 1280,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "13px",
+              "width": 142,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Add person",
+              "font": "12px",
+              "width": 111,
+              "height": 32,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Open full editor",
+              "font": "11px",
+              "width": 187,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Save thought",
+              "font": "12px",
+              "width": 102,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        },
+        "after": {
+          "viewport": 1280,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "26px",
+              "width": 233,
+              "height": 53,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Add person",
+              "font": "24px",
+              "width": 177,
+              "height": 46,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Open full editor",
+              "font": "22px",
+              "width": 297,
+              "height": 42,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Save thought",
+              "font": "24px",
+              "width": 204,
+              "height": 43,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        }
+      },
+      {
+        "width": 320,
+        "route": "today",
+        "before": {
+          "viewport": 320,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Open full editor",
+              "font": "12px",
+              "width": 136,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Save thought",
+              "font": "12px",
+              "width": 126,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        },
+        "after": {
+          "viewport": 320,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Open full editor",
+              "font": "24px",
+              "width": 224,
+              "height": 45,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Save thought",
+              "font": "24px",
+              "width": 204,
+              "height": 45,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        }
+      },
+      {
+        "width": 320,
+        "route": "people",
+        "before": {
+          "viewport": 320,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "13px",
+              "width": 142,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Add person",
+              "font": "12px",
+              "width": 111,
+              "height": 32,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        },
+        "after": {
+          "viewport": 320,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "26px",
+              "width": 233,
+              "height": 53,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Add person",
+              "font": "24px",
+              "width": 177,
+              "height": 46,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        }
+      },
+      {
+        "width": 320,
+        "route": "merge",
+        "before": {
+          "viewport": 320,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "13px",
+              "width": 142,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Cancel",
+              "font": "12px",
+              "width": 65,
+              "height": 35,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Merge 2 companies",
+              "font": "12px",
+              "width": 139,
+              "height": 35,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        },
+        "after": {
+          "viewport": 320,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "26px",
+              "width": 233,
+              "height": 53,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Cancel",
+              "font": "24px",
+              "width": 105,
+              "height": 52,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Merge 2 companies",
+              "font": "24px",
+              "width": 248,
+              "height": 85,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        }
+      },
+      {
+        "width": 320,
+        "route": "panel",
+        "before": {
+          "viewport": 320,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "13px",
+              "width": 142,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Add person",
+              "font": "12px",
+              "width": 111,
+              "height": 32,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Open full editor",
+              "font": "11px",
+              "width": 165,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Save thought",
+              "font": "12px",
+              "width": 102,
+              "height": 36,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        },
+        "after": {
+          "viewport": 320,
+          "overflow": 0,
+          "controls": [
+            {
+              "name": "Capture profile",
+              "font": "26px",
+              "width": 233,
+              "height": 53,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Add person",
+              "font": "24px",
+              "width": 177,
+              "height": 46,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Open full editor",
+              "font": "22px",
+              "width": 275,
+              "height": 42,
+              "textFits": true,
+              "inViewportX": true
+            },
+            {
+              "name": "Save thought",
+              "font": "24px",
+              "width": 204,
+              "height": 43,
+              "textFits": true,
+              "inViewportX": true
+            }
+          ]
+        }
+      }
+    ],
+    "dia": {
+      "browser": "Dia",
+      "reader": "0.11.9",
+      "subject": "Lil Miquela (fictional)",
+      "destination": "disposable local People collection",
+      "priorCount": 0,
+      "afterCount": 1,
+      "id": "e8b1d4d4-929f-46d3-9b67-6a5e536294c4",
+      "matchedSource": "https://www.famousbirthdays.com/people/lil-miquela.html",
+      "retainedOriginal": true,
+      "visibleReceipt": "Lil Miquela saved in Worldview.",
+      "openContactLink": true,
+      "temporaryCredentialsRemaining": 0,
+      "temporaryExtensionRemoved": true
+    },
+    "floatingFocus": {
+      "scratchProcess": "standalone AppKit text editor with a new synthetic document",
+      "connectedDisplays": 1,
+      "chosenReviewShortcut": "Ctrl+Option+Shift+Y",
+      "initialText": "Synthetic scratch line. ",
+      "window": "http://127.0.0.1:48314/study-helper.html?mode=todo",
+      "restoredEditorFocus": true,
+      "finalText": "Synthetic scratch line. returned",
+      "passed": true
+    },
+    "shippedApp": {
+      "capture": true,
+      "invalidContact": {
+        "name": "Website or profile 1",
+        "value": "invalid host",
+        "hint": "Enter a valid HTTP or HTTPS website without credentials."
+      },
+      "cancelRestoredRow": "sample-0",
+      "checkbox": {
+        "name": "Select Ari Example",
+        "state": "true",
+        "header": "Select all contacts in this view"
+      },
+      "storageRetry": true,
+      "localThoughtSurvivedReload": true
+    },
+    "versions": "Attachment and company recovery, spoken focus return and floating focus were exercised on the preceding 0.1.3 review package. The delivered package also ran the isolated installed-app check recorded here. Reader and server input files matched across both packages."
+  },
+  "extendedElectronChecks": [
+    {
+      "passed": true,
+      "verified": "Slash focused the roster search. Three shortcut characters stayed in the query. Command search opened separately and preserved it. Sorting Name twice reversed the header.",
+      "directions": [
+        "descending",
+        "ascending"
+      ]
+    },
+    {
+      "passed": true,
+      "verified": "Opening a record left its checkbox clear. Space checked another row, the header became mixed, Enter kept the inspector closed, and the middle rows stayed put. Name remained pinned at the far end of table scroll.",
+      "nameX": [
+        546,
+        546
+      ],
+      "rowY": [
+        350,
+        350
+      ]
+    },
+    {
+      "passed": true,
+      "verified": "At 1680px the inspector docked. Two tabs shared a fixed strip edge. The close tooltip opened, Escape dismissed it while retaining the button, and a second Escape returned to the row.",
+      "tabEdge": [
+        336.546875,
+        336.546875
+      ],
+      "closeTarget": {
+        "x": 1631,
+        "y": 76,
+        "width": 32,
+        "height": 32
+      }
+    },
+    {
+      "passed": true,
+      "verified": "Tab moved through filter fields; Escape closed it and returned to Filter; opening Columns closed Filter.",
+      "filterAndColumnsExclusive": true
+    },
+    {
+      "passed": true,
+      "verified": "One real row action menu fitted at each of four viewport corners. Keyboard Enter opened it, Home and End selected commands, Escape returned to the exact trigger.",
+      "firstItem": "Delete contact",
+      "corners": [
+        {
+          "x": 8,
+          "y": 8,
+          "width": 180,
+          "height": 42
+        },
+        {
+          "x": 1252,
+          "y": 8,
+          "width": 180,
+          "height": 42
+        },
+        {
+          "x": 8,
+          "y": 850,
+          "width": 180,
+          "height": 42
+        },
+        {
+          "x": 1252,
+          "y": 850,
+          "width": 180,
+          "height": 42
+        }
+      ]
+    },
+    {
+      "passed": true,
+      "verified": "At 1024px the active group survived collapse and reload. Independent navigation and group widths persisted.",
+      "rosterBefore": 512,
+      "collapsedAfterShellResize": 662,
+      "group": "Design compact\nCustomize"
+    },
+    {
+      "passed": true,
+      "verified": "320×580 modal trapped 30 forward and five backward Tab presses. Escape restored the roster. Skip to workspace focused main.",
+      "trapSteps": 35
+    },
+    {
+      "passed": true,
+      "verified": "Held the real Save thought button and released outside. The draft remained in the editor and no recent capture appeared.",
+      "normal": "rgb(34, 95, 80)",
+      "pressed": {
+        "color": "oklab(0.438924 -0.0667806 0.00697341)",
+        "filter": "brightness(0.9)",
+        "active": true
+      }
+    },
+    {
+      "passed": true,
+      "verified": "Sampled technical metadata and local-save styling in the real window.",
+      "mono": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+      "hues": {
+        "library": "#dcc69e",
+        "write": "#dcc69e",
+        "people": "#dcc69e"
+      },
+      "saveColor": "rgb(34, 95, 80)"
+    },
+    {
+      "passed": true,
+      "verified": "Requested WebGL context loss, observed the retry control and opened the 2D fallback. Ten round trips to Today left zero visible canvases on Today.",
+      "canvases": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "passed": true,
+      "verified": "In forced colors with reduced motion, focused the row and opened its inspector.",
+      "forced": {
+        "forced": true,
+        "ring": "rgba(5, 0, 73, 0.8) solid 2px",
+        "transition": "0s"
+      },
+      "motion": {
+        "animation": "none",
+        "transform": "none"
+      }
+    }
+  ],
+  "performance": {
+    "conditions": "Apple Silicon Mac, Darwin 25.6.0, Electron 45.4.1. Six fresh document entries within a running process and six warm in-app entries per fixture. Input acknowledgement measured 24 keystrokes to the second animation frame. Collected after the search continuity change.",
+    "roster": {
+      "1500": {
+        "p50Cold": 114,
+        "p95Cold": 838,
+        "p50Warm": 36,
+        "p95Warm": 44,
+        "p95Acknowledgement": 16,
+        "maxMounted": 29,
+        "coldMs": [
+          838,
+          125,
+          105,
+          111,
+          114,
+          116
+        ],
+        "warmMs": [
+          44,
+          36,
+          33,
+          32,
+          37,
+          40
+        ],
+        "inputMs": [
+          10.200000047683716,
+          14.700000047683716,
+          15.700000047683716,
+          15.699999809265137,
+          15.800000190734863,
+          15.700000047683716,
+          15.899999856948853,
+          15.599999904632568,
+          16,
+          15.700000047683716,
+          15.700000047683716,
+          15.599999904632568,
+          16,
+          15.799999952316284,
+          16,
+          15.799999952316284,
+          16,
+          15.699999809265137,
+          15.599999904632568,
+          15,
+          15.299999952316284,
+          16,
+          15.599999904632568,
+          15.300000190734863
+        ]
+      },
+      "10000": {
+        "p50Cold": 902,
+        "p95Cold": 1333,
+        "p50Warm": 34,
+        "p95Warm": 45,
+        "p95Acknowledgement": 16.40000009536743,
+        "maxMounted": 29,
+        "coldMs": [
+          1328,
+          849,
+          902,
+          829,
+          926,
+          1333
+        ],
+        "warmMs": [
+          38,
+          35,
+          45,
+          34,
+          32,
+          34
+        ],
+        "inputMs": [
+          14.5,
+          18.5,
+          10.700000047683716,
+          15.200000047683716,
+          15.799999952316284,
+          15,
+          15.099999904632568,
+          16.40000009536743,
+          15.299999952316284,
+          14.699999809265137,
+          16.40000009536743,
+          16,
+          14.800000190734863,
+          15.100000143051147,
+          16.100000143051147,
+          15.600000143051147,
+          14.799999952316284,
+          16.399999856948853,
+          15.400000095367432,
+          15.299999952316284,
+          15.799999952316284,
+          15.200000047683716,
+          14.299999952316284,
+          16.299999952316284
+        ]
+      }
+    },
+    "fiveMinuteRenderer": {
+      "device": "darwin arm64",
+      "sampleIntervalSeconds": 60,
+      "conditions": "Visible Electron review window, synthetic fixture, concurrent release testing; renderer measurements only.",
+      "cold": [
+        {
+          "time": 1795934747802,
+          "Nodes": 976,
+          "LayoutCount": 6,
+          "RecalcStyleCount": 11,
+          "ScriptDuration": 0.028111,
+          "TaskDuration": 0.074869,
+          "JSHeapUsedSize": 27024164,
+          "canvases": 0
+        },
+        {
+          "time": 1795934807809,
+          "Nodes": 440,
+          "LayoutCount": 6,
+          "RecalcStyleCount": 11,
+          "ScriptDuration": 0.02818,
+          "TaskDuration": 0.099231,
+          "JSHeapUsedSize": 15714932,
+          "canvases": 0
+        },
+        {
+          "time": 1795934867814,
+          "Nodes": 440,
+          "LayoutCount": 6,
+          "RecalcStyleCount": 11,
+          "ScriptDuration": 0.02818,
+          "TaskDuration": 0.100159,
+          "JSHeapUsedSize": 15736208,
+          "canvases": 0
+        },
+        {
+          "time": 1795934927820,
+          "Nodes": 440,
+          "LayoutCount": 6,
+          "RecalcStyleCount": 11,
+          "ScriptDuration": 0.02818,
+          "TaskDuration": 0.101424,
+          "JSHeapUsedSize": 15770312,
+          "canvases": 0
+        },
+        {
+          "time": 1795934987824,
+          "Nodes": 441,
+          "LayoutCount": 10,
+          "RecalcStyleCount": 15,
+          "ScriptDuration": 0.02818,
+          "TaskDuration": 0.120632,
+          "JSHeapUsedSize": 15787640,
+          "canvases": 0
+        },
+        {
+          "time": 1795935047829,
+          "Nodes": 441,
+          "LayoutCount": 10,
+          "RecalcStyleCount": 15,
+          "ScriptDuration": 0.028211,
+          "TaskDuration": 0.121719,
+          "JSHeapUsedSize": 15813724,
+          "canvases": 0
+        }
+      ],
+      "afterGraph": [
+        {
+          "time": 1795935048626,
+          "Nodes": 1443,
+          "LayoutCount": 8,
+          "RecalcStyleCount": 28,
+          "ScriptDuration": 0.037852,
+          "TaskDuration": 0.080913,
+          "JSHeapUsedSize": 22794776,
+          "canvases": 0
+        },
+        {
+          "time": 1795935108632,
+          "Nodes": 724,
+          "LayoutCount": 8,
+          "RecalcStyleCount": 28,
+          "ScriptDuration": 0.038444,
+          "TaskDuration": 0.108147,
+          "JSHeapUsedSize": 16294688,
+          "canvases": 0
+        },
+        {
+          "time": 1795935168635,
+          "Nodes": 724,
+          "LayoutCount": 8,
+          "RecalcStyleCount": 28,
+          "ScriptDuration": 0.038444,
+          "TaskDuration": 0.108841,
+          "JSHeapUsedSize": 16337156,
+          "canvases": 0
+        },
+        {
+          "time": 1795935228640,
+          "Nodes": 724,
+          "LayoutCount": 8,
+          "RecalcStyleCount": 28,
+          "ScriptDuration": 0.038444,
+          "TaskDuration": 0.109628,
+          "JSHeapUsedSize": 16357004,
+          "canvases": 0
+        },
+        {
+          "time": 1795935288644,
+          "Nodes": 724,
+          "LayoutCount": 8,
+          "RecalcStyleCount": 28,
+          "ScriptDuration": 0.038444,
+          "TaskDuration": 0.110576,
+          "JSHeapUsedSize": 16382988,
+          "canvases": 0
+        },
+        {
+          "time": 1795935348648,
+          "Nodes": 724,
+          "LayoutCount": 8,
+          "RecalcStyleCount": 28,
+          "ScriptDuration": 0.038618,
+          "TaskDuration": 0.11196,
+          "JSHeapUsedSize": 16409664,
+          "canvases": 0
+        }
+      ]
+    }
+  },
+  "restore": {
+    "previous": "0.1.2",
+    "candidate": "0.1.3",
+    "before": {
+      "contacts": 48,
+      "groups": 2,
+      "views": 2,
+      "documents": 1,
+      "originals": 1,
+      "sha256": "2c404ab63fd334b27a392bbb657e9679bc2aab841dc216d60b6b490db155814b"
+    },
+    "after": {
+      "contacts": 49,
+      "groups": 2,
+      "views": 2,
+      "documents": 1,
+      "originals": 1,
+      "sha256": "ab90533481b1bd01aaa46a0ecdc9155b01cbe79c27dec9ad96f0c0bbad2008cb"
+    },
+    "inPlaceUpgradeAndRollback": "passed",
+    "archiveRestoreAndReopen": "passed all four version combinations"
+  },
+  "evidenceCounts": {
+    "Measured in comparison": 17,
+    "Observed in Electron": 94,
+    "Partially verified": 117,
+    "Observed in package": 25,
+    "Code-derived": 15,
+    "Observed in tests": 43,
+    "Conditional decision": 4
+  },
+  "additionalWorkflowChecks": {
+    "slow": {
+      "pass": true,
+      "staticRows": [
+        {
+          "height": 34,
+          "animation": "none"
+        },
+        {
+          "height": 34,
+          "animation": "none"
+        },
+        {
+          "height": 34,
+          "animation": "none"
+        },
+        {
+          "height": 34,
+          "animation": "none"
+        }
+      ],
+      "headerY": [
+        318,
+        318
+      ],
+      "retainedRows": 25,
+      "searchHeaderY": [
+        318,
+        318
+      ],
+      "staleCommands": 0,
+      "newRowCount": 1
+    },
+    "late": {
+      "pass": true,
+      "query": "Болор",
+      "result": [
+        "БЖБолор Жишээ"
+      ]
+    },
+    "filters": {
+      "pass": true,
+      "counts": [
+        2,
+        1,
+        0
+      ],
+      "selectedField": "fullName",
+      "directionBefore": "Ascending · Reverse sort",
+      "directionAfter": "Descending · Reverse sort",
+      "accessibleDescription": "Descending",
+      "controlHeight": [
+        32,
+        32,
+        32
+      ],
+      "baseline": [
+        273,
+        273,
+        273
+      ]
+    },
+    "layouts": {
+      "pass": true,
+      "chosen": [
+        {
+          "layout": "gallery",
+          "surface": "\nSH\nSol Example With A Long Hyphenated-Family-Name\nResearch associate\nDesign compact\nDesign comfortable\n1–1 of 1\nSaved on your Mac"
+        },
+        {
+          "layout": "board",
+          "surface": "d a single-select custom field with your own stages to use a board.\n\nAdd pipeline field\n\n1–1 of 1 · current page\nSaved on your Mac"
+        },
+        {
+          "layout": "network",
+          "surface": "ection\nShared organization\n65%\nFit map\n\nDrag or scroll to explore · Pinch to zoom · Select a person to highlight their connections"
+        },
+        {
+          "layout": "places",
+          "surface": "25 km\n80 km\n160 km\n500 km\n\n0 contacts on the map · City-level estimates\n\nMissing or unmatched city (1)\nMap data from Natural Earth"
+        },
+        {
+          "layout": "table",
+          "surface": "ed\nAscending\nColumns\nName\nEmail\nSH\nSol Example With A Long Hyphenated-Family-Name\nsample-2@example.test\n1 people\nSaved on your Mac"
+        }
+      ],
+      "restoredSort": "ascending"
+    },
+    "saveview": {
+      "pass": true,
+      "reopenedSameId": true,
+      "columns": [
+        "",
+        "Name",
+        "Company",
+        "Job title",
+        "Email",
+        "Last logged interaction",
+        "Links",
+        "Description",
+        "Groups"
+      ]
+    },
+    "visual": {
+      "pass": true,
+      "hues": {
+        "library": "#38628a",
+        "write?doc=custom-paper": "#68538e",
+        "people": "#225f50"
+      },
+      "tech": "Inter, ui-sans-serif, system-ui, sans-serif",
+      "bodyFont": "Inter, ui-sans-serif, system-ui, sans-serif",
+      "authored": "\"JetBrains Mono\", monospace",
+      "codeFont": "\"IBM Plex Mono\", ui-monospace, monospace"
+    },
+    "writing": {
+      "pass": true,
+      "endpoints": [
+        {
+          "text": "14px",
+          "chrome": "10px"
+        },
+        {
+          "text": "28px",
+          "chrome": "10px"
+        }
+      ],
+      "reopenedAt": "28px",
+      "restoredTo": "20px"
+    },
+    "measure": {
+      "pass": true,
+      "captureGlyph": {
+        "width": 16,
+        "height": 16,
+        "centerDelta": 0
+      },
+      "buttonPadding": "12px",
+      "nameToRole": 4,
+      "sectionMargins": [
+        {
+          "title": "Background",
+          "marginTop": "24px"
+        },
+        {
+          "title": "Contact details",
+          "marginTop": "24px"
+        },
+        {
+          "title": "Groups & workflow fields",
+          "marginTop": "24px"
+        },
+        {
+          "title": "Enrich with your assistant",
+          "marginTop": "24px"
+        }
+      ],
+      "closeGlyph": [
+        16,
+        16
+      ],
+      "closeTarget": [
+        32,
+        32
+      ]
+    },
+    "selection": {
+      "pass": true,
+      "continuedDockNavigation": true,
+      "current": "sample-3",
+      "selectionClearedAcrossGroups": true
+    },
+    "durable": {
+      "pass": true,
+      "sixLocalSaves": [
+        {
+          "paintSecondFrame": 15,
+          "durableReceiptMs": 43
+        },
+        {
+          "paintSecondFrame": 10.900000095367432,
+          "durableReceiptMs": 30
+        },
+        {
+          "paintSecondFrame": 15.699999809265137,
+          "durableReceiptMs": 30
+        },
+        {
+          "paintSecondFrame": 11.299999952316284,
+          "durableReceiptMs": 27
+        },
+        {
+          "paintSecondFrame": 14,
+          "durableReceiptMs": 29
+        },
+        {
+          "paintSecondFrame": 11.399999856948853,
+          "durableReceiptMs": 30
+        }
+      ]
+    }
+  },
+  "additionalSurfaceChecks": {
+    "backup": {
+      "pass": true,
+      "reachableFrom": [
+        "today",
+        "people"
+      ],
+      "failedExportStayedVisibleAfterDismissal": true,
+      "attempts": 2,
+      "bytes": 325515
+    },
+    "tasks": {
+      "pass": true,
+      "similarListNames": [
+        "Fixture mx1innom notes",
+        "Fixture mx1innom notes later"
+      ],
+      "target": "Fixture mx1innom notes",
+      "otherListHadTask": false
+    },
+    "editions": {
+      "pass": true,
+      "storedIdsDistinct": true,
+      "reopenedEdition": "2020 digital",
+      "cards": [
+        "Fixture mx1itvwc on editionsAuthor Example2020Fixture mx1itvwc on editionsAuthor ExampleFixture mx1itvwc on editionsAuthor Example2020Wishlist · Digital",
+        "Fixture mx1itvwc on editionsAuthor Example1992Fixture mx1itvwc on editionsAuthor ExampleFixture mx1itvwc on editionsAuthor Example1992Wishlist · Print"
+      ]
+    },
+    "folders": {
+      "pass": true,
+      "items": [
+        {
+          "depth": 1,
+          "title": "Fixture mx1iui3d Level 1",
+          "selected": "false",
+          "expanded": "true",
+          "x": 1236
+        },
+        {
+          "depth": 2,
+          "title": "Fixture mx1iui3d Level 1 / Fixture mx1iui3d Level 2",
+          "selected": "false",
+          "expanded": "true",
+          "x": 1248
+        },
+        {
+          "depth": 3,
+          "title": "Fixture mx1iui3d Level 1 / Fixture mx1iui3d Level 2 / Fixture mx1iui3d Level 3",
+          "selected": "false",
+          "expanded": "true",
+          "x": 1260
+        },
+        {
+          "depth": 4,
+          "title": "Fixture mx1iui3d Level 1 / Fixture mx1iui3d Level 2 / Fixture mx1iui3d Level 3 / Fixture mx1iui3d An intentionally long fourth-level name for the folder explorer",
+          "selected": "true",
+          "expanded": "true",
+          "x": 1272
+        }
+      ],
+      "keyboardMovedWritingId": "custom-paper"
+    },
+    "fiftieth": {
+      "pass": true,
+      "index": 50,
+      "id": "fixture-00096",
+      "focusReturned": true
+    },
+    "contexts": {
+      "pass": true,
+      "prior": {
+        "query": "Ari",
+        "scroll": 0,
+        "group": "Design compact",
+        "row": "sample-0"
+      },
+      "after": {
+        "query": "Ari",
+        "scroll": 0,
+        "group": "Design compact",
+        "row": "sample-0"
+      }
+    },
+    "scopeColor": {
+      "pass": true,
+      "colors": {
+        "light": {
+          "today": {
+            "fill": "rgb(34, 95, 80)",
+            "text": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "fill": "rgb(34, 95, 80)",
+            "text": "rgb(255, 255, 255)"
+          }
+        },
+        "dark": {
+          "today": {
+            "fill": "rgb(34, 95, 80)",
+            "text": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "fill": "rgb(34, 95, 80)",
+            "text": "rgb(255, 255, 255)"
+          }
+        }
+      }
+    },
+    "focusColors": {
+      "pass": true,
+      "focusedCheck": {
+        "opened": false,
+        "checked": false,
+        "cell": "rgb(242, 242, 240)",
+        "marker": "none",
+        "nameRing": "rgb(40, 42, 47) none 3px",
+        "checkRing": "rgb(55, 107, 88) solid 2px"
+      },
+      "focusedName": {
+        "opened": false,
+        "checked": false,
+        "cell": "rgb(242, 242, 240)",
+        "marker": "none",
+        "nameRing": "rgb(55, 107, 88) solid 2px",
+        "checkRing": "rgb(40, 42, 47) none 3px"
+      },
+      "hover": {
+        "opened": false,
+        "checked": false,
+        "cell": "rgb(231, 231, 228)",
+        "marker": "none",
+        "nameRing": "rgb(55, 107, 88) solid 2px",
+        "checkRing": "rgb(40, 42, 47) none 3px"
+      },
+      "rest": {
+        "opened": false,
+        "checked": false,
+        "cell": "rgb(242, 242, 240)",
+        "marker": "none",
+        "nameRing": "rgb(55, 107, 88) solid 2px",
+        "checkRing": "rgb(40, 42, 47) none 3px"
+      },
+      "open": {
+        "opened": true,
+        "checked": false,
+        "cell": "rgb(231, 231, 228)",
+        "marker": "rgb(52, 95, 82) 3px 0px 0px 0px inset",
+        "nameRing": "rgb(55, 107, 88) solid 2px",
+        "checkRing": "rgb(40, 42, 47) none 3px"
+      },
+      "persist": {
+        "opened": true,
+        "checked": false,
+        "cell": "rgb(242, 242, 240)",
+        "marker": "rgb(52, 95, 82) 3px 0px 0px 0px inset",
+        "nameRing": "rgb(55, 107, 88) solid 2px",
+        "checkRing": "rgb(40, 42, 47) none 3px"
+      }
+    },
+    "narrowText": {
+      "pass": true,
+      "overflow": 0,
+      "width": 280,
+      "rtlExcerptVisible": true,
+      "selectable": true,
+      "offscreenActions": 0
+    }
+  },
+  "editingAndReadOnly": {
+    "groupLook": {
+      "pass": true,
+      "before": {
+        "class": "crm-group-cover cover-grid height-medium ",
+        "color": "#345f52",
+        "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"31.919999999999998\" height=\"31.919999999999998\" fill=\"currentColor\" viewBox=\"0 0 256 256\"",
+        "title": "Georgia, serif",
+        "top": 175.625
+      },
+      "after": {
+        "class": "crm-group-cover cover-grid height-medium ",
+        "color": "#345f52",
+        "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"31.919999999999998\" height=\"31.919999999999998\" fill=\"currentColor\" viewBox=\"0 0 256 256\"",
+        "title": "Georgia, serif",
+        "top": 175.625
+      }
+    },
+    "checkboxEdges": {
+      "pass": true,
+      "start": false,
+      "states": [
+        true,
+        false,
+        true,
+        false
+      ]
+    },
+    "disclosures": {
+      "pass": true,
+      "group": "Design compact",
+      "keyboardMenuItems": [
+        "Fill profiles",
+        "Export CRM"
+      ],
+      "scopedCsv": true,
+      "archiveSeparate": true
+    },
+    "reducedWidth": {
+      "pass": true,
+      "focused": [
+        "More roster actions",
+        "Filter",
+        "Columns",
+        "Sort contacts",
+        "Add person",
+        "Capture profile"
+      ],
+      "opened": [
+        "Filter",
+        "Columns",
+        "Add person"
+      ]
+    },
+    "hotkeysAndRow": {
+      "pass": true,
+      "pointerAndKeyboardRecord": "sample-0",
+      "inputInEditableField": "/?n",
+      "inputInSearch": "/?n"
+    },
+    "invalidContact": {
+      "pass": true,
+      "value": "invalid host",
+      "invalid": "true",
+      "hint": "Enter a valid HTTP or HTTPS website without credentials.",
+      "visual": "rgb(161, 44, 38)",
+      "accessibilityTree": {
+        "name": "Website or profile 1",
+        "description": "Enter a valid HTTP or HTTPS website without credentials.",
+        "value": "invalid host"
+      },
+      "companionFieldPreserved": true
+    },
+    "focusSequence": {
+      "pass": true,
+      "stops": [
+        {
+          "active": "Ari Example",
+          "focusVisible": 1
+        },
+        {
+          "active": "Delete contact actions",
+          "focusVisible": 1
+        },
+        {
+          "active": "Edit Job title: Research associate",
+          "focusVisible": 1
+        },
+        {
+          "active": "Copy email address sample-0@example.test",
+          "focusVisible": 1
+        },
+        {
+          "active": "Edit Email addresses: sample-0@example.test",
+          "focusVisible": 1
+        },
+        {
+          "active": "Edit Websites: —",
+          "focusVisible": 1
+        },
+        {
+          "active": "Edit Description: —",
+          "focusVisible": 1
+        },
+        {
+          "active": "Select Sol Example With A Long Hyphenated-Family-Name",
+          "focusVisible": 1
+        }
+      ],
+      "finalTab": [
+        "Connections"
+      ],
+      "followingRecord": "Sol Example With A Long Hyphenated-Family-Name"
+    },
+    "reflectionAndTools": {
+      "pass": true,
+      "utilities": [
+        "Attach files",
+        "Folder"
+      ],
+      "writeRequests": [],
+      "reflectionRestoredMultilineDraft": true,
+      "independentTodayDraft": true
+    },
+    "readonly": {
+      "pass": true,
+      "start": "608c96b55cc6a9760045e9fdb798992676b5fa6bc8e5ec0b484f23db0328f8b0",
+      "after": "608c96b55cc6a9760045e9fdb798992676b5fa6bc8e5ec0b484f23db0328f8b0",
+      "guarded": {
+        "Capture profile": true,
+        "Add person": true,
+        "Create group": true,
+        "Manage groups & fields": true,
+        "Edit contact": true,
+        "From calendar": true,
+        "delete": true,
+        "editDetails": true
+      },
+      "writeRequests": []
+    },
+    "typeLayout": {
+      "pass": true,
+      "searchTop": 273,
+      "headingTop": 175.625,
+      "recordActionTop": 172,
+      "metadataFont": {
+        "font": "Inter, ui-sans-serif, system-ui, sans-serif",
+        "weight": "400"
+      },
+      "settingsTranslation": {
+        "padding": "16px",
+        "height": 105.5625,
+        "labelX": 1202,
+        "inputX": 1313.8359375,
+        "panelRight": 1415,
+        "inputRight": 1355.1484375
+      },
+      "longAction": {
+        "xBefore": 16,
+        "xAfter": 16,
+        "bounds": {
+          "x": 16,
+          "y": 223.75,
+          "width": 288,
+          "height": 72.5,
+          "top": 223.75,
+          "right": 304,
+          "bottom": 296.25,
+          "left": 16
+        },
+        "overflow": 0,
+        "doc": 0
+      }
+    },
+    "twoFonts": {
+      "pass": true,
+      "reopenedHeading": "Georgia, serif",
+      "otherParagraph": "\"JetBrains Mono\", monospace",
+      "editorReload": true
+    }
+  },
+  "failureAndGeometry": {
+    "receipts": {
+      "pass": true,
+      "before": {
+        "save": {
+          "x": 1039.2109375,
+          "y": 280.9921875,
+          "w": 125.7890625,
+          "h": 36
+        },
+        "expand": {
+          "x": 894.7265625,
+          "y": 280.9921875,
+          "w": 136.484375,
+          "h": 36
+        }
+      },
+      "pending": {
+        "save": {
+          "x": 1039.2109375,
+          "y": 280.9921875,
+          "w": 125.7890625,
+          "h": 36
+        },
+        "expand": {
+          "x": 894.7265625,
+          "y": 280.9921875,
+          "w": 136.484375,
+          "h": 36
+        }
+      },
+      "failure": {
+        "save": {
+          "x": 1039.2109375,
+          "y": 333.7890625,
+          "w": 125.7890625,
+          "h": 36
+        },
+        "expand": {
+          "x": 894.7265625,
+          "y": 333.7890625,
+          "w": 136.484375,
+          "h": 36
+        }
+      },
+      "success": {
+        "save": {
+          "x": 1039.2109375,
+          "y": 280.9921875,
+          "w": 125.7890625,
+          "h": 36
+        },
+        "expand": {
+          "x": 894.7265625,
+          "y": 280.9921875,
+          "w": 136.484375,
+          "h": 36
+        }
+      },
+      "selectedTextExact": true,
+      "screenFiles": [
+        "pending-save",
+        "failed-capture",
+        "saved-capture"
+      ]
+    },
+    "count": {
+      "pass": true,
+      "a": {
+        "title": {
+          "x": 400,
+          "y": 83.625,
+          "w": 132.9375,
+          "h": 28.75
+        },
+        "counter": {
+          "x": 495.5390625,
+          "y": 86.5,
+          "w": 37.3984375,
+          "h": 23
+        },
+        "primary": {
+          "x": 947.4296875,
+          "y": 80,
+          "w": 141.734375,
+          "h": 36
+        },
+        "table": {
+          "x": 401,
+          "y": 226,
+          "w": 1532,
+          "h": 51032
+        }
+      },
+      "b": {
+        "title": {
+          "x": 400,
+          "y": 83.625,
+          "w": 143.03125,
+          "h": 28.75
+        },
+        "counter": {
+          "x": 495.5390625,
+          "y": 86.5,
+          "w": 47.4921875,
+          "h": 23
+        },
+        "primary": {
+          "x": 947.4296875,
+          "y": 80,
+          "w": 141.734375,
+          "h": 36
+        },
+        "table": {
+          "x": 401,
+          "y": 226,
+          "w": 1532,
+          "h": 51032
+        }
+      },
+      "viewport": 1280,
+      "injectedCountOnly": true
+    },
+    "density": {
+      "pass": true,
+      "compact": {
+        "before": {
+          "header": {
+            "x": 414,
+            "y": 318,
+            "w": 1532,
+            "h": 32
+          },
+          "footer": {
+            "x": 413,
+            "y": 557,
+            "w": 995,
+            "h": 36
+          },
+          "heights": [
+            34,
+            34,
+            34,
+            34
+          ]
+        },
+        "after": {
+          "header": {
+            "x": 414,
+            "y": 318,
+            "w": 1532,
+            "h": 32
+          },
+          "footer": {
+            "x": 413,
+            "y": 824,
+            "w": 995,
+            "h": 36
+          },
+          "heights": []
+        }
+      },
+      "comfortable": {
+        "before": {
+          "header": {
+            "x": 414,
+            "y": 318,
+            "w": 1532,
+            "h": 32
+          },
+          "footer": {
+            "x": 413,
+            "y": 557,
+            "w": 995,
+            "h": 36
+          },
+          "heights": [
+            46,
+            46,
+            46,
+            46
+          ]
+        },
+        "after": {
+          "header": {
+            "x": 414,
+            "y": 318,
+            "w": 1532,
+            "h": 32
+          },
+          "footer": {
+            "x": 413,
+            "y": 824,
+            "w": 995,
+            "h": 36
+          },
+          "heights": []
+        }
+      }
+    },
+    "inline": {
+      "pass": true,
+      "id": "sample-0",
+      "draft": "/?n",
+      "writes": [],
+      "recycledEditorClosed": true
+    },
+    "colorState": {
+      "pass": true,
+      "namedLandmarks": [
+        {
+          "role": "complementary",
+          "name": "Workspace navigation"
+        },
+        {
+          "role": "navigation",
+          "name": "Workspace sections"
+        },
+        {
+          "role": "complementary",
+          "name": "People navigation"
+        }
+      ],
+      "screens": [
+        "keyboard-focused",
+        "checked-row",
+        "open-contact"
+      ]
+    },
+    "duplicates": {
+      "pass": true,
+      "ids": [
+        "53eeae4e-625b-455f-99a1-ffe2195cacc8",
+        "76e4dea8-6d11-429c-a3cc-e1d2e1b41432"
+      ],
+      "sameFirstLine": true,
+      "eachReopenedOwnBody": true
+    },
+    "scopeRows": {
+      "pass": true,
+      "sameId": "sample-0",
+      "checked": true,
+      "open": "true",
+      "updated": "AF\nAri Example Z fixture"
+    }
+  },
+  "furtherWorkflows": {
+    "mapWheel": {
+      "pass": true,
+      "before": "5000 km",
+      "unfocused": "5000 km",
+      "afterIntentionalFocus": "300 km",
+      "resetScale": "5000 km",
+      "surroundingScroll": [
+        0,
+        135
+      ]
+    },
+    "panelRetry": {
+      "pass": true,
+      "before": {
+        "x": 1152,
+        "w": 102
+      },
+      "failed": {
+        "x": 1152,
+        "w": 102
+      },
+      "recovered": true
+    },
+    "importCheckpoint": {
+      "pass": true,
+      "total": "7",
+      "start": "0",
+      "stopped": "Import 7 files\nimport\nPaused · 0/7\nResume",
+      "receipt": "Processing paused. 7 of 7 original files retained. Resume to process the remaining items."
+    }
+  }
+}

@@ -60,3 +60,9 @@
 .knowledge-workbench .library-move-select{display:block;width:100%;height:42px;margin-top:8px;padding:8px 10px;border:1px solid var(--kb-line);border-radius:6px;background:var(--kb-panel);color:var(--kb-text);font:inherit}
 @media(max-width:640px){.knowledge-workbench .reading-files--list .library-file-controls{grid-column:2 / -1;grid-row:3;justify-content:flex-start;margin-top:6px}}
 .knowledge-workbench .reading-folders>button.is-drop-target,.knowledge-workbench .reading-folder-breadcrumb button.is-drop-target{outline:2px solid var(--kb-accent);background:var(--kb-hover)}
+
+@media (max-width:540px) {
+  .knowledge-workbench .reading-files--list .reading-file-caption { display:flex; flex-direction:column; align-items:stretch; gap:3px; }
+  .knowledge-workbench .reading-files--list .library-file-controls { justify-content:flex-start; flex-wrap:wrap; margin-top:4px; }
+  .knowledge-workbench .reading-files--list .reading-file-title { text-align:start; }
+}

@@ -161,6 +161,22 @@ describe('workspace navigation and local capture', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
+  it('offers retry for the failed thought and keeps a newly typed draft independent', async () => {
+    await render('today')
+    const field = host.querySelector<HTMLTextAreaElement>('#knowledge-thought')!
+    vi.spyOn(store, 'putBlob').mockRejectedValueOnce(Error('Storage unavailable'))
+    type(field, 'Keep this exact draft.')
+    act(() => saveButton().click())
+    await until(() => saveButton().textContent === 'Retry save')
+    expect(field.value).toBe('Keep this exact draft.')
+    type(field, 'An independent thought.')
+    expect(saveButton().textContent).toBe('Save thought')
+    type(field, 'Keep this exact draft.')
+    act(() => saveButton().click())
+    await until(() => useWorkspace.getState().draft === '')
+    expect(await store.listNodes()).toHaveLength(1)
+  })
+
   it.each(['append', 'replace'])('retains a newer draft after an %s edit during a pending save', async (edit) => {
     await render('today')
     const textarea = host.querySelector<HTMLTextAreaElement>('#knowledge-thought')!
@@ -314,9 +330,9 @@ describe('workspace navigation and local capture', () => {
     act(() => byLabel('Open navigation').click())
     expect(byLabel('Workspace navigation').getAttribute('role')).toBe('dialog')
     expect(host.querySelector('.knowledge-workbench')?.classList.contains('is-nav-collapsed')).toBe(false)
-    expect(byLabel('Capture a thought').textContent).toContain('New thought')
+    expect(byLabel('New thought').textContent).toContain('New thought')
     expect(host.querySelector('.knowledge-center')?.hasAttribute('inert')).toBe(true)
-    act(() => byLabel('Capture a thought').click())
+    act(() => byLabel('New thought').click())
     await until(() => document.activeElement === textarea)
     expect(host.querySelector('.knowledge-center')?.hasAttribute('inert')).toBe(false)
     expect(byLabel('Workspace navigation').getAttribute('aria-modal')).toBeNull()
@@ -328,7 +344,7 @@ describe('workspace navigation and local capture', () => {
     await render('library')
     const opener = byLabel('Open navigation')
     act(() => { opener.focus(); opener.click() })
-    const trigger = byLabel('Capture a thought')
+    const trigger = byLabel('New thought')
     act(() => { trigger.focus(); trigger.click() })
     const panel = host.querySelector<HTMLTextAreaElement>('.knowledge-companion textarea')!
     await until(() => document.activeElement === panel)

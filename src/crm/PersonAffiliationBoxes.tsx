@@ -8,7 +8,8 @@ import type { CrmAffiliation, CrmCompany, CrmEducationSuggestion } from './types
 const educationLabels = { student: 'Current student', graduate: 'Graduated', alum: 'Alum', attended: 'Attended' }
 type Entry = { name: string; company?: CrmCompany; id?: string; logo?: string; details: string[] }
 
-export function PersonAffiliationBoxes({ affiliations = [], organizations = [], companies = [], onOpen, onBrowse, onRemove, suggestions = [], onReview, disabled = false }: {
+export function PersonAffiliationBoxes({ affiliations = [], organizations = [], companies = [], onOpen, onBrowse, onRemove, onAdd, suggestions = [], onReview, disabled = false }: {
+  onAdd?: (kind: 'employment' | 'education') => void
   suggestions?: CrmEducationSuggestion[]
   onReview?: (suggestion: CrmEducationSuggestion, decision: 'confirm' | 'dismiss') => void
   onRemove?: (kind: 'employment' | 'education', entry: { name: string; id?: string }) => void; disabled?: boolean
@@ -48,7 +49,7 @@ export function PersonAffiliationBoxes({ affiliations = [], organizations = [], 
       <OrganizationMark company={row.company} name={row.name} logo={row.logo} />
       <span><strong>{row.name}</strong>{row.details.map(detail => <small key={detail}>{detail}</small>)}</span>
       <CaretRight size={13} />
-    </a>{onRemove && <ActionMenu label={`Actions for ${row.name}`} disabled={disabled} items={[...(row.company && onOpen ? [{ label: 'Open company', run: () => onOpen(row.company!) }] : []), { label: 'Remove from contact', danger: true, run: () => onRemove(kind === 'school' ? 'education' : 'employment', row) }]} />}</div>) : <p>{empty}</p>}
+    </a>{onRemove && <ActionMenu label={`Actions for ${row.name}`} disabled={disabled} items={[...(row.company && onOpen ? [{ label: 'Open company', run: () => onOpen(row.company!) }] : []), { label: 'Remove from contact', danger: true, run: () => onRemove(kind === 'school' ? 'education' : 'employment', row) }]} />}</div>) : <div className="crm-affiliation-missing"><span>{empty}.</span>{onAdd && !disabled && <button type="button" className="crm-person-text-button" onClick={() => onAdd(kind === 'school' ? 'education' : 'employment')}>{kind === 'school' ? 'Add school' : 'Add employer'}</button>}</div>}
     {kind === 'school' && suggestions.map(suggestion => <article className="crm-school-review" key={suggestion.id}>
       <small>Suggested school</small><strong>{suggestion.organization}</strong>
       <details><summary>{suggestion.sourceLabel}</summary><blockquote>{suggestion.excerpt}</blockquote>

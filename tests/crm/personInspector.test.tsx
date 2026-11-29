@@ -74,6 +74,19 @@ it('scopes reply parents and pin edits to the actual saved record revision', asy
   expect(mocks.command.mock.calls[1][0]).toMatchObject({ operation: 'update', collection: 'notes', id: 'note_1', expectedRecordRevision: 1, patch: { pinned: true } })
 })
 
+it('returns keyboard focus to Edit contact after a profile form closes', async () => {
+  await render()
+  const edit = button('Edit contact')
+  await click('Edit contact')
+  const form = host.querySelector<HTMLFormElement>('.crm-person-profile-form')!
+  expect(document.activeElement).toBe(form.querySelector('input'))
+  const cancel = [...form.querySelectorAll('button')].find(item => item.textContent === 'Cancel')!
+  await act(async () => { cancel.focus(); cancel.click() })
+  expect(document.activeElement).toBe(edit)
+  await act(async () => edit.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  expect(closed).toHaveBeenCalled()
+})
+
 it('never carries a draft or reply into a different selected person', async () => {
   await render(); await input('Comment', 'Only for the first person'); await render('per_2')
   expect(host.querySelector<HTMLElement>('[aria-label="Comment"]')!.textContent).toBe('')
@@ -112,6 +125,10 @@ it('keeps retained profile captures findable and shows education changes in hist
 it('keeps the contact view available while preventing edits from a read-only window', async () => {
   mocks.writer = false
   await render()
+  await click('Details')
+  const section = [...host.querySelectorAll('section')].find(el => el.querySelector('h3')?.textContent === 'Contact details')!
+  expect(section.querySelector<HTMLButtonElement>('header button')!.disabled).toBe(true)
+  await click('Activity')
   expect(host.textContent).toContain('Read only in this window')
   expect(host.querySelector<HTMLFieldSetElement>('.crm-person-edit-scope')!.disabled).toBe(true)
   await click('Add comment')

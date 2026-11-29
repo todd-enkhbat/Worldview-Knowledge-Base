@@ -240,7 +240,7 @@ export default function KnowledgeGraph({ initialSourceId, initialTopicId }: { in
   const selectedReading = selected?.source ? reading.items.find((item) => item.sourceId === selected.source!.id) : undefined
   return <section className="reading-graph" aria-label="Knowledge graph" data-motion={motion ? 'on' : 'off'}>
     <header className="reading-graph-heading"><h2>Knowledge graph</h2>
-      <a className="reading-graph-spatial-link" aria-label="Open this graph in 3D" href={selected ? `#/explore?node=${encodeURIComponent(selected.key)}` : '#/explore'}>Explore in 3D <ArrowRight size={15} aria-hidden="true" /></a>
+      <a className="reading-graph-spatial-link" aria-label="Explore in 3D" href={selected ? `#/explore?node=${encodeURIComponent(selected.key)}` : '#/explore'}>Explore in 3D <ArrowRight size={15} aria-hidden="true" /></a>
       <div className="reading-graph-scope" role="group" aria-label="Graph scope">
         <button type="button" aria-pressed={overview || local} onClick={() => filterChanged(() => { setOverview(true); clearSelection(); setQuery(''); setShowSources(true); setShowTopics(true) })}>Focused view</button>
         <button type="button" aria-pressed={!overview && !local} onClick={() => filterChanged(() => { setOverview(false); clearSelection(); setQuery(''); setShowSources(true); setShowTopics(true) })}>All nodes</button>

@@ -69,3 +69,20 @@
 .crm-school-review summary { cursor: pointer; }
 .crm-school-review blockquote { margin: 6px 0; }
 .crm-school-review > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+.crm-person-heading h2 { margin-block: 0; overflow-wrap: anywhere; }
+.crm-person-heading h2 + p { margin: 4px 0 0; }
+.crm-person-heading > div { min-width: 0; }
+.crm-person-section { margin-block-start: 24px; }
+.crm-person-tabs { flex: none; }
+.crm-person-tabs button { border-block-end-width: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .crm-person-tabs button { transition: border-color 100ms ease, color 100ms ease; }
+}
+@media (max-width: 540px) {
+  .crm-person-inspector .crm-person-tabs { overflow-x: auto; }
+  .crm-person-inspector .crm-person-heading { padding-block: 16px; }
+}
+
+.crm-affiliation-missing { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; color:var(--kb-muted); font-size:12px; }
+.crm-affiliation-missing .crm-person-text-button { min-height:24px; padding-block:2px; }

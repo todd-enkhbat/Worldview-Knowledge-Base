@@ -21,7 +21,7 @@ await Promise.all([
   cp(join(root, 'electron'), join(stage, 'electron'), { recursive: true, verbatimSymlinks: true }),
   cp(join(root, 'server'), join(stage, 'runtime/server'), { recursive: true, verbatimSymlinks: true }),
   cp(join(root, 'src'), join(stage, 'runtime/src'), { recursive: true, verbatimSymlinks: true }),
-  cp(join(root, 'scripts'), join(stage, 'runtime/scripts'), { recursive: true, verbatimSymlinks: true, filter: (path) => !path.includes('/desktop/staging') && !path.includes('/__pycache__') && !path.endsWith('.pyc') }),
+  cp(join(root, 'scripts'), join(stage, 'runtime/scripts'), { recursive: true, verbatimSymlinks: true, filter: (path) => !path.endsWith('/node_modules') && !path.includes('/desktop/staging') && !path.includes('/__pycache__') && !path.endsWith('.pyc') }),
   cp(join(root, 'extensions/worldview-reader'), join(stage, 'runtime/extensions/worldview-reader'), { recursive: true, verbatimSymlinks: true }),
 ])
 buildPhotoPlaces(join(stage, 'electron/photo-places.node'))

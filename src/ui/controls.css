@@ -41,3 +41,13 @@ button.wv-button:disabled { opacity:.5; cursor:default; }
   button.wv-button { min-height:44px; }
   button.wv-button[data-icon-only] { width:44px; min-height:44px; }
 }
+
+button.wv-button[data-icon-only] { position:relative; }
+button.wv-button[data-size=touch] { width:44px; min-height:44px; }
+button.wv-button[data-variant=danger] { color:var(--kb-danger,#aa352e); }
+.wv-icon-tooltip { position:absolute; z-index:10; inset-block-start:calc(100% + 4px); inset-inline-end:0; width:max-content; max-width:min(18rem,80vw); padding:4px 8px; border-radius:4px; background:var(--kb-text); color:var(--kb-bg); font:12px/1.4 var(--font-sans,sans-serif); white-space:normal; text-align:start; pointer-events:none; }
+
+/* Size the action to its idle label even while a shorter status is visible. */
+.wv-capture-save-label { display: inline-grid; align-items: center; }
+.wv-capture-save-label > span, .wv-capture-save-label::before { grid-area: 1 / 1; }
+.wv-capture-save-label::before { content: attr(data-idle-label); visibility: hidden; }

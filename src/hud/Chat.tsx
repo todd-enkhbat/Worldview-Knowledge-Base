@@ -1,7 +1,7 @@
 import { CaptureActions } from '../ui/CaptureActions.tsx'
 import { finishCapturedDraft, openDraftInWriting, savedDraftRecord } from '../workspace/captureHandoff.ts'
 import { writingForCapturedNote } from '../writing/capture.ts'
-import { ArrowsOutSimple, ArrowUp, ArrowUpRight, CheckCircle, Notebook, Paperclip, Sparkle, X } from '@phosphor-icons/react'
+import { ArrowsOutSimple, ArrowUp, ArrowUpRight, CheckCircle, FolderOpen, Notebook, Paperclip, Sparkle, X } from '@phosphor-icons/react'
 import './Chat.css'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import type Anthropic from '@anthropic-ai/sdk'
@@ -347,6 +347,7 @@ export function Chat({ embedded = false, localOnly = false, onDismiss = () => us
   const [attachmentStatus, setAttachmentStatus] = useState('')
   const [reflection, setReflection] = useState(false)
   const [captureIds, setCaptureIds] = useState<string[]>([])
+  const [failedDraft, setFailedDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [dropOver, setDropOver] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
@@ -409,12 +410,15 @@ export function Chat({ embedded = false, localOnly = false, onDismiss = () => us
     if (!text.trim()) return saveFiles()
     setSaving(true)
     const draft = text
+    setFailedDraft(null)
     try {
       const id = (!staged.length && savedDraftRecord('quickCaptureDraft', draft)) || await saveThought(draft, { reflection })
       if (id) {
         finishCapturedDraft('quickCaptureDraft', draft, id)
         setReflection(false)
         setCaptureIds((ids) => [...ids, id].slice(-8))
+      } else if (useChat.getState().error && useWorkspace.getState().quickCaptureDraft === draft) {
+        setFailedDraft(draft)
       }
     } finally {
       setSaving(false)
@@ -562,8 +566,8 @@ export function Chat({ embedded = false, localOnly = false, onDismiss = () => us
             />
             <div className="chat-composer-tools">
               <div className="chat-composer-utilities"><button type="button" className="chat-icon-button chat-attach" aria-label="Attach files" disabled={!writer || intakeBusy} title="Add photos, videos, PDFs, or other files" onClick={() => fileRef.current?.click()}><Paperclip size={18} /></button>
-              <button type="button" className="chat-folder-button" disabled={!writer || intakeBusy} onClick={() => dirRef.current?.click()}>Folder</button>
-              </div><CaptureActions surface="panel" disabled={working || !writer} canSave={canSave} saving={saving} onExpand={() => void expandNote()} onSave={() => void saveLocal()} secondarySave={cloudEnabled} />
+              <button type="button" className="chat-folder-button" disabled={!writer || intakeBusy} onClick={() => dirRef.current?.click()}><FolderOpen size={16} aria-hidden="true" />Folder</button>
+              </div><CaptureActions surface="panel" retryingDraft={failedDraft === text} disabled={working || !writer} canSave={canSave} saving={saving} onExpand={() => void expandNote()} onSave={() => void saveLocal()} secondarySave={cloudEnabled} />
               {cloudEnabled && <button type="button" className="chat-send" aria-label="Send to AI" disabled={working || !writer || (!text.trim() && !staged.length)} onClick={() => void submit()} title="Send to the AI assistant"><ArrowUp size={18} /></button>}
             </div>
           </div>

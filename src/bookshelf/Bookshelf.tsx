@@ -153,8 +153,9 @@ export default function Bookshelf({ hash = typeof location === 'undefined' ? '' 
             <div className="bookshelf-volume-details">
               <button type="button" aria-label={`Open details for ${entry.title}`} onClick={() => { location.hash = destination(entry.id) }}><span>{entry.title}</span></button>
               {entry.authors.length > 0 && <p><AuthorLinks book={entry} /></p>}
+              {(entry.catalog?.editionLabel || entry.year) && <small>{entry.catalog?.editionLabel || entry.year}</small>}
               <div className="bookshelf-volume-state">
-                <span className={`bookshelf-reading-status is-${entry.status}`}><i />{statusLabel(entry.status)}{entry.format === 'digital' ? ' · Digital' : ''}</span>
+                <span className={`bookshelf-reading-status is-${entry.status}`}><i />{statusLabel(entry.status)}{' · ' + (entry.format === 'both' ? 'Print & digital' : entry.format === 'digital' ? 'Digital' : 'Print')}</span>
                 {entry.rating > 0 && <span className="bookshelf-volume-rating" aria-label={`${entry.rating} out of 5 stars`}><Star size={12} weight="fill" aria-hidden="true" />{entry.rating}</span>}
               </div>
               {entry.recommendedBy && <small>Recommended by {entry.recommendedBy}</small>}

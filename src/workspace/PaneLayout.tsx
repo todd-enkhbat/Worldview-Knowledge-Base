@@ -28,13 +28,23 @@ export function usePaneLayout() {
     setLayout(old => ({ ...old, [pane]: { ...old[pane], ...patch } }))
   }
   useEffect(() => { try { localStorage.setItem(key, JSON.stringify(layout)) } catch { /* Optional device preference. */ } }, [layout])
-  const style = { '--navigation-width': layout.navigation.width + 'px', '--files-width': layout.files.width + 'px' } as CSSProperties
-  return { layout, style, change }
+  const [peopleRail, setPeopleRail] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('worldview.people-rail.v1') || '{}')
+      return { hidden: saved.hidden === true, width: Number.isFinite(saved.width) ? Math.min(300, Math.max(150, saved.width)) as number : null }
+    } catch { return { hidden: false, width: null } }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('worldview.people-rail.v1', JSON.stringify(peopleRail)) } catch { /* Optional device preference. */ }
+  }, [peopleRail])
+  const style = { '--people-rail-width': peopleRail.width === null ? undefined : peopleRail.width + 'px', '--navigation-width': layout.navigation.width + 'px', '--files-width': layout.files.width + 'px' } as CSSProperties
+  return { layout, style, change, peopleRail, setPeopleRail }
 }
 
 type LayoutProps = Pick<ReturnType<typeof usePaneLayout>, 'layout' | 'change'>
 
-export function LayoutMenu({ layout, change, library }: LayoutProps & { library: boolean }) {
+type PeopleLayout = Pick<ReturnType<typeof usePaneLayout>, 'peopleRail' | 'setPeopleRail'>
+export function LayoutMenu({ layout, change, library, people }: LayoutProps & { library: boolean; people?: PeopleLayout }) {
   return <div className="workspace-layout-menu">
     <button type="button" className="knowledge-icon-button" popoverTarget="workspace-layout-options" aria-label="Panel layout" title="Panel layout"><SlidersHorizontal size={17} /></button>
     <div popover="auto" id="workspace-layout-options" aria-label="Panel layout">
@@ -46,6 +56,14 @@ export function LayoutMenu({ layout, change, library }: LayoutProps & { library:
         <label>Width<input type="range" aria-label={pane + ' width'} min={limits[pane].min} max={limits[pane].max} value={layout[pane].width}
           onChange={event => change(pane, { width: event.currentTarget.valueAsNumber })} /><output>{layout[pane].width} px</output></label>
       </fieldset>)}
+      {people && <fieldset className="workspace-people-rail-options">
+        <legend>People groups</legend>
+        <label><input type="checkbox" checked={!people.peopleRail.hidden} onChange={event => { const hidden = !event.currentTarget.checked; people.setPeopleRail(old => ({ ...old, hidden })) }} />Show groups</label>
+        <label>Width<input type="range" aria-label="People group rail width" min={150} max={300} disabled={people.peopleRail.hidden}
+          value={people.peopleRail.width ?? (window.innerWidth <= 1300 ? 164 : window.innerWidth >= 1700 ? 190 : 176)}
+          onChange={event => { const width = event.currentTarget.valueAsNumber; people.setPeopleRail(old => ({ ...old, width })) }} />
+          <output>{people.peopleRail.width === null ? 'Auto' : people.peopleRail.width + ' px'}</output></label>
+      </fieldset>}
     </div>
   </div>
 }
