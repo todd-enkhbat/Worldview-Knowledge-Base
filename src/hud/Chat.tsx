@@ -11,17 +11,17 @@ import { exportVault, vaultAttachments, zipVault } from '../data/obsidian.ts'
 import {
   answerAsk,
   editCard,
+  dismissAttachmentRetry,
   isHiddenText,
   keepAll,
   keepCard,
   loadChat,
   refreshCloudAiStatus,
+  retryCaptureAttachment,
   send,
   skipCard,
   saveThought,
   unstage,
-  retryCaptureAttachment,
-  dismissAttachmentRetry,
   keepStaged,
   useChat,
   type Card,
@@ -336,14 +336,15 @@ function CapturedNote({ id, embedded }: { id: string; embedded: boolean }) {
   )
 }
 
-export function Chat({ embedded = false, localOnly = false }: { embedded?: boolean; localOnly?: boolean }) {
+export function Chat({ embedded = false, localOnly = false, onDismiss = () => useApp.getState().togglePanel('chat', false) }: { embedded?: boolean; localOnly?: boolean; onDismiss?: () => void }) {
   const open = useApp((s) => s.panels.chat)
   const writer = useRepoStatus((s) => s.writer)
   const ready = useRepoStatus((s) => s.ready)
-  const { history, live, busy, toolHint, error, staged, attachmentRetries, retryingAttachments, intakeBusy, cloudAi } = useChat()
+  const { history, live, busy, toolHint, error, staged, intakeBusy, cloudAi, attachmentRetries, retryingAttachments } = useChat()
   const cloudEnabled = !localOnly && cloudAi === 'enabled'
   const text = useWorkspace((s) => s.quickCaptureDraft)
   const [full, setFull] = useState(false)
+  const [attachmentStatus, setAttachmentStatus] = useState('')
   const [reflection, setReflection] = useState(false)
   const [captureIds, setCaptureIds] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
@@ -469,7 +470,7 @@ export function Chat({ embedded = false, localOnly = false }: { embedded?: boole
         if (e.key === 'Escape' && !e.defaultPrevented) {
           e.stopPropagation()
           if (full) setFull(false)
-          else useApp.getState().togglePanel('chat', false)
+          else onDismiss()
         }
       }}
     >
@@ -477,7 +478,7 @@ export function Chat({ embedded = false, localOnly = false }: { embedded?: boole
         <header className="chat-header">
           {cloudEnabled ? <Sparkle size={21} weight="light" aria-hidden="true" /> : <Notebook size={21} weight="light" aria-hidden="true" />}
           <div className="chat-header-title"><h2>{cloudEnabled ? 'Companion' : 'Quick capture'}</h2></div>
-          <button type="button" className="chat-icon-button" aria-label="Close capture panel" onClick={() => useApp.getState().togglePanel('chat', false)}><X size={16} /></button>
+          <button type="button" className="chat-icon-button" aria-label="Close capture panel" onClick={onDismiss}><X size={16} /></button>
         </header>
 
         <div ref={listRef} className="chat-messages flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
@@ -506,15 +507,23 @@ export function Chat({ embedded = false, localOnly = false }: { embedded?: boole
               {intakeBusy ? 'Preparing your files…' : saving ? 'Adding to your world…' : toolHint === 'propose_notes' ? 'Finding a place for these thoughts…' : toolHint === 'search_world' || toolHint === 'search_passages' ? 'Looking through your sources…' : toolHint === 'read_record' || toolHint === 'read_passage' ? 'Reading the evidence…' : 'Thinking…'}
             </div>
           )}
+          {attachmentStatus && <p role="status">{attachmentStatus}</p>}
+          {attachmentRetries.map(item => <div key={item.id} className="chat-error chat-attachment-error">
+            <p role="alert">Couldn’t attach {item.name} to the saved record. {item.error}</p>
+            <button type="button" className="chat-save-files"
+              aria-label={`Retry attaching ${item.name}`} disabled={!writer || retryingAttachments.includes(item.id)} onClick={async () => {
+                setAttachmentStatus('')
+                if (await retryCaptureAttachment(item.id)) setAttachmentStatus(`Attached ${item.name} to the saved record.`)
+              }}>
+              {retryingAttachments.includes(item.id) ? 'Attaching…' : 'Retry attachment'}
+            </button>
+            <button type="button" className="chat-save-files" aria-label={`Dismiss attachment error for ${item.name}`}
+              disabled={!writer || retryingAttachments.includes(item.id)} onClick={() => dismissAttachmentRetry(item.id)}>Dismiss</button>
+          </div>)}
           {error && <div role="alert" className="chat-error">{error}</div>}
         </div>
 
         <footer className="chat-footer">
-          {attachmentRetries.map(item => <div className="chat-attachment" key={item.id}>
-            <span role="status">{item.name} could not be attached. {item.error}</span>
-            <button type="button" disabled={!writer || retryingAttachments.includes(item.id)} onClick={() => void retryCaptureAttachment(item.id)} aria-label={`Retry attaching ${item.name}`}>Retry</button>
-            <button type="button" disabled={!writer || retryingAttachments.includes(item.id)} onClick={() => dismissAttachmentRetry(item.id)} aria-label={`Dismiss retry for ${item.name}`}>Dismiss</button>
-          </div>)}
           {staged.length > 0 && (
             <div className="chat-attachments">
               {staged.map((s, i) => (

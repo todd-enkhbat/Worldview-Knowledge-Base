@@ -85,10 +85,13 @@ export async function findRetryOriginal(id: string): Promise<Blob | undefined> {
   const file = retryFiles.get(id)
   if (file) return file
   const row = await (await open())?.get(STORE, retryKey(id))
-  return row?.file
+  return row?.file ?? await findOriginal('\0attachment:' + id)
 }
 
 export async function forgetRetryOriginal(id: string): Promise<void> {
   retryFiles.delete(id)
-  await (await open())?.delete(STORE, retryKey(id)).catch(() => {})
+  const legacy = '\0attachment:' + id
+  memory.delete(legacy)
+  const d = await open()
+  await Promise.all([retryKey(id), legacy].map(key => d?.delete(STORE, key).catch(() => {})))
 }

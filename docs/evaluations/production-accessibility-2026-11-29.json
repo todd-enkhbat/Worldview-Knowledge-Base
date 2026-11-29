@@ -1,0 +1,668 @@
+{
+  "date": "2026-11-29",
+  "base": "bd83b2d",
+  "renderer": "Electron 45.4.1 on macOS arm64",
+  "fixture": "ba863028ce09ffa3a2b8893f8fa624956feecd1b40e2b4ef6a319ad267295226",
+  "contrastMethod": "WCAG sRGB relative luminance. For text, sample the rendered background every four CSS pixels through visible text with the glyphs hidden, then composite the computed text color and opacity. Record the lowest sampled ratio per selector. For glyphs and control edges, sample screenshot pixels across the glyph or boundary. A sampled minimum is specific to the visible fixture and state.",
+  "text": {
+    "light": {
+      ".knowledge-save-thought": {
+        "before": 7.45,
+        "after": 7.45,
+        "ink": "#ffffff",
+        "background": "#215f50",
+        "opacity": 1
+      },
+      ".knowledge-expand-thought": {
+        "before": 14.23,
+        "after": 14.23,
+        "ink": "#282a2f",
+        "background": "#fffefa",
+        "opacity": 1
+      },
+      ".knowledge-composer-caption": {
+        "before": 7.61,
+        "after": 7.61,
+        "ink": "#eadfed",
+        "background": "#4e3d5a",
+        "opacity": 1
+      },
+      ".knowledge-quick-capture": {
+        "before": 4.95,
+        "after": 4.95,
+        "ink": "#676970",
+        "background": "#f2f4f0",
+        "opacity": 1
+      },
+      ".knowledge-today-heading time": {
+        "before": 6.19,
+        "after": 6.19,
+        "ink": "#eadfed",
+        "background": "#32565e",
+        "opacity": 1
+      },
+      ".crm-heading-actions .wv-button": {
+        "before": 7.2,
+        "after": 5.9,
+        "ink": "#fafaf9",
+        "background": "#376b58",
+        "opacity": 1
+      },
+      ".crm-person-cell": {
+        "before": 4.41,
+        "after": 11.55,
+        "ink": "#282a2f",
+        "background": "#e5e7e5",
+        "opacity": 1
+      },
+      ".crm-save-state": {
+        "before": 5.25,
+        "after": 5.25,
+        "ink": "#676970",
+        "background": "#fafaf9",
+        "opacity": 1
+      },
+      ".crm-group-cover-caption": {
+        "before": 5.5,
+        "after": 12.06,
+        "ink": "#23382f",
+        "background": "#fafbfa",
+        "opacity": 1
+      },
+      ".chat-header h2": {
+        "before": 12.81,
+        "after": 12.81,
+        "ink": "#282a2f",
+        "background": "#f2f2f0",
+        "opacity": 1
+      },
+      ".chat-privacy": {
+        "before": 4.89,
+        "after": 4.89,
+        "ink": "#676970",
+        "background": "#f2f2f0",
+        "opacity": 1
+      },
+      ".chat-local-save": {
+        "before": 1.46,
+        "after": 7.45,
+        "ink": "#ffffff",
+        "background": "#215f50",
+        "opacity": 1
+      },
+      ".chat-expand-note": {
+        "before": 13.75,
+        "after": 13.75,
+        "ink": "#282a2f",
+        "background": "#fafaf9",
+        "opacity": 1
+      },
+      ".chat-folder-button": {
+        "before": 5.25,
+        "after": 5.25,
+        "ink": "#676970",
+        "background": "#fafaf9",
+        "opacity": 1
+      },
+      ".chat-cloud-setting": {
+        "before": 4.89,
+        "after": 4.89,
+        "ink": "#676970",
+        "background": "#f2f2f0",
+        "opacity": 1
+      },
+      "Capture profile in #fff2ad group": {
+        "before": 1.08,
+        "after": 5.9,
+        "ink": "#fafaf9",
+        "background": "#376b58"
+      }
+    },
+    "dark": {
+      ".knowledge-save-thought": {
+        "before": 7.45,
+        "after": 7.45,
+        "ink": "#ffffff",
+        "background": "#215f50",
+        "opacity": 1
+      },
+      ".knowledge-expand-thought": {
+        "before": 13.17,
+        "after": 13.17,
+        "ink": "#ececee",
+        "background": "#20242d",
+        "opacity": 1
+      },
+      ".knowledge-composer-caption": {
+        "before": 7.61,
+        "after": 7.61,
+        "ink": "#eadfed",
+        "background": "#4e3d5a",
+        "opacity": 1
+      },
+      ".knowledge-quick-capture": {
+        "before": 5.75,
+        "after": 5.75,
+        "ink": "#a4a6ac",
+        "background": "#202e33",
+        "opacity": 1
+      },
+      ".knowledge-today-heading time": {
+        "before": 6.19,
+        "after": 6.19,
+        "ink": "#eadfed",
+        "background": "#32565e",
+        "opacity": 1
+      },
+      ".crm-heading-actions .wv-button": {
+        "before": 9.28,
+        "after": 11.54,
+        "ink": "#191a1c",
+        "background": "#9ce0c8",
+        "opacity": 1
+      },
+      ".crm-person-cell": {
+        "before": 5.6,
+        "after": 11.55,
+        "ink": "#ececee",
+        "background": "#2c2e30",
+        "opacity": 1
+      },
+      ".crm-save-state": {
+        "before": 7.16,
+        "after": 7.16,
+        "ink": "#a4a6ac",
+        "background": "#191a1c",
+        "opacity": 1
+      },
+      ".crm-group-cover-caption": {
+        "before": 3.77,
+        "after": 11.65,
+        "ink": "#23382f",
+        "background": "#f6f7f6",
+        "opacity": 1
+      },
+      ".chat-header h2": {
+        "before": 13.32,
+        "after": 13.32,
+        "ink": "#ececee",
+        "background": "#222326",
+        "opacity": 1
+      },
+      ".chat-privacy": {
+        "before": 6.46,
+        "after": 6.46,
+        "ink": "#a4a6ac",
+        "background": "#222326",
+        "opacity": 1
+      },
+      ".chat-local-save": {
+        "before": 10.85,
+        "after": 10.85,
+        "ink": "#121315",
+        "background": "#dac39b",
+        "opacity": 1
+      },
+      ".chat-expand-note": {
+        "before": 14.76,
+        "after": 14.76,
+        "ink": "#ececee",
+        "background": "#191a1c",
+        "opacity": 1
+      },
+      ".chat-folder-button": {
+        "before": 7.16,
+        "after": 7.16,
+        "ink": "#a4a6ac",
+        "background": "#191a1c",
+        "opacity": 1
+      },
+      ".chat-cloud-setting": {
+        "before": 6.46,
+        "after": 6.46,
+        "ink": "#a4a6ac",
+        "background": "#222326",
+        "opacity": 1
+      },
+      "Capture profile in #fff2ad group": {
+        "before": 15.39,
+        "after": 11.54,
+        "ink": "#191a1c",
+        "background": "#9ce0c8"
+      }
+    },
+    "lightHoverSave": {
+      "enabled": true,
+      "ratio": 6.68,
+      "ink": "#ffffff",
+      "background": "#236756"
+    }
+  },
+  "nonText": {
+    "light": {
+      "rowMenuGlyph": {
+        "before": 1.69,
+        "after": 4.89
+      },
+      "checkboxOutside": {
+        "before": 4.05,
+        "after": 4.05,
+        "pixels": [
+          "#767676",
+          "#f2f2f0"
+        ]
+      },
+      "checkboxInside": {
+        "before": 4.54,
+        "after": 4.54,
+        "pixels": [
+          "#767676",
+          "#ffffff"
+        ]
+      },
+      "checkboxKeyboardRing": {
+        "before": 1.49,
+        "after": 5.5,
+        "pixels": [
+          "#376b58",
+          "#f2f2f0"
+        ]
+      },
+      "paleGroup": {
+        "accent": "#fff2ad",
+        "keyboardFocusVisible": true,
+        "checkboxRing": 5.5,
+        "searchBorderOutside": {
+          "before": 1.08,
+          "after": 5.9,
+          "pixels": [
+            "#376b58",
+            "#fafaf9"
+          ]
+        },
+        "searchBorderInside": {
+          "before": 1.12,
+          "after": 6.11,
+          "pixels": [
+            "#376b58",
+            "#fffefa"
+          ]
+        }
+      }
+    },
+    "dark": {
+      "rowMenuGlyph": {
+        "before": 1.53,
+        "after": 6.46
+      },
+      "checkboxOutside": {
+        "before": 4.26,
+        "after": 4.26,
+        "pixels": [
+          "#858585",
+          "#222326"
+        ]
+      },
+      "checkboxInside": {
+        "before": 3.04,
+        "after": 3.04,
+        "pixels": [
+          "#858585",
+          "#3b3b3b"
+        ]
+      },
+      "checkboxKeyboardRing": {
+        "before": 9.17,
+        "after": 10.41,
+        "pixels": [
+          "#9ce0c8",
+          "#222326"
+        ]
+      },
+      "paleGroup": {
+        "accent": "#fff2ad",
+        "keyboardFocusVisible": true,
+        "checkboxRing": 10.41,
+        "searchBorderOutside": {
+          "before": 15.39,
+          "after": 11.54,
+          "pixels": [
+            "#9ce0c8",
+            "#191a1c"
+          ]
+        },
+        "searchBorderInside": {
+          "before": 13.73,
+          "after": 10.29,
+          "pixels": [
+            "#9ce0c8",
+            "#20242d"
+          ]
+        }
+      }
+    }
+  },
+  "touch": {
+    "method": "Chromium emulated coarse pointer at 320 × 844 CSS pixels. Dispatch touchstart and touchend three CSS pixels from each target’s left edge at mid-height.",
+    "rowHeight": 46,
+    "targets": {
+      "tbody .crm-row-check": {
+        "width": 45,
+        "height": 45,
+        "hit": true
+      },
+      ".knowledge-quick-capture": {
+        "width": 97.39,
+        "height": 44,
+        "hit": true
+      },
+      "[aria-label=\"Close capture panel\"]": {
+        "width": 44,
+        "height": 44,
+        "hit": true
+      },
+      ".crm-person-cell-actions .wv-action-trigger": {
+        "width": 44,
+        "height": 44,
+        "hit": true
+      },
+      "[role=menuitem]": {
+        "width": 170,
+        "height": 44,
+        "hit": true
+      },
+      ".crm-group-cover-edit": {
+        "width": 107.07,
+        "height": 44,
+        "hit": true
+      },
+      ".chat-local-save": {
+        "width": 100.79,
+        "height": 44,
+        "hit": true
+      },
+      ".knowledge-expand-thought": {
+        "width": 136.48,
+        "height": 44,
+        "hit": true
+      },
+      ".knowledge-save-thought": {
+        "width": 125.79,
+        "height": 44,
+        "hit": true
+      }
+    },
+    "checkboxSelected": true,
+    "openedCommands": [
+      "Delete contact"
+    ],
+    "commandResult": "The fixture contact sample-0 was archived at revision 2.",
+    "composer": {
+      "todayBeforeHeight": 36,
+      "todayCoarsePointer": true,
+      "todayOpenedWriting": true,
+      "todaySaveClearedDraft": true,
+      "panelSave": {
+        "panel": true,
+        "status": [
+          " Added to your world"
+        ],
+        "remainingDraft": ""
+      },
+      "groupCustomizerOpened": true
+    }
+  },
+  "keyboard": {
+    "trigger": "Delete contact actions",
+    "focusVisible": true,
+    "enter": {
+      "items": [
+        "Delete contact"
+      ],
+      "focused": "Delete contact"
+    },
+    "shiftF10": {
+      "items": [
+        "Delete contact"
+      ],
+      "focused": "Delete contact"
+    },
+    "escapeFromEnter": "Delete contact actions",
+    "escapeFromShiftF10": "Delete contact actions"
+  },
+  "motion": {
+    "320": {
+      "osMediaMatches": true,
+      "capture": {
+        "entryTransformAnimationDuration": [
+          [
+            "none",
+            "none",
+            "0s"
+          ]
+        ],
+        "removedByFirstExitFrame": true,
+        "openerFocusRestored": true
+      },
+      "person": {
+        "entryTransformAnimationDuration": [
+          [
+            "none",
+            "none",
+            "0s"
+          ]
+        ],
+        "removedByFirstExitFrame": true,
+        "openerFocusRestored": true
+      }
+    },
+    "1280": {
+      "osMediaMatches": true,
+      "capture": {
+        "entryTransformAnimationDuration": [
+          [
+            "none",
+            "none",
+            "0s"
+          ]
+        ],
+        "removedByFirstExitFrame": true,
+        "openerFocusRestored": true
+      },
+      "person": {
+        "entryTransformAnimationDuration": [
+          [
+            "none",
+            "none",
+            "0s"
+          ]
+        ],
+        "removedByFirstExitFrame": true,
+        "openerFocusRestored": true
+      }
+    },
+    "knowledgeGraph": {
+      "topics": 3,
+      "motionMode": "off",
+      "selected": true,
+      "initialCamera": "translate(120.66088939743314 272.5436317451631) scale(0.45454545454545453)",
+      "distinctStatesAcross25Frames": [
+        [
+          "false",
+          "translate(98.43204349136408 260.42824286497614) scale(0.6136363636363636)"
+        ]
+      ]
+    },
+    "macOSPreference": "Off before the run, on in System Settings for the panel and graph runs, checked off again after restoration.",
+    "voiceInbox": {
+      "input": "Generated Web Audio stream supplied to MediaRecorder",
+      "emulatedReducedMotion": true,
+      "cssAnimationsDisabled": true,
+      "message": "Recording has not been saved yet. Stop recording to retain the original.",
+      "stop": true,
+      "visible": true,
+      "motion": true,
+      "animations": 0,
+      "originalSaved": true
+    }
+  },
+  "forcedColors": {
+    "profile": "Chromium forced-colors active, dark",
+    "checkbox": {
+      "active": true,
+      "checked": true,
+      "selected": "true",
+      "focused": true,
+      "outline": "rgb(255, 255, 255) solid 2px"
+    },
+    "checkboxRingContrast": 21.0,
+    "openRowBefore": {
+      "shadow": "none",
+      "border": "0px solid rgb(255, 255, 255)"
+    },
+    "openRowAfter": {
+      "shadow": "none",
+      "border": "3px solid rgba(26, 235, 255, 0.8)"
+    }
+  },
+  "candidate": {
+    "desktop": "0.1.3",
+    "reader": "0.11.9",
+    "matchingFiles": {
+      "dist": 368,
+      "server": 85,
+      "src": 657,
+      "extensions/worldview-reader": 30
+    },
+    "archive": "data/desktop/accessibility-2026-11-29/Worldview-mac-arm64.zip",
+    "sha256": "a8a5358cf49e3bf18e37c8023873700336e2a5d1a4049cce0dbfa3782440f887",
+    "signature": "Fresh ZIP extraction passed strict deep ad-hoc verification. The loose synced copy failed due to filesystem metadata.",
+    "baseline": "Installed 0.1.2",
+    "pairedFrames": 30,
+    "maximumDocumentOverflowPx": {
+      "beforeOverflow": 0,
+      "afterOverflow": 0
+    },
+    "restore": {
+      "inPlaceUpgradeAndRollback": "passed",
+      "archiveRestoreAndReopen": "passed all four version combinations"
+    }
+  },
+  "tests": {
+    "accessibilityRelated": {
+      "files": 95,
+      "passed": 716,
+      "failed": 0,
+      "skipped": 0,
+      "paths": [
+        "tests/crm/affiliations.test.ts",
+        "tests/crm/appEvents.test.ts",
+        "tests/crm/assistant.test.ts",
+        "tests/crm/avatar.test.tsx",
+        "tests/crm/calendarDate.test.ts",
+        "tests/crm/client.test.tsx",
+        "tests/crm/commentMedia.test.ts",
+        "tests/crm/companyActivity.test.tsx",
+        "tests/crm/companyDetails.test.tsx",
+        "tests/crm/companyEnrichmentJobs.test.ts",
+        "tests/crm/companyIcon.test.ts",
+        "tests/crm/companyMatches.test.ts",
+        "tests/crm/companyPicker.test.tsx",
+        "tests/crm/companySuggestions.test.ts",
+        "tests/crm/contactChannels.test.ts",
+        "tests/crm/contactGroupPicker.test.tsx",
+        "tests/crm/createDialog.test.tsx",
+        "tests/crm/deletion.test.tsx",
+        "tests/crm/folk.test.ts",
+        "tests/crm/folkSearchPhotos.test.ts",
+        "tests/crm/groupAppearance.test.tsx",
+        "tests/crm/http.test.ts",
+        "tests/crm/linkedOrganizations.test.ts",
+        "tests/crm/organizationClusters.test.ts",
+        "tests/crm/originalUpload.test.ts",
+        "tests/crm/peopleMap.test.ts",
+        "tests/crm/peoplePlaces.test.ts",
+        "tests/crm/personInspector.test.tsx",
+        "tests/crm/photoAlt.test.ts",
+        "tests/crm/photoCoverage.test.ts",
+        "tests/crm/photoCoverageHttp.test.ts",
+        "tests/crm/photoCoveragePanel.test.tsx",
+        "tests/crm/portable.test.ts",
+        "tests/crm/presentation.test.ts",
+        "tests/crm/profileCapture.test.ts",
+        "tests/crm/profileCaptureAffiliations.test.tsx",
+        "tests/crm/profileCapturePanel.test.tsx",
+        "tests/crm/profileCaptureReviewRoute.test.tsx",
+        "tests/crm/profileCollection.test.ts",
+        "tests/crm/profileDiscovery.test.ts",
+        "tests/crm/profileExtract.test.ts",
+        "tests/crm/profileMedia.test.ts",
+        "tests/crm/profileMediaPanel.test.tsx",
+        "tests/crm/profilePopulation.test.tsx",
+        "tests/crm/readerEnrichment.test.ts",
+        "tests/crm/readerInlineAffiliation.test.ts",
+        "tests/crm/richText.test.ts",
+        "tests/crm/socialProfiles.test.tsx",
+        "tests/crm/store.test.ts",
+        "tests/crm/universityArtwork.test.ts",
+        "tests/crm/websiteEnrichment.test.tsx",
+        "tests/crm/workspaceUi.test.tsx",
+        "tests/hud/localCapture.test.tsx",
+        "tests/reading/actionMenu.test.ts",
+        "tests/reading/archive.test.tsx",
+        "tests/reading/articleCompanion.test.tsx",
+        "tests/reading/browserExtension.test.ts",
+        "tests/reading/conceptReferences.test.ts",
+        "tests/reading/deleteLibraryItem.test.tsx",
+        "tests/reading/enkiBridge.test.ts",
+        "tests/reading/enkiShortcut.test.ts",
+        "tests/reading/fileDrag.test.ts",
+        "tests/reading/folderExplorer.test.tsx",
+        "tests/reading/graph.test.tsx",
+        "tests/reading/graphMotion.test.ts",
+        "tests/reading/hierarchy.test.ts",
+        "tests/reading/inlineRecordEditor.test.ts",
+        "tests/reading/pdfModel.test.ts",
+        "tests/reading/pdfParser.test.ts",
+        "tests/reading/pdfReader.test.tsx",
+        "tests/reading/personalLibrary.test.ts",
+        "tests/reading/popupDrafts.test.ts",
+        "tests/reading/profileCapture.test.ts",
+        "tests/reading/profileDataProtocol.test.ts",
+        "tests/reading/reader.test.tsx",
+        "tests/reading/readerCompanyProfile.test.ts",
+        "tests/reading/readerFolkFollower.test.ts",
+        "tests/reading/readerFolkPhotos.test.ts",
+        "tests/reading/readerFolkSearch.test.ts",
+        "tests/reading/readerGroupIcon.test.ts",
+        "tests/reading/readerLinkedInExperience.test.ts",
+        "tests/reading/readerModernProfile.test.ts",
+        "tests/reading/readerPhotoCompletion.test.ts",
+        "tests/reading/readerPhotoPopup.test.ts",
+        "tests/reading/readerProfileData.test.ts",
+        "tests/reading/readerProfileDataPopup.test.ts",
+        "tests/reading/readerSocialProfiles.test.ts",
+        "tests/reading/readerVisiblePeople.test.ts",
+        "tests/reading/searchTopics.test.ts",
+        "tests/reading/sourceEditor.test.tsx",
+        "tests/reading/storage.test.ts",
+        "tests/reading/topicHome.test.tsx",
+        "tests/reading/worldGraphModel.test.ts",
+        "tests/workspace/navigationState.test.tsx",
+        "tests/world/inspectionCamera.test.ts"
+      ]
+    },
+    "originalAffectedWithPinnedModel": {
+      "files": 23,
+      "passed": 188,
+      "failed": 0,
+      "skipped": 0
+    },
+    "packagedWorkflows": {
+      "files": 7,
+      "passed": 132,
+      "failed": 0,
+      "skipped": 0
+    }
+  }
+}

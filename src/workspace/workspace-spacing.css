@@ -105,7 +105,7 @@
 .knowledge-workbench .knowledge-save-thought { min-inline-size: 8.5em; }
 .knowledge-workbench .knowledge-capture-save-actions button:enabled:active { filter: brightness(.9); }
 @media (pointer: coarse) {
-  .knowledge-workbench .knowledge-capture-save-actions button { min-height: 44px; }
+  .knowledge-workbench .knowledge-capture-save-actions > .knowledge-button { min-height: 44px; }
 }
 
 .knowledge-workbench[data-active-section="today"],

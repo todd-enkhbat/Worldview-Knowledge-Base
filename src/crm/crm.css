@@ -6,7 +6,7 @@
 .crm-workspace :is(button,input,select,textarea) { font:inherit; }
 .crm-workspace button { cursor:pointer; }
 .crm-workspace button:disabled { cursor:default; opacity:.45; }
-.crm-workspace :is(button,a,input,select,textarea):focus-visible,.crm-dialog :is(button,a,input,select,textarea):focus-visible { outline:2px solid var(--crm-accent,var(--kb-accent)); outline-offset:3px; }
+.crm-workspace :is(button,a,input,select,textarea):focus-visible,.crm-dialog :is(button,a,input,select,textarea):focus-visible { outline:2px solid var(--wv-focus,var(--kb-text)); outline-offset:3px; }
 .crm-workspace input[type=checkbox],.crm-workspace input[type=radio],.crm-dialog input[type=checkbox],.crm-dialog input[type=radio] { width:15px; height:15px; accent-color:var(--crm-accent,var(--kb-accent)); flex-shrink:0; }
 .crm-nav { width:176px; flex:0 0 176px; border-right:1px solid var(--kb-line); background:color-mix(in srgb,var(--kb-panel) 90%,var(--kb-text) 1%); padding:21px 10px 12px; display:flex; flex-direction:column; min-height:0; }
 .crm-nav-heading { display:flex; gap:8px; align-items:center; padding:0 10px 19px; color:var(--crm-accent); }
@@ -53,7 +53,7 @@
 .crm-toolbar { display:flex; align-items:center; gap:9px; padding-bottom:16px; flex-shrink:0; }
 .crm-search { display:flex; align-items:center; gap:8px; border:1px solid var(--kb-line); border-radius:6px; padding:8px 10px; background:var(--kb-panel); color:var(--kb-muted); flex:1; min-width:110px; }
 .crm-search>input { width:100%; border:0; outline:none; background:transparent; color:var(--kb-text); min-width:0; font-size:12px; }
-.crm-search:focus-within { border-color:var(--crm-accent); }
+.crm-search:focus-within { border-color:var(--wv-focus,var(--kb-text)); }
 .crm-search>kbd { border:1px solid var(--kb-line); padding:0 4px; border-radius:3px; font-size:10px; }
 .crm-sort { display:flex; align-items:center; gap:3px; border:1px solid var(--kb-line); border-radius:5px; padding-left:8px; }
 .crm-sort select { border:0; background:transparent; color:var(--kb-muted); max-width:130px; font-size:11px; }
@@ -68,7 +68,7 @@
 .crm-table tr[data-selected=true] td { background:var(--crm-soft); }
 .crm-person-cell { display:flex; align-items:center; gap:9px; min-width:0; border:0; background:transparent; padding:0; color:var(--kb-text); text-align:left; width:100%; }
 .crm-person-cell>:is(span:not(.crm-avatar),strong) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
-.crm-avatar { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; border:1px solid color-mix(in srgb,var(--kb-line) 65%,transparent); border-radius:50%; background:color-mix(in srgb,var(--crm-accent,#315d49) 7%,var(--kb-panel)); color:var(--kb-muted); overflow:hidden; font-weight:500; letter-spacing:.015em; }
+.crm-avatar { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; border:1px solid color-mix(in srgb,var(--kb-line) 65%,transparent); border-radius:50%; background:color-mix(in srgb,var(--crm-accent,#315d49) 7%,var(--kb-panel)); color:var(--kb-text); overflow:hidden; font-weight:500; letter-spacing:.015em; }
 .crm-avatar img { width:100%; height:100%; object-fit:cover; }
 .crm-table-tags { display:flex; gap:4px; }
 .crm-table-tags>span,.crm-field-chip { border:1px solid var(--kb-line); border-radius:4px; padding:2px 6px; font-size:10px; max-width:125px; overflow:hidden; text-overflow:ellipsis; }
@@ -124,7 +124,10 @@
 .crm-form :is(input:not([type=checkbox]):not([type=radio]),textarea,select) { width:100%; padding:9px 11px; color:var(--kb-text); border:1px solid var(--kb-line); background:var(--kb-panel); border-radius:5px; font:13px/1.6 var(--font-sans,Inter,sans-serif); min-width:0; }
 .crm-form textarea { min-height:95px; resize:vertical; }
 .crm-form>p { color:var(--kb-muted); font-size:11px; margin:0; }
-.crm-dialog-actions { display:flex; gap:9px; justify-content:flex-end; margin-top:21px; }
+.crm-dialog-actions { display:flex; flex-wrap:wrap; gap:9px; justify-content:flex-end; margin-top:21px; }
+.crm-dialog .crm-form { grid-template-columns: minmax(0, 1fr); }
+.crm-dialog .crm-form select { max-inline-size: 100%; }
+.crm-dialog-actions .crm-button { max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
 .crm-form>.crm-dialog-actions { margin-top:4px; }
 .crm-entity-inspector { width:350px; flex:0 0 350px; border-left:1px solid var(--kb-line); padding:23px; overflow:auto; background:var(--kb-panel); }
 .crm-entity-inspector>header { display:flex; justify-content:space-between; align-items:center; color:var(--kb-muted); margin-bottom:25px; }

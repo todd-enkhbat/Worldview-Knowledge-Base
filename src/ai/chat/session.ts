@@ -232,14 +232,14 @@ export async function loadChat(): Promise<void> {
   if (useChat.getState().loaded && loadedStore === target) return
   await pendingSave
   const data = await target
-    .getKv<Persisted & { pending?: PendingTool[] }>(KV)
+    .getKv<Persisted & { pending?: PendingTool[]; failedAttachments?: AttachmentRetry[] }>(KV)
     .catch(() => undefined)
   if (!scopeCurrent(scope)) return
   const history = data?.history ?? []
   const citations = data?.citations && typeof data.citations === 'object' && !Array.isArray(data.citations) ? Object.fromEntries(Object.entries(data.citations).filter(([url, citation]) => citation && typeof citation === 'object' && citation.citationUrl === url && url.startsWith('#/library?') && typeof citation.title === 'string').slice(-1000)) : {}
   const modelHistoryStart = Number.isInteger(data?.modelHistoryStart) ? Math.max(0, Math.min(history.length, data!.modelHistoryStart)) : 0
-  const attachmentRetries = Array.isArray(data?.attachmentRetries) ? data.attachmentRetries.filter(item =>
-    item && typeof item.id === 'string' && typeof item.nodeId === 'string' && typeof item.name === 'string' && typeof item.error === 'string') : []
+  const attachmentRetries = [...(Array.isArray(data?.attachmentRetries) ? data.attachmentRetries : []), ...(Array.isArray(data?.failedAttachments) ? data.failedAttachments : [])].filter(item =>
+    item && typeof item.id === 'string' && typeof item.nodeId === 'string' && typeof item.name === 'string' && typeof item.error === 'string')
   useChat.setState({ ...empty, ...(data ?? {}), history, citations, attachmentRetries, modelHistoryStart, evidenceBoundary: typeof data?.evidenceBoundary === 'string' ? data.evidenceBoundary : '', pending: data?.pending ?? [], loaded: true })
   loadedStore = target
 }
@@ -729,27 +729,30 @@ async function attachCaptureOriginal(scope: ChatScope, nodeId: string, file: Fil
   }
 }
 
-export async function retryCaptureAttachment(id: string): Promise<void> {
+export async function retryCaptureAttachment(id: string): Promise<boolean> {
   const scope = currentScope()
   const state = useChat.getState()
   const receipt = state.attachmentRetries.find(item => item.id === id)
-  if (!scope || !receipt || state.retryingAttachments.includes(id) || !useRepoStatus.getState().writer) return
+  if (!scope || !receipt || state.retryingAttachments.includes(id) || !useRepoStatus.getState().writer) return false
   useChat.setState({ retryingAttachments: [...state.retryingAttachments, id] })
   try {
     const file = await findRetryOriginal(id)
-    if (!scopeCurrent(scope)) return
+    if (!scopeCurrent(scope)) return false
     if (!file) throw new Error('The original is unavailable on this device. Open the saved record to attach it again.')
     await addAttachment(receipt.nodeId, file, receipt.name, { attachmentId: id, shouldWrite: () => scopeCurrent(scope) })
-    if (!scopeCurrent(scope)) return
+    if (!scopeCurrent(scope)) return false
     useChat.setState(s => ({ attachmentRetries: s.attachmentRetries.filter(item => item.id !== id) }))
     save(scope)
-    await forgetRetryOriginal(id)
+    await pendingSave
+    if (scopeCurrent(scope) && !useChat.getState().error) await forgetRetryOriginal(id)
+    return scopeCurrent(scope)
   } catch (cause) {
     if (scopeCurrent(scope)) {
       const error = cause instanceof Error ? cause.message : String(cause)
       useChat.setState(s => ({ attachmentRetries: s.attachmentRetries.map(item => item.id === id ? { ...item, error } : item) }))
       save(scope)
     }
+    return false
   } finally {
     if (scopeCurrent(scope)) useChat.setState(s => ({ retryingAttachments: s.retryingAttachments.filter(key => key !== id) }))
   }

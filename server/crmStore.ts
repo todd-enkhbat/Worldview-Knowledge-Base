@@ -25,6 +25,13 @@ const unique = <T>(rows: T[], identity = (value: T) => stable(value)): T[] => [.
 const firstUnique = <T>(rows: T[], identity: (value: T) => string): T[] => { const seen = new Set<string>(); return rows.filter(row => { const key = identity(row); if (seen.has(key)) return false; seen.add(key); return true }) }
 const readBody = <T>(row: SqlRow | undefined): T | undefined => row ? JSON.parse(String(row.body)) as T : undefined
 export class CrmError extends Error { readonly status: number; constructor(message: string, status = 400) { super(message); this.status = status } }
+export class CompanyMergeConflict extends CrmError {
+  readonly companies: CrmCollectionMap['companies'][]
+  constructor(companies: CrmCollectionMap['companies'][]) {
+    super('A company changed before merging. Compare the latest details.', 409)
+    this.companies = companies
+  }
+}
 const check = (condition: unknown, message: string, status = 400): void => { if (!condition) throw new CrmError(message, status) }
 export interface CrmConnectorBatch { provider: string; accountId: string; name: string; originalAssetIds: string[]; candidates: Record<string, unknown>[]; counts: Record<string, number>; errors: string[] }
 export interface CrmStoreOptions { bus?: ChangeBus; now?: () => number; authorizeProposal?: (proposal: CrmProposal) => void }
@@ -279,7 +286,9 @@ export class SqliteCrmStore {
       const receipt = this.world.db.prepare('SELECT fingerprint,body FROM crm_command_receipts WHERE id=?').get(input.requestId) as SqlRow | undefined
       if (receipt) { check(receipt.fingerprint === fingerprint, 'This CRM request identity was already used for different data.', 409); return { ...(JSON.parse(String(receipt.body)) as CrmCommandResult), replayed: true } }
       const changes: Change[] = [], now = this.now(), put = <K extends CrmCollection>(collection: K, data: Record<string, unknown>, previous?: CrmCollectionMap[K], validate = true): CrmCollectionMap[K] => {
-        const row = previous ? validateCrmRow(collection, { ...previous, ...data, id: previous.id, createdAt: previous.createdAt, revision: previous.revision + 1, updatedAt: Math.max(now, previous.updatedAt + 1) }) : createCrmRecord(collection, data, now, randomUUID)
+        // Undo supplies the complete retained row, including the absence of optional fields.
+        const fields = previous && input.operation !== 'undo_merge' ? { ...previous, ...data } : data
+        const row = previous ? validateCrmRow(collection, { ...fields, id: previous.id, createdAt: previous.createdAt, revision: previous.revision + 1, updatedAt: Math.max(now, previous.updatedAt + 1) }) : createCrmRecord(collection, data, now, randomUUID)
         if (validate) this.references(collection, row, previous)
         const saved = this.put(collection, row); changes.push({ collection, id: saved.id, before: previous ?? null, after: saved }); return saved
       }
@@ -532,11 +541,15 @@ export class SqliteCrmStore {
     check(!input.patch || object(input.patch) && Object.keys(input.patch).every(key => key === 'name'), 'Only the company name can be overridden during a merge.')
     const ids = unique([String(input.survivorId), ...(input.duplicateIds as string[])])
     check(ids.length >= 2, 'Choose different companies to merge.')
-    const companies = ids.map(id => {
+    const companies = ids.flatMap(id => {
       const row = this.get('companies', id)
-      check(row && row.archivedAt === null && !row.mergedIntoId && row.revision === (input.expectedRevisions as Record<string, unknown>)[id], 'A company changed before merging. Compare the latest details.', 409)
-      return row!
-    }), survivor = companies[0], losers = new Set(ids.slice(1))
+      return row && row.archivedAt === null && !row.mergedIntoId ? [row] : []
+    })
+    const expected = input.expectedRevisions as Record<string, unknown>
+    if (companies.length !== ids.length || companies.some(row => row.revision !== expected[row.id])) {
+      throw new CompanyMergeConflict(companies)
+    }
+    const survivor = companies[0], losers = new Set(ids.slice(1))
     const merged = { ...survivor, ...(input.patch ?? {}) }
     for (const key of ['emails', 'phones', 'urls', 'tags'] as const) merged[key] = unique(companies.flatMap(company => company[key]))
     merged.sourceRefs = unique(companies.flatMap(company => company.sourceRefs), sourceKey)

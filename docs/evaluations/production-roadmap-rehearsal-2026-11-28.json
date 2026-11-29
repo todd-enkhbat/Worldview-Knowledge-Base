@@ -1,0 +1,860 @@
+{
+  "localDate": "2026-11-28",
+  "sourceBase": "60fdf54",
+  "candidate": {
+    "desktop": "0.1.3",
+    "reader": "0.11.9",
+    "matchingFiles": {
+      "dist": 368,
+      "server": 85,
+      "src": 657,
+      "extensions/worldview-reader": 30
+    },
+    "sha256": "942cac36be9da7f16cd33ee51cf8da954ab33fcbbb621496b9a32509b91367ad",
+    "signature": "ad-hoc, fresh extraction passed codesign --verify --deep --strict",
+    "notarized": false,
+    "archive": "data/desktop/rehearsal/Worldview-mac-arm64.zip"
+  },
+  "tests": {
+    "full": {
+      "files": 334,
+      "passed": 2207,
+      "skipped": 16,
+      "failed": 0
+    },
+    "affectedWithPinnedWhisper": {
+      "files": 23,
+      "passed": 188,
+      "skipped": 0,
+      "failed": 0,
+      "paths": [
+        "capture/folderEndpoint.test.ts",
+        "data/knowledgeStorage.test.ts",
+        "data/store.test.ts",
+        "data/worldSnapshot.test.ts",
+        "data/worldState.test.ts",
+        "desktop/server.test.ts",
+        "crm/assistant.test.ts",
+        "crm/http.test.ts",
+        "crm/originalUpload.test.ts",
+        "crm/photoCoverageHttp.test.ts",
+        "server/articleCapture.test.ts",
+        "server/assistantEditing.test.ts",
+        "server/desktopConnection.test.ts",
+        "server/engine.test.ts",
+        "server/extractText.test.ts",
+        "server/host.test.ts",
+        "server/knowledgeIndex.test.ts",
+        "server/liveServicesHost.test.ts",
+        "server/memory.test.ts",
+        "server/profileDataCapture.test.ts",
+        "server/refine.test.ts",
+        "server/todoHttp.test.ts",
+        "server/whisperModels.test.ts"
+      ]
+    },
+    "packaged": {
+      "files": 7,
+      "passed": 132,
+      "skipped": 0,
+      "failed": 0
+    }
+  },
+  "restore": {
+    "previous": "0.1.2",
+    "candidate": "0.1.3",
+    "before": {
+      "contacts": 48,
+      "groups": 2,
+      "views": 2,
+      "documents": 1,
+      "originals": 1,
+      "sha256": "a3145f53b000e77d330ccf78bc138638fd951f50ba3f2af8a7d11f5a8b0fecba"
+    },
+    "after": {
+      "contacts": 49,
+      "groups": 2,
+      "views": 2,
+      "documents": 1,
+      "originals": 1,
+      "sha256": "5bb2c3b9a5080d4c5ecefaa3e11a19cdf323538e75fc760b1a3694a1bd074975"
+    },
+    "inPlaceUpgradeAndRollback": "passed",
+    "archiveRestoreAndReopen": "passed all four version combinations"
+  },
+  "comparison": {
+    "baseline": {
+      "fixture": {
+        "fixtureSha256": "ba863028ce09ffa3a2b8893f8fa624956feecd1b40e2b4ef6a319ad267295226",
+        "fixtureTime": "2026-01-15T12:00:00.000Z",
+        "people": 48,
+        "groups": 2,
+        "views": 2,
+        "platform": "darwin",
+        "osVersion": "25.6.0",
+        "arch": "arm64",
+        "node": "v26.5.0"
+      },
+      "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.100 Electron/45.4.1 Safari/537.36",
+      "frames": 30,
+      "viewportWidths": [
+        320,
+        390,
+        1024,
+        1280,
+        1440
+      ],
+      "deviceScale": 2,
+      "maxDocumentOverflowPx": 0,
+      "rosterSearchKeydownToSecondFrame": {
+        "samples": 24,
+        "p95Ms": 16
+      },
+      "measurements": {
+        "today-light-1280": {
+          "continueTopPx": 584.5078125,
+          "fullyVisibleRecentButtons": 0,
+          "saveHeightPx": 36,
+          "editorButtonHeightPx": 36
+        },
+        "people-light-1440": {
+          "rosterWidthPx": 996,
+          "firstRowTopPx": 293,
+          "rowHeightPx": 34,
+          "portraitHeightPx": 21,
+          "tableOverflowPx": 487
+        },
+        "people-light-1024": {
+          "rosterWidthPx": 616,
+          "firstRowTopPx": 285,
+          "rowHeightPx": 34,
+          "portraitHeightPx": 21,
+          "tableOverflowPx": 867
+        },
+        "people-light-390": {
+          "rosterWidthPx": 358,
+          "firstRowTopPx": 558.25,
+          "rowHeightPx": 34,
+          "portraitHeightPx": 21,
+          "tableOverflowPx": 1125
+        },
+        "people-light-320": {
+          "rosterWidthPx": 288,
+          "firstRowTopPx": 566.25,
+          "rowHeightPx": 34,
+          "portraitHeightPx": 21,
+          "tableOverflowPx": 1195
+        },
+        "group-compact": {
+          "rosterWidthPx": 848,
+          "firstRowTopPx": 385,
+          "rowHeightPx": 34,
+          "portraitHeightPx": 21,
+          "tableOverflowPx": 635
+        },
+        "saved-view-0-names": [
+          {
+            "title": "Name",
+            "sort": "ascending"
+          },
+          {
+            "title": "Email",
+            "sort": null
+          }
+        ],
+        "saved-view-1-roles": [
+          {
+            "title": "Name",
+            "sort": "descending"
+          },
+          {
+            "title": "Job title",
+            "sort": null
+          }
+        ],
+        "saved-view-2-names": [
+          {
+            "title": "Name",
+            "sort": "ascending"
+          },
+          {
+            "title": "Email",
+            "sort": null
+          }
+        ],
+        "saved-view-3-roles": [
+          {
+            "title": "Name",
+            "sort": "descending"
+          },
+          {
+            "title": "Job title",
+            "sort": null
+          }
+        ],
+        "group-comfortable": {
+          "rosterWidthPx": 848,
+          "firstRowTopPx": 385,
+          "rowHeightPx": 46,
+          "portraitHeightPx": 26,
+          "tableOverflowPx": 635
+        },
+        "custom-writing": {
+          "editor": {
+            "x": 228.9765625,
+            "y": 305.640625,
+            "width": 586.046875,
+            "height": 360,
+            "family": "\"JetBrains Mono\", monospace",
+            "size": "20px",
+            "weight": "400",
+            "leading": "33px",
+            "tracking": "normal"
+          },
+          "shellTitle": {
+            "x": 69,
+            "y": 10.5,
+            "width": 74.453125,
+            "height": 21,
+            "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+            "size": "14px",
+            "weight": "400",
+            "leading": "21px",
+            "tracking": "-0.868px"
+          },
+          "navigation": {
+            "x": 1044,
+            "y": 0,
+            "width": 236,
+            "height": 800,
+            "family": "Inter, ui-sans-serif, system-ui, sans-serif",
+            "size": "14px",
+            "weight": "400",
+            "leading": "22.4px",
+            "tracking": "normal"
+          }
+        }
+      }
+    },
+    "candidate": {
+      "fixture": {
+        "fixtureSha256": "ba863028ce09ffa3a2b8893f8fa624956feecd1b40e2b4ef6a319ad267295226",
+        "fixtureTime": "2026-01-15T12:00:00.000Z",
+        "people": 48,
+        "groups": 2,
+        "views": 2,
+        "platform": "darwin",
+        "osVersion": "25.6.0",
+        "arch": "arm64",
+        "node": "v26.5.0"
+      },
+      "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.100 Electron/45.4.1 Safari/537.36",
+      "frames": 30,
+      "viewportWidths": [
+        320,
+        390,
+        1024,
+        1280,
+        1440
+      ],
+      "deviceScale": 2,
+      "maxDocumentOverflowPx": 0,
+      "rosterSearchKeydownToSecondFrame": {
+        "samples": 24,
+        "p95Ms": 16.4
+      },
+      "measurements": {
+        "today-light-1280": {
+          "continueTopPx": 543.5078125,
+          "fullyVisibleRecentButtons": 0,
+          "saveHeightPx": 36,
+          "editorButtonHeightPx": 36
+        },
+        "people-light-1440": {
+          "rosterWidthPx": 996,
+          "firstRowTopPx": 258,
+          "rowHeightPx": 34,
+          "portraitHeightPx": 21,
+          "tableOverflowPx": 487
+        },
+        "people-light-1024": {
+          "rosterWidthPx": 616,
+          "firstRowTopPx": 250,
+          "rowHeightPx": 34,
+          "portraitHeightPx": 21,
+          "tableOverflowPx": 867
+        },
+        "people-light-390": {
+          "rosterWidthPx": 358,
+          "firstRowTopPx": 417.75,
+          "rowHeightPx": 34,
+          "portraitHeightPx": 21,
+          "tableOverflowPx": 1125
+        },
+        "people-light-320": {
+          "rosterWidthPx": 288,
+          "firstRowTopPx": 457.75,
+          "rowHeightPx": 34,
+          "portraitHeightPx": 21,
+          "tableOverflowPx": 1195
+        },
+        "group-compact": {
+          "rosterWidthPx": 848,
+          "firstRowTopPx": 350,
+          "rowHeightPx": 34,
+          "portraitHeightPx": 21,
+          "tableOverflowPx": 635
+        },
+        "saved-view-0-names": [
+          {
+            "title": "Name",
+            "sort": "ascending"
+          },
+          {
+            "title": "Email",
+            "sort": null
+          }
+        ],
+        "saved-view-1-roles": [
+          {
+            "title": "Name",
+            "sort": "descending"
+          },
+          {
+            "title": "Job title",
+            "sort": null
+          }
+        ],
+        "saved-view-2-names": [
+          {
+            "title": "Name",
+            "sort": "ascending"
+          },
+          {
+            "title": "Email",
+            "sort": null
+          }
+        ],
+        "saved-view-3-roles": [
+          {
+            "title": "Name",
+            "sort": "descending"
+          },
+          {
+            "title": "Job title",
+            "sort": null
+          }
+        ],
+        "group-comfortable": {
+          "rosterWidthPx": 848,
+          "firstRowTopPx": 350,
+          "rowHeightPx": 46,
+          "portraitHeightPx": 26,
+          "tableOverflowPx": 635
+        },
+        "custom-writing": {
+          "editor": {
+            "x": 228.9765625,
+            "y": 305.640625,
+            "width": 586.046875,
+            "height": 360,
+            "family": "\"JetBrains Mono\", monospace",
+            "size": "20px",
+            "weight": "400",
+            "leading": "33px",
+            "tracking": "normal"
+          },
+          "shellTitle": {
+            "x": 69,
+            "y": 10.5,
+            "width": 74.453125,
+            "height": 21,
+            "family": "\"Alte Haas\", Inter, ui-sans-serif, system-ui, sans-serif",
+            "size": "14px",
+            "weight": "400",
+            "leading": "21px",
+            "tracking": "-0.868px"
+          },
+          "navigation": {
+            "x": 1044,
+            "y": 0,
+            "width": 236,
+            "height": 800,
+            "family": "Inter, ui-sans-serif, system-ui, sans-serif",
+            "size": "14px",
+            "weight": "400",
+            "leading": "22.4px",
+            "tracking": "normal"
+          }
+        }
+      }
+    }
+  },
+  "nativeRecovery": {
+    "focus-compact": {
+      "before": [
+        null,
+        "Ari Example",
+        "AEAri Example"
+      ],
+      "opened": [
+        "Your thought",
+        "",
+        "A separate panel draft."
+      ],
+      "after": [
+        null,
+        "Ari Example",
+        "AEAri Example"
+      ]
+    },
+    "focus-comfortable": {
+      "before": [
+        null,
+        "Ari Example",
+        "AEAri Example"
+      ],
+      "opened": [
+        "Your thought",
+        "",
+        "A separate panel draft."
+      ],
+      "after": [
+        null,
+        "Ari Example",
+        "AEAri Example"
+      ]
+    },
+    "attachment-failure": "Couldn’t attach middle.txt to “Native retry observation”. The SQLite engine is unreachable: Failed to fetch\n\nRetry attachmentDismiss",
+    "originals-after-reload": {
+      "records": 1,
+      "id": "5f9c2c45-f84f-4af2-9603-0824bcde5e12",
+      "files": [
+        {
+          "name": "first.txt",
+          "id": "faa8df33-2052-408f-94da-230c94db7eec",
+          "bytes": "original first"
+        },
+        {
+          "name": "last.txt",
+          "id": "86c4d050-1348-42c4-bc85-5ca5ee660180",
+          "bytes": "original last"
+        },
+        {
+          "name": "middle.txt",
+          "id": "be017c44-9e97-4544-abea-df3608302b81",
+          "bytes": "original middle"
+        }
+      ],
+      "putAttempts": 4
+    },
+    "stale-review": {
+      "focus": "Company details changed. Review the updated comparison and confirm the merge again.",
+      "details": "Conflicting details\nField\tRehearsal A\nCompany to keep\n\tRehearsal B\nDomain\toriginal.example\trevised.example",
+      "survivor": "native-keep"
+    },
+    "merge-undo": true,
+    "merge-after-undo": "Merge 2 companies"
+  },
+  "nativeNavigation": {
+    "threeCompanyCommand": "Merge 3 companies",
+    "skip": {
+      "name": "knowledge-main",
+      "visible": true,
+      "tag": "MAIN"
+    },
+    "captureInvoker1280": {
+      "before": {
+        "name": "Open quick capture",
+        "visible": true,
+        "tag": "BUTTON"
+      },
+      "opened": {
+        "name": "Your thought",
+        "visible": true,
+        "tag": "TEXTAREA"
+      },
+      "after": {
+        "name": "Open quick capture",
+        "visible": true,
+        "tag": "BUTTON"
+      }
+    },
+    "captureInvoker320": {
+      "before": {
+        "name": "Capture a thought",
+        "visible": true,
+        "tag": "BUTTON"
+      },
+      "opened": {
+        "name": "Your thought",
+        "visible": true,
+        "tag": "TEXTAREA"
+      },
+      "after": {
+        "name": "Capture a thought",
+        "visible": true,
+        "tag": "BUTTON"
+      }
+    },
+    "drawerDismissed": {
+      "name": "Open navigation",
+      "visible": true,
+      "tag": "BUTTON"
+    },
+    "globalFloatingShortcut": "Reported unavailable because its system-wide binding was already in use. In-app capture was exercised."
+  },
+  "voiceOverCaptions": [
+    {
+      "step": "capture",
+      "focus": "Your thought",
+      "caption": "× Your thought Add a thought, file, or link..., text entry area,\nQuick capture, region"
+    },
+    {
+      "step": "attach",
+      "focus": "Attach files",
+      "caption": "× Attach files, button"
+    },
+    {
+      "step": "row",
+      "focus": "Ari Example",
+      "caption": "× Ari Example, button, people records, table, 9 columns, 49\nrows"
+    }
+  ],
+  "coarsePointerAndReducedMotion": {
+    "openEdge": {
+      "width": 97.390625,
+      "height": 44,
+      "x": 211.609375,
+      "y": 32,
+      "hit": true
+    },
+    "panel": {
+      "coarse": true,
+      "reduced": true,
+      "animation": "none",
+      "transform": "none",
+      "transition": "0s"
+    },
+    "closeEdge": {
+      "width": 30,
+      "height": 30,
+      "x": 274,
+      "y": 31.5,
+      "hit": true
+    },
+    "merge": [
+      {
+        "name": "Cancel",
+        "fullyVisible": true,
+        "hit": true
+      },
+      {
+        "name": "Merge 2 companies",
+        "fullyVisible": true,
+        "hit": true
+      }
+    ]
+  },
+  "textResize": [
+    {
+      "width": 1280,
+      "route": "today",
+      "after": {
+        "viewport": 1280,
+        "overflow": 0,
+        "controls": [
+          {
+            "name": "Open full editor",
+            "font": "24px",
+            "width": 224,
+            "height": 45,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Save thought",
+            "font": "24px",
+            "width": 204,
+            "height": 45,
+            "textFits": true,
+            "inViewportX": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1280,
+      "route": "people",
+      "after": {
+        "viewport": 1280,
+        "overflow": 0,
+        "controls": [
+          {
+            "name": "Capture profile",
+            "font": "26px",
+            "width": 233,
+            "height": 53,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Add person",
+            "font": "24px",
+            "width": 177,
+            "height": 46,
+            "textFits": true,
+            "inViewportX": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1280,
+      "route": "merge",
+      "after": {
+        "viewport": 1280,
+        "overflow": 0,
+        "controls": [
+          {
+            "name": "Capture profile",
+            "font": "26px",
+            "width": 233,
+            "height": 53,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Cancel",
+            "font": "24px",
+            "width": 105,
+            "height": 52,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Merge 2 companies",
+            "font": "24px",
+            "width": 251,
+            "height": 52,
+            "textFits": true,
+            "inViewportX": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 1280,
+      "route": "panel",
+      "after": {
+        "viewport": 1280,
+        "overflow": 0,
+        "controls": [
+          {
+            "name": "Capture profile",
+            "font": "26px",
+            "width": 233,
+            "height": 53,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Add person",
+            "font": "24px",
+            "width": 177,
+            "height": 46,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Open full editor",
+            "font": "22px",
+            "width": 297,
+            "height": 42,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Save thought",
+            "font": "24px",
+            "width": 204,
+            "height": 43,
+            "textFits": true,
+            "inViewportX": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 320,
+      "route": "today",
+      "after": {
+        "viewport": 320,
+        "overflow": 0,
+        "controls": [
+          {
+            "name": "Open full editor",
+            "font": "24px",
+            "width": 224,
+            "height": 45,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Save thought",
+            "font": "24px",
+            "width": 204,
+            "height": 45,
+            "textFits": true,
+            "inViewportX": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 320,
+      "route": "people",
+      "after": {
+        "viewport": 320,
+        "overflow": 0,
+        "controls": [
+          {
+            "name": "Capture profile",
+            "font": "26px",
+            "width": 233,
+            "height": 53,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Add person",
+            "font": "24px",
+            "width": 177,
+            "height": 46,
+            "textFits": true,
+            "inViewportX": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 320,
+      "route": "merge",
+      "after": {
+        "viewport": 320,
+        "overflow": 0,
+        "controls": [
+          {
+            "name": "Capture profile",
+            "font": "26px",
+            "width": 233,
+            "height": 53,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Cancel",
+            "font": "24px",
+            "width": 105,
+            "height": 52,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Merge 2 companies",
+            "font": "24px",
+            "width": 248,
+            "height": 85,
+            "textFits": true,
+            "inViewportX": true
+          }
+        ]
+      }
+    },
+    {
+      "width": 320,
+      "route": "panel",
+      "after": {
+        "viewport": 320,
+        "overflow": 0,
+        "controls": [
+          {
+            "name": "Capture profile",
+            "font": "26px",
+            "width": 233,
+            "height": 53,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Add person",
+            "font": "24px",
+            "width": 177,
+            "height": 46,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Open full editor",
+            "font": "22px",
+            "width": 275,
+            "height": 42,
+            "textFits": true,
+            "inViewportX": true
+          },
+          {
+            "name": "Save thought",
+            "font": "24px",
+            "width": 204,
+            "height": 43,
+            "textFits": true,
+            "inViewportX": true
+          }
+        ]
+      }
+    }
+  ],
+  "dia": {
+    "localDate": "2026-11-29",
+    "browser": "Dia 1.58.2, signed-in profile",
+    "readerVersion": "0.11.9",
+    "temporaryExtensionId": "acmnfkafndiifijeogpjnhllhecmmejg",
+    "manifestChanges": [
+      "name",
+      "action.default_title"
+    ],
+    "fixturePort": 54289,
+    "destination": "All contacts",
+    "source": "https://www.famousbirthdays.com/people/lil-miquela.html",
+    "readerConfirmation": "Lil Miquela saved in Worldview.",
+    "fixtureSaveVerified": true,
+    "matchingContactsBefore": 0,
+    "matchingContactsAfter": 1,
+    "contactId": "5cc03dcf-290c-4907-bd83-39b02c371e6d",
+    "sourceProvider": "profile-capture",
+    "originalAssetId": "crm-file-9fa0873200a87945c98e73c7f1dc5250651843e1a4bf2846eea8779a5b84773e",
+    "firstAttempt": "Localhost profile rejected and queued. Temporary Reader reinstalled with a clean queue before the successful public capture.",
+    "temporaryExtensionRemoved": true,
+    "unpackedFolderRemoved": true,
+    "activeTemporaryCredentialsAfterCleanup": 0,
+    "originalReaderAfterCleanup": "Connected"
+  },
+  "localArtifacts": {
+    "comparison": "data/design-review/comparison-HHky8V/index.html",
+    "baseline": "data/design-review/run-HcSmP0",
+    "candidate": "data/design-review/run-PtzfNn",
+    "readerComparison": "data/design-review/reader-VZCjbx/comparison.html",
+    "nativeCaptures": "data/design-review/",
+    "rawFiles": [
+      "native-recovery.json",
+      "native-additional.json",
+      "native-pointer.json",
+      "text-resize.json",
+      "voiceover.json",
+      "native-failed-original.png",
+      "native-recovered-original.png",
+      "native-stale-merge.png",
+      "native-320-merge-actions.png"
+    ]
+  }
+}

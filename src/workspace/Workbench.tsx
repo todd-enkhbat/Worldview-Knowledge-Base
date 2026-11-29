@@ -160,6 +160,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
   const panelIsLocal = localPanel || !cloudEnabled
   const pendingCapture = useRef(false)
   const navigationOpener = useRef<HTMLElement | null>(null)
+  const returningToNavigation = useRef<HTMLElement | null>(null)
   const panelPositions = useRef<Record<string, number>>({})
   const positionKey = workspacePositionKey(hash)
   const panelElements = useRef<Partial<Record<WorkspaceSection, HTMLDivElement>>>({})
@@ -234,6 +235,14 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
     useApp.getState().togglePanel('chat', true)
     if (chat) quickCapture.current?.querySelector('textarea')?.focus()
   }
+  function dismissCapture() {
+    const trigger = captureInvoker.current
+    if (compact && trigger && navigation.current?.contains(trigger)) {
+      returningToNavigation.current = trigger
+      setNavigationOpen(true)
+    }
+    useApp.getState().togglePanel('chat', false)
+  }
   function focusCapture(trigger?: HTMLElement | null) {
     if (section !== 'today') { openPanel(true, trigger); return }
     if (useChat.getState().cloudAi === 'unknown') void refreshCloudAiStatus()
@@ -264,8 +273,14 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
   }, [section, positionKey, ready, navigationOpen, compact, chat])
   useEffect(() => {
     if (!navigationOpen || !compact) return
-    navigationOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    navigation.current?.querySelector<HTMLButtonElement>('.knowledge-close-navigation')?.focus()
+    const returning = returningToNavigation.current
+    returningToNavigation.current = null
+    if (returning?.isConnected) {
+      returning.focus({ preventScroll: true })
+    } else {
+      navigationOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      navigation.current?.querySelector<HTMLButtonElement>('.knowledge-close-navigation')?.focus()
+    }
     return () => { if (navigationOpener.current?.isConnected) navigationOpener.current.focus() }
   }, [navigationOpen, compact])
   useEffect(() => { if (!compact) setNavigationOpen(false) }, [compact])
@@ -352,7 +367,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
         </>}
       </main>
     </div>
-    {chat && <aside ref={quickCapture} className="knowledge-companion" aria-label={panelIsLocal ? "Quick capture" : "Companion"} role={compact ? 'dialog' : undefined} aria-modal={compact ? true : undefined} onClick={(event) => { if (compact && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && event.target instanceof Element && event.target.closest('a[href^="#/"]')) useApp.getState().togglePanel('chat', false) }} onKeyDown={(event) => { if (compact) trapKeys(event, quickCapture.current, () => useApp.getState().togglePanel('chat', false)) }}><Chat key={worldGeneration} embedded localOnly={localPanel} /></aside>}
+    {chat && <aside ref={quickCapture} className="knowledge-companion" aria-label={panelIsLocal ? "Quick capture" : "Companion"} role={compact ? 'dialog' : undefined} aria-modal={compact ? true : undefined} onClick={(event) => { if (compact && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && event.target instanceof Element && event.target.closest('a[href^="#/"]')) useApp.getState().togglePanel('chat', false) }} onKeyDown={(event) => { if (compact) trapKeys(event, quickCapture.current, dismissCapture) }}><Chat key={worldGeneration} embedded localOnly={localPanel} onDismiss={dismissCapture} /></aside>}
     <CommandMenu /><FirstRun /><Settings /><NodeEditor /><Trash /><UndoToast />
   </div>
 }

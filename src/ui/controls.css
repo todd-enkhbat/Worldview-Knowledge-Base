@@ -14,7 +14,8 @@
 .crm-heading-actions .crm-button,.writing-studio-actions>.knowledge-button,.writing-studio-actions .writing-export-menu>summary{min-height:32px;padding:5px 10px;border-radius:6px;line-height:1.4}
 .writing-file-entry>.wv-action-trigger,.hierarchy-tree-row>.wv-action-trigger{flex:none;margin-inline-end:4px}
 .crm-career-actions>.wv-action-trigger{flex:none}
-@media(hover:hover) and (pointer:fine){.crm-person-cell-actions .wv-action-trigger{opacity:.4}.crm-person-cell-actions:hover .wv-action-trigger,.crm-person-cell-actions:focus-within .wv-action-trigger{opacity:1}}
+.crm-person-cell-actions .wv-action-trigger { color:var(--kb-muted); }
+.crm-person-cell-actions .wv-action-trigger:is(:hover,:focus-visible,[aria-expanded=true]) { color:var(--kb-text); background:var(--kb-hover); }
 button.wv-button {
   display:inline-flex;
   align-items:center;
@@ -32,6 +33,7 @@ button.wv-button {
 button.wv-button[data-variant=primary] { background:var(--crm-accent,var(--kb-text)); color:var(--kb-bg); border-color:transparent; }
 button.wv-button[data-variant=quiet] { background:transparent; border-color:transparent; }
 button.wv-button[data-icon-only] { width:32px; min-height:32px; padding:0; }
+.crm-heading-actions button.wv-button[data-variant=primary] { background:var(--wv-focus, var(--kb-text)); }
 button.wv-button:enabled:hover { background:var(--kb-hover); color:var(--kb-text); }
 button.wv-button:enabled:active { filter:brightness(.9); }
 button.wv-button:disabled { opacity:.5; cursor:default; }

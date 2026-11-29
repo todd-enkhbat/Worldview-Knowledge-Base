@@ -323,6 +323,22 @@ describe('workspace navigation and local capture', () => {
     expect(localStorage.getItem('worldview.sidebar.v1')).toBe('collapsed')
   })
 
+  it('returns from mobile capture to its drawer button and then to the navigation opener', async () => {
+    vi.stubGlobal('matchMedia', vi.fn((media: string) => ({ matches: media === '(max-width: 760px)', media, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    await render('library')
+    const opener = byLabel('Open navigation')
+    act(() => { opener.focus(); opener.click() })
+    const trigger = byLabel('Capture a thought')
+    act(() => { trigger.focus(); trigger.click() })
+    const panel = host.querySelector<HTMLTextAreaElement>('.knowledge-companion textarea')!
+    await until(() => document.activeElement === panel)
+    key(panel, 'Escape')
+    await until(() => document.activeElement === trigger)
+    expect(byLabel('Workspace navigation').getAttribute('aria-modal')).toBe('true')
+    key(trigger, 'Escape')
+    await until(() => document.activeElement === opener)
+  })
+
   it('offers local capture instead of paid-AI actions when cloud AI is disabled', async () => {
     await render('search')
     expect(host.querySelector('.knowledge-search-investigation-actions')?.textContent).not.toContain('Ask about these sources')

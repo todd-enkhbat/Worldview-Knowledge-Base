@@ -1,6 +1,6 @@
 # Today capture and People roster
 
-This prototype covers the first implementation brief in the Worldview production design plan. The release decision is pending a visual comparison on a disposable workspace.
+This prototype covers the first implementation brief in the Worldview production design plan. The November 28 Mac rehearsal compared the installed app with the rebuilt candidate. The November 29 Dia follow-up verified a Reader save into the disposable workspace. The [Mac release rehearsal](#mac-release-rehearsal) and [accessibility rehearsal](#accessibility-rehearsal) record the results.
 
 ## What to verify
 
@@ -12,7 +12,7 @@ This prototype covers the first implementation brief in the Worldview production
 | A populated roster | The open record, keyboard focus and checked rows have distinct indicators. Selecting a row keeps keyboard focus on its checkbox. |
 | A search with no results or a failed request | Clear the search or retry the request in place. While results are loading, bulk controls cannot act on the previous results. |
 
-## Evidence
+## Initial prototype evidence
 
 The seven targeted Vitest files passed, including 89 checks across navigation, capture, persistence, Writing and the roster. The failure test interrupts the Writing store after the thought is saved, preserves two different draft strings, remounts, and retries. TypeScript, ESLint and the production build passed. A separate compatibility check read the upgraded fixture with the previous revision’s workspace validator and recovered both draft strings exactly.
 
@@ -28,7 +28,7 @@ node scripts/design/review.mjs
 
 Each completed run writes an evidence folder under `data/design-review/`. Compare Today and People at 1280, 1440, 1024, 390 and 320 CSS pixels in both themes. Inspect `geometry.json` for focus, overflow, title metrics and the first visible roster row. Replay keyboard capture with `capture-review.html`. Check the custom writing page, sidebar, table views and both group densities after reopening them.
 
-This session verified fixture creation. The environment denied the temporary local server required to render the screens. Screenshots, measured geometry and keyboard playback still need review before the rollout proceeds.
+The initial session verified fixture creation. Its environment denied the temporary local server required to render the screens. Screenshots, measured geometry and keyboard playback still need review before the rollout proceeds.
 
 ## Spacing and Reader follow-up
 
@@ -66,7 +66,7 @@ The comparison tool accepts two completed evidence directories, checks that the 
 node scripts/design/compare.mjs "$baselineRun" "$candidateRun"
 ```
 
-The signed review ZIP contains desktop 0.1.3 and Reader 0.11.9. A fresh extraction passed strict macOS verification, the four restore combinations and the file comparison against the packaged web inputs and checkout. A separate clean web build produced identical runtime assets. The source maps differed between output paths. Copying the signed .app into the project’s synced folder introduced a FinderInfo attribute and failed strict verification. The packaging script now verifies a freshly extracted ZIP and records the loose copy’s signature result separately. The actual startup and installed Dia journeys are still pending.
+The signed review ZIP contains desktop 0.1.3 and Reader 0.11.9. A fresh extraction passed strict macOS verification, the four restore combinations and the file comparison against the packaged web inputs and checkout. A separate clean web build produced identical runtime assets. The source maps differed between output paths. Copying the signed .app into the project’s synced folder introduced a FinderInfo attribute and failed strict verification. The packaging script now verifies a freshly extracted ZIP and records the loose copy’s signature result separately. Startup and installed Dia checks were pending at that stage.
 
 ## Packaged workflow rehearsal
 
@@ -86,8 +86,66 @@ A fresh production build produced the same 378 web file paths as the extracted Z
 | Company merge | Selecting the survivor and clicking the confirmation twice sent one merge and created one undoable history entry. The linked contact and note moved to the survivor. Undo restored both domains and both links, including after SQLite was closed and reopened. |
 | Writing export and passage return | The document tools produced a ZIP. Its editable JSON preserved the saved appearance and rich text. The HTML carried the chosen colors, monospace font category, 20 px size, 1.65 line height and 680 px width. The Markdown retained the Cyrillic text. Following the topic's backlink selected the marked second occurrence of an identical phrase. |
 
-The native review server still reports `listen EPERM` on the loopback address. Baseline and candidate screenshots, native focus, installed Dia integration and print/PDF typography remain open.
+That earlier run reported `listen EPERM` on the loopback address. The Mac rehearsal below supersedes its desktop results.
 
-## November 29 candidate
+## Mac release rehearsal
+
+On November 28, 2026, the Mac ran installed Worldview 0.1.2 and a freshly extracted arm64 candidate containing desktop 0.1.3 and Reader 0.11.9. The source checkout began at `60fdf54`. Each release used its own SQLite fixture and Electron profile. The 48-contact comparison used the same fixture fingerprint in both runs. The [retained evidence](../evaluations/production-roadmap-rehearsal-2026-11-28.json) includes the archive checksum, the 23 affected files, measured geometry, focus targets and VoiceOver captions.
+
+| Check | What happened |
+| --- | --- |
+| Partial attachment failure | In the running desktop app, the second of three original uploads failed. The panel named the file and its destination. Reloading and reopening capture preserved the error. Two consecutive retry clicks produced one further original upload. Reading SQLite through the app service returned one thought with three distinct original IDs, names and exact byte strings. A separate regression test also lost the response after a successful record write. |
+| Stale company merge | Changing a domain through a second CRM request left the first dialog open on confirmation. The dialog focused its explanation, showed the revised domain and retained the chosen survivor. The second confirmation completed the merge. Undo restored both companies and the same pair could immediately be reviewed again. The archived-company test disabled confirmation, and the edited-company test reloaded the linked people count from one to two. |
+| Native keyboard | Ctrl+Shift+N opened the thought field from Ari Example in both group densities. Escape returned to the same row. Return from the desktop toolbar and from the 320 px drawer opened the same field. Escape restored the respective button. Dismissing the reopened drawer returned to Open navigation. The skip link focused the visible main element. The separate system-wide floating shortcut reported that its binding was in use. Its cross-application focus return remains open. |
+| VoiceOver | With macOS VoiceOver enabled, its caption window identified “Your thought” in the “Quick capture” region, then “Attach files, button” on Tab. Escape announced “Ari Example, button” in the people records table. VoiceOver returned to its original off setting. |
+| Text resizing | On Today, People, Quick capture and the company comparison, the renderer doubled each computed text size while keeping the viewport fixed at 320 or 1280 CSS px. The first pass exposed clipping in Open full editor and the merge footer. In the rebuilt app the measured controls contained their text, outer overflow was zero, and scrolling the narrow dialog brought both Cancel and Merge 2 companies fully into view with working hit targets. |
+| Touch and motion | At 320 px with Chromium coarse-pointer emulation, edge taps opened capture and closed it. The opener measured 97 × 44 px and the close control measured 30 × 30 px. Under emulated reduced motion the panel computed to no animation or transform and a zero-duration transition. Physical-device touch and the OS-wide reduced-motion sweep remain open. |
+| Visual comparison | Thirty pairs cover Today and People in both themes at five widths, two group densities, two saved views opened twice, custom Writing, and keyboard capture. No frame had document-level horizontal overflow. At 1440 × 900 the first row moved up 35 px with the same 996 px roster width. At 320 px the table retained its own horizontal scroll. |
+| Feedback timing | On the 48-contact fixture, p95 from keydown to the second animation frame was 16.0 ms on 0.1.2 and 16.4 ms on the candidate, over 24 inputs each. Durable-save latency and the larger roster benchmarks remain open. |
+| Package and rollback | The extracted ZIP passed strict ad-hoc signature verification and started offline on localhost. All 368 web files, 85 server files, 657 frontend source files and 30 Reader files matched. The seven packaged workflows passed 132 checks. Both versions reopened the upgraded fixture and restored both archives, including original bytes. |
+| Dia Reader | The installed extension in Dia 1.58.2 reported Connected. The local synthetic profile and a public fictional character page both showed No profile on this page. The fresh Dia profile opened at sign-in. The existing workspace pairing was preserved. The November 29 follow-up below completed the save and destination check. |
+
+The full default suite passed 2,207 tests in 334 files, with zero failures and 16 conditional skips. Twelve skips required optional splat inputs. The others covered live voice inference, native transcription, a knowledge benchmark and the installed Whisper asset. The affected-suite run enabled the pinned speech model and passed all 188 tests across the 23 previously blocked files. Typecheck, lint and the production web build passed.
+
+The local review archive is `data/desktop/rehearsal/Worldview-mac-arm64.zip` with SHA-256 `942cac36be9da7f16cd33ee51cf8da954ab33fcbbb621496b9a32509b91367ad`. The archive is ad-hoc signed for review. The loose synced .app acquired FinderInfo and failed strict signature verification. Distribution notarization remains open.
+
+### Repeating the failure cases
+
+1. In a disposable workspace, open Quick capture from a contact row. Add three distinguishable files and a thought. Interrupt the middle original upload once, allow the other two to finish and reload the window. Reopen capture and activate Retry attachment twice. Inspect the original thought, the number of records, the three attachment IDs and the contents of each original.
+2. Select two synthetic companies with different domains. Open the comparison and choose the survivor. From another client on the same disposable workspace, edit the other domain. Confirm once and check the focused explanation, domains and link counts. Confirm again, undo and open the same pair again. Repeat with the second company archived during review and check that confirmation is disabled.
+3. At 320 CSS px, open navigation from People and invoke Capture a thought. Escape should restore that drawer button. A second Escape should restore Open navigation. At 200% text, scroll the merge review to its footer and activate Cancel. Check the actual spoken names with VoiceOver turned on.
+
+The 315-ticket [roadmap ledger](production-roadmap-status.md) distinguishes measured results, package observations and partially exercised checks. The local side-by-side report is `data/design-review/comparison-HHky8V/index.html`. Screenshots and raw measurements share the `data/design-review` directory. The tracked JSON retains the results for reviewers using another clone.
+
+### Signed-in Dia follow-up, November 29
+
+A separately loaded copy of Reader 0.11.9 from the reviewed ZIP received its own extension ID. Only its manifest display labels were changed so the two Readers could be distinguished in Dia. The temporary copy initially showed **Not connected**. The disposable Worldview service approved its connection request.
+
+The local Ari fixture produced a preview, but the service rejected its localhost source URL and the Reader queued the request. A later public profile save queued behind it. Removing and reinstalling the temporary copy cleared its queue. The fixture revoked the first credential and approved the clean copy. In the public profile tab, the temporary Reader identified **Lil Miquela** and the destination **All contacts**. Activating **Save contact** produced **Lil Miquela saved in Worldview** and an **Open contact** link. The [source profile](https://www.famousbirthdays.com/people/lil-miquela.html) describes a computer-generated character.
+
+The disposable SQLite workspace contained zero contacts named Lil Miquela before the action. A fresh read-only connection afterward found one, with ID `5cc03dcf-290c-4907-bd83-39b02c371e6d`, a profile-capture source reference matching the public URL, and a retained original asset ID. After removal, Dia listed only the original Worldview Reader, which still showed **Connected**. The fixture reported zero active credentials for the temporary extension. Its unpacked folder was removed. The verified contact remains in the disposable fixture.
+
+## Accessibility rehearsal
+
+On November 29 the Mac ran the production build from the changes following `bd83b2d` in Electron 45.4.1. The contrast and interaction probes used disposable SQLite workspaces seeded with the 48-contact fixture. The pale-color check changed the compact group to `#fff2ad`. The motion check added three synthetic topics. The [measurements](../evaluations/production-accessibility-2026-11-29.json) retain the sampled color pairs, touch target sizes, focus outcomes, camera states and package identity.
+
+| Surface | Before the fix | Verified after the fix |
+| --- | --- | --- |
+| Light Quick capture | Enabled Save thought text measured 1.46:1. | It measured 7.45:1 at rest and 6.68:1 on hover. Today’s light Save thought also measured 7.45:1. |
+| People and group covers | The light avatar initials measured 4.41:1. The dark grid-cover caption measured 3.77:1. The idle row action glyph measured 1.69:1 in light mode. | Initials measured 11.55:1 in both themes. The grid-cover caption measured 12.06:1 in light mode and 11.65:1 in dark mode. The row action glyph reached 4.89:1 and 6.46:1 respectively. |
+| Pale-yellow group | The light Capture profile label and focused search border each measured 1.08:1 against their adjacent surface. | The command and search border each reached 5.90:1 in light mode. The row checkbox keyboard ring reached 5.50:1 in light mode and 10.41:1 in dark mode against the cell immediately beside it. |
+| Coarse touch at 320 × 844 | The panel close control was 30 × 30 px. Both Today composer actions were 36 px tall. | A tap 3 px from the left edge opened and closed the panel, saved its draft, opened Writing from Today and saved a second thought on Today. The panel reported “Added to your world” and cleared the draft. The close target was 44 × 44 px and both Today actions were 44 px tall. |
+| Roster actions | The compact row constrained the checkbox and action targets. | Rows measured 46 px high and the checkbox target measured 45 × 45 px. An edge tap selected the row. More opened Delete contact, and tapping it archived the synthetic contact at revision 2. Group Customize also opened from an edge tap. Tab reached More, Enter and Shift+F10 each focused the menu command, and Escape returned to More. |
+| Forced colors | Chromium removed the inset shadow that identified the open record. | The open record had a 3 px system Highlight border in the dark forced-colors profile. The selected row retained its native checked checkbox. Its focused label displayed a 2 px ring measuring 21:1. |
+| macOS Reduce Motion | The earlier release rehearsal emulated the media query. | With the system setting enabled, Quick capture and the contact inspector entered without a transform or animation at 320 and 1280 px. Both disappeared by the first sampled exit frame and restored opener focus. Selecting a Knowledge graph topic changed the camera by the first frame and held that position across 25 frames. The Mac’s original off setting was restored. |
+| Recording with animations disabled | The recorder previously had implementation evidence. | The Voice & media inbox recorded a generated Web Audio stream through MediaRecorder. Recording status and Stop and save recording remained visible, and stopping saved the original in the fixture. |
+
+Touch evidence uses Chromium emulation. Physical-phone edge taps, photo and solid covers, the remaining control states and palettes, and native microphone and floating capture still have open checks in the ledger.
+
+The final arm64 review ZIP is `data/desktop/accessibility-2026-11-29/Worldview-mac-arm64.zip` with SHA-256 `a8a5358cf49e3bf18e37c8023873700336e2a5d1a4049cce0dbfa3782440f887`. Its fresh extraction passed strict ad-hoc signature verification. The loose synced app failed that check because of filesystem metadata. All 368 web files, 657 frontend source files, 85 server files and 30 Reader files matched the checkout. Installed 0.1.2 and this candidate produced 30 matching fixture frame pairs with zero document overflow. Upgrade, rollback and all four combinations of archive restore and reopen passed.
+
+All 716 tests in the 95 related files, all 188 tests in the original 23 affected files with the pinned speech model, and all 132 packaged workflow tests passed. TypeScript, ESLint and the production build passed. The test groups overlap.
+
+## Parallel checkout at 616637a
 
 The fresh 0.1.3 review ZIP with Reader 0.11.9 passed strict ad-hoc signature verification after extraction. All 1,149 compared files matched the packaging inputs. Seven packaged workflow suites passed 127 checks. Installed 0.1.2 and the candidate completed the disposable in-place upgrade and rollback and all four archive restore/reopen combinations. The Reader comparison exercised synthetic records in jsdom. Native startup stopped at the loopback bind with EPERM. Installed Dia capture, VoiceOver, native focus, 320 px and 200% text signoff remain open.
