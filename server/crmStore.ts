@@ -232,7 +232,14 @@ export class SqliteCrmStore {
       return { id: person.id, fullName: person.fullName, firstName: person.firstName, lastName: person.lastName, emails: person.emails, jobTitle: person.jobTitle, avatarAssetId: person.avatarAssetId, companyNames: unique([...(person.companyIds ?? []).flatMap(id => companies.get(id) ?? []), ...(person.organizationNames ?? []).filter(Boolean)]) }
     }) }
   }
-  duplicates() { return duplicatePeople(this.rows('people', false)) }
+  duplicates() {
+    const people = this.rows('people', false)
+    const byId = new Map(people.map(person => [person.id, person]))
+    return duplicatePeople(people).filter(pair => {
+      const separate = byId.get(pair.firstId)?.separateProfileIds
+      return !Array.isArray(separate) || !separate.includes(pair.secondId)
+    })
+  }
   /** Imported schemas may underdeclare a type that retained memberships/fields actually use. */
   groupSupports(group: CrmCollectionMap['groups'], type: CrmEntityType): boolean {
     if (compatibleGroup(group, type)) return true

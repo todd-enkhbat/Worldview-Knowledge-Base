@@ -1,7 +1,7 @@
 import { validateCrmFilter } from './model.ts'
 import type { CrmFilter } from './types.ts'
 
-export const CRM_PRESENTATION_AREAS = ['people', 'companies', 'objects', 'tasks', 'calendar', 'review', 'outreach', 'connections', 'trash'] as const
+export const CRM_PRESENTATION_AREAS = ['people', 'companies', 'objects', 'tasks', 'calendar', 'review', 'suggestions', 'outreach', 'connections', 'trash'] as const
 export type CrmPresentationArea = typeof CRM_PRESENTATION_AREAS[number]
 export interface CrmPresentation {
   area: CrmPresentationArea; groupId: string; layout: 'table' | 'gallery' | 'board' | 'network' | 'places';

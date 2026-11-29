@@ -6,6 +6,8 @@ Application card tags were verified in Electron on a disposable application. Rem
 
 In Electron, selecting 🏛️ Philosophy with Enter kept the tagged Design residency card and hid the Space-tagged Orbital residency. All applications restored both.
 
+People and author profiles were exercised in Electron on a disposable workspace. An imported vault note linking Hannah Arendt appeared in her library timeline. A newly saved book appeared under its author's contact activity. Arendt's bundled portrait loaded, a replacement survived reload, and restoring the original worked. In People → Suggestions, a similar-name pair stayed separate after refresh and reload. A separate contact pair merged on a shared email, and two company names differing by corporate suffix merged through the company impact dialog. Narrow and wide screenshots are in `data/design-review/run-Vo4qQH`.
+
 | Evidence | Meaning | Items |
 | --- | --- | ---: |
 | Observed in package | The release app, its packaged web/runtime files, or the installed Dia Reader exercised the stated behavior on a disposable workspace. | 37 |

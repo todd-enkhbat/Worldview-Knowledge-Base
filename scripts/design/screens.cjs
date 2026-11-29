@@ -149,6 +149,14 @@ async function inspect() {
       await thinker.focus()
       await thinker.press('Enter')
       await page.waitForURL(url => url.hash === thinkerHref, {waitUntil:'commit'})
+      const portrait = page.getByRole('img', {name:'Portrait of Hannah Arendt'})
+      await portrait.waitFor()
+      assert.ok(await portrait.evaluate(img => img.decode().then(() => img.naturalWidth > 0)))
+      await page.getByLabel('Portrait of Hannah Arendt', {exact:true}).setInputFiles(path.join(__dirname,'../../public/portraits/hannah-arendt.jpg'))
+      await button('Restore original portrait').waitFor()
+      await page.reload({waitUntil:'domcontentloaded'})
+      await button('Restore original portrait').click()
+      await page.getByRole('link',{name:'Portrait source'}).waitFor()
       await page.goto(writingUrl, {waitUntil:'domcontentloaded'})
       await thinker.waitFor()
       await button('Preview').click()
@@ -189,8 +197,42 @@ async function inspect() {
       await school.fill('Review School')
       await button('Save affiliation').click()
       await text(page.locator('.crm-affiliation-boxes'), 'Review School')
+      await page.getByRole('tab',{name:'Activity'}).click()
+      await text(page.locator('.person-source-profile'), 'Two editions')
       await button('Close contact').click()
       assert.ok(await name.evaluate(e => e === document.activeElement))
+      await page.evaluate(async () => {
+        for (const [collection,record] of [
+          ['people',{fullName:'Fiona Harlow'}],['people',{fullName:'Fiona Harlowe'}],
+          ['people',{fullName:'Owen Reeves',emails:['owen@example.test']}],['people',{fullName:'Owen R.',emails:['owen@example.test']}],
+          ['companies',{name:'Lunar Workshop Inc'}],['companies',{name:'Lunar Workshop LLC'}]
+        ]) {
+          const response = await fetch('/api/crm/command',{method:'POST',headers:{'content-type':'application/json','x-wv-client':'people-workspace'},body:JSON.stringify({requestId:crypto.randomUUID(),operation:'create',collection,record})})
+          if (!response.ok) throw Error(await response.text())
+        }
+      })
+      await button('Suggestions').click()
+      const candidate = page.locator('.crm-review-list article').filter({hasText:'Fiona Harlow'})
+      const initialSize = page.viewportSize()
+      for (const width of [320,1280]) {
+        await page.setViewportSize({width,height:800})
+        await page.screenshot({path:path.join(evidence,'merge-suggestions-'+width+'.png')})
+      }
+      await page.setViewportSize(initialSize ?? {width:1280,height:800})
+      await candidate.getByRole('button',{name:'Keep separate'}).click()
+      await candidate.waitFor({state:'detached'})
+      await button('Refresh').click()
+      const owen = page.locator('.crm-review-list article').filter({hasText:'Owen Reeves'})
+      await owen.getByRole('button',{name:'Review merge'}).click()
+      await button('Merge into selected profile').click()
+      await owen.waitFor({state:'detached'})
+      const lunar = page.locator('.crm-review-list article').filter({hasText:'Lunar Workshop'})
+      await lunar.getByRole('button',{name:'Review merge'}).click()
+      await button('Merge 2 companies').click()
+      await lunar.waitFor({state:'detached'})
+      await page.reload({waitUntil:'domcontentloaded'})
+      await page.getByText('No matching profiles to review.').waitFor()
+      await rail.getByRole('button',{name:/All people/}).click()
       return { checked: 'Group rail width and visibility survived reload. Space checked a contact. Added a school, then closed back to the invoking name.', railWidth: measured }
     })
     await step('todos', async () => {
@@ -272,6 +314,18 @@ async function inspect() {
       await toggler.click()
       assert.ok(await toggler.evaluate(e=>e.parentElement.open))
       await button('Refresh connection status').click()
+      const folder = path.join(evidence,'vault-fixture')
+      await mkdir(folder,{recursive:true})
+      await writeFile(path.join(folder,'Seminar notebook.md'),'# Seminar notebook\nDiscuss [[Hannah Arendt]] on public life.')
+      await page.getByLabel('Choose folder to import').first().setInputFiles(folder)
+      await button('Import folder').first().waitFor({state:'attached'})
+      await page.evaluate(()=>{ location.hash='#/topics' })
+      await page.getByRole('navigation',{name:'Your topics'}).getByRole('link',{name:/Hannah Arendt/}).click()
+      await text(page.locator('.person-source-profile'), 'Seminar notebook')
+      for (const width of [320,1280]) {
+        await page.setViewportSize({width,height:800})
+        await page.screenshot({path:path.join(evidence,'thinker-profile-'+width+'.png')})
+      }
       return { checked:'Opened source-access details and refreshed the local connection status.' }
     })
     await step('vocabulary', async () => {

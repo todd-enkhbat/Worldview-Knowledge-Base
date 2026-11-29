@@ -1,3 +1,4 @@
+import { PersonSources } from '../reading/PersonSources.tsx'
 import {CopyEvidence} from './CopyEvidence'
 import {deskPref} from './DeskActions.tsx'
 import { editionCover, catalogLink } from './catalog.ts'
@@ -106,6 +107,7 @@ export default function Bookshelf({ hash = typeof location === 'undefined' ? '' 
         {trash && !author ? <button type="button" className="bookshelf-tool" onClick={toggleTrash}>Return to shelves</button>
           : <button type="button" className="bookshelf-add" disabled={!writer || busy} onClick={() => { location.hash = `#/bookshelf?new=1&kind=${kind}` }}><Plus size={16} aria-hidden="true" />{addLabel}</button>}
       </header>
+      {author && <PersonSources key={selectedAuthorId || author} name={author} thinker works={books} />}
       {!author && !trash && <div className="bookshelf-stage-bar" role="group" aria-label="Reading stages">{stages.map((entry) =>
         <button type="button" key={entry.id} aria-pressed={stage === entry.id} onClick={() => setStage(entry.id)}>
           {entry.label}<span>{snapshot.books.filter((book) => !book.archivedAt && book.kind === kind && (entry.id === 'all' || book.status === entry.id)).length}</span>

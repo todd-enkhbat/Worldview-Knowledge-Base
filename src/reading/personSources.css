@@ -1,0 +1,13 @@
+.person-source-profile { margin-block: 1rem; padding: 1rem; border: 1px solid var(--kb-line); border-radius: 12px; color: var(--kb-text); overflow-wrap: anywhere; }
+.person-source-profile h3 { margin-block: .5rem; }
+.person-source-profile ol { list-style: none; padding-inline-start: 1rem; border-inline-start: 2px solid var(--kb-line); }
+.person-source-profile li { display: grid; gap: .15rem; padding-block: .4rem; }
+.person-source-profile small { color: var(--kb-muted); }
+.person-source-portrait { display: flex; align-items:center; flex-wrap:wrap; gap:.75rem; }
+.person-source-portrait img { width:76px; height:76px; border-radius:50%; object-fit:cover; }
+.person-source-portrait label { display:grid; gap:.25rem; min-width:0; }
+.person-source-portrait input { max-width:100%; }
+
+.person-source-upload { position:relative; cursor:pointer; padding:.45rem .8rem; border:1px solid var(--kb-line); border-radius:8px; }
+.person-source-upload input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+.person-source-upload:focus-within { outline:2px solid var(--kb-accent); outline-offset:2px; }

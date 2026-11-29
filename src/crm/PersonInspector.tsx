@@ -1,3 +1,4 @@
+import { PersonSources } from '../reading/PersonSources.tsx'
 import { ActionStatus, IconButton } from '../ui/Controls.tsx'
 import { ContactChannelFields } from './ContactChannelFields.tsx'
 import { normalizeChannels } from './contactChannels.ts'
@@ -336,6 +337,7 @@ function PersonInspectorContent({ onBrowseAffiliation, onNearby, onOpenCompany, 
       </>}
       <fieldset className="crm-person-edit-scope" disabled={!writer || !!busy || uploading}>
       {tab === 'activity' && <>
+        <PersonSources key={current.id} name={personName(current)} />
         <RelationshipActivity person={current} onSelectPerson={onSelectPerson} tasks={related?.tasks ?? []} disabled={!writer || !!busy || !related}
           saveContext={text => update('people', current, { connectionContext: text }, 'connection-context', 'Relationship context saved.')}
           followUp={() => { const due = new Date(); due.setDate(due.getDate() + 7); due.setHours(9, 0, 0, 0); return run('follow-up', { operation: 'create', collection: 'tasks', record: { title: 'Follow up with ' + personName(current), dueAt: due.getTime(), entityRefs: [entity] } }, 'Follow-up added to Tasks.') }} />

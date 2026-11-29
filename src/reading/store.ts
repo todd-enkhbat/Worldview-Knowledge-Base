@@ -204,6 +204,14 @@ export function saveThinker(name: string) {
     return topic
   })
 }
+export function saveThinkerPortrait(name: string, portrait?: string) {
+  return mutate(snapshot => {
+    const topic = resolveReadingTopic(snapshot, name)
+    topic.thinker = true
+    if (portrait) topic.portrait = portrait
+    else delete topic.portrait
+  })
+}
 export function createTopic(name: string) {
   return mutate(snapshot => resolveReadingTopic(snapshot, name))
 }
