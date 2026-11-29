@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useApp, useWorld } from '../../src/app/store.ts'
 import { createMemoryStore } from '../../src/data/memoryStore.ts'
 import { closeRepo, completeFirstRun, createNode, initRepo } from '../../src/data/repo.ts'
-import { _rememberOriginalForTests, keepAll, keepCard, keepStaged, loadChat, resetChat, saveThought, send, setCloudAiStatus, skipCard, stage, startInterview, useChat } from '../../src/ai/chat/session.ts'
+import { _rememberOriginalForTests, keepAll, keepCard, keepStaged, loadChat, resetChat, retryCaptureAttachment, saveThought, send, setCloudAiStatus, skipCard, stage, startInterview, useChat } from '../../src/ai/chat/session.ts'
 import { importVault, stagedProposal } from '../../src/ai/chat/apply.ts'
 import type { ChatStreamEvent } from '../../src/ai/chat/protocol.ts'
 
@@ -242,6 +242,32 @@ describe('chat session', () => {
     // ![[portrait.png]] attaches the vault's file as the note's original.
     expect(r.attached).toBe(1)
     expect(useWorld.getState().nodes.get(b.id)!.attachments.map((a) => a.name)).toEqual(['portrait.png'])
+  })
+
+  it('retries only the failed original on its saved record after another draft', async () => {
+    const store = (await import('../../src/data/repo.ts')).getStore()
+    const put = store.putBlob.bind(store)
+    let fail = true
+    vi.spyOn(store, 'putBlob').mockImplementation(async input => {
+      if (fail && input.data instanceof File && await input.data.text() === 'second') {
+        fail = false
+        throw new Error('Disk full')
+      }
+      await put(input)
+    })
+    for (const body of ['first', 'second', 'third']) {
+      const file = new File([body], 'shared.txt')
+      stage([{ name: file.name, file, bytes: file.size, kind: 'text', blocks: [] }])
+    }
+    const id = (await saveThought('Original record'))!
+    const [retry] = useChat.getState().attachmentRetries
+    expect(retry.nodeId).toBe(id)
+    const other = (await saveThought('Another thought'))!
+    await Promise.all([retryCaptureAttachment(retry.id), retryCaptureAttachment(retry.id)])
+    const attachments = (await store.getNode(id))!.attachments
+    expect(await Promise.all(attachments.map(async a => (await store.getBlob(a.blobId))!.text()))).toEqual(['first', 'third', 'second'])
+    expect((await store.getNode(other))!.attachments).toHaveLength(0)
+    expect(useChat.getState().attachmentRetries).toHaveLength(0)
   })
 
   it('keeps dropped files as notes as they are, without Claude', async () => {

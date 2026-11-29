@@ -20,6 +20,8 @@ import {
   skipCard,
   saveThought,
   unstage,
+  retryCaptureAttachment,
+  dismissAttachmentRetry,
   keepStaged,
   useChat,
   type Card,
@@ -338,7 +340,7 @@ export function Chat({ embedded = false, localOnly = false }: { embedded?: boole
   const open = useApp((s) => s.panels.chat)
   const writer = useRepoStatus((s) => s.writer)
   const ready = useRepoStatus((s) => s.ready)
-  const { history, live, busy, toolHint, error, staged, intakeBusy, cloudAi } = useChat()
+  const { history, live, busy, toolHint, error, staged, attachmentRetries, retryingAttachments, intakeBusy, cloudAi } = useChat()
   const cloudEnabled = !localOnly && cloudAi === 'enabled'
   const text = useWorkspace((s) => s.quickCaptureDraft)
   const [full, setFull] = useState(false)
@@ -508,6 +510,11 @@ export function Chat({ embedded = false, localOnly = false }: { embedded?: boole
         </div>
 
         <footer className="chat-footer">
+          {attachmentRetries.map(item => <div className="chat-attachment" key={item.id}>
+            <span role="status">{item.name} could not be attached. {item.error}</span>
+            <button type="button" disabled={!writer || retryingAttachments.includes(item.id)} onClick={() => void retryCaptureAttachment(item.id)} aria-label={`Retry attaching ${item.name}`}>Retry</button>
+            <button type="button" disabled={!writer || retryingAttachments.includes(item.id)} onClick={() => dismissAttachmentRetry(item.id)} aria-label={`Dismiss retry for ${item.name}`}>Dismiss</button>
+          </div>)}
           {staged.length > 0 && (
             <div className="chat-attachments">
               {staged.map((s, i) => (

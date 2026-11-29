@@ -1,15 +1,17 @@
 # Worldview production design roadmap
 
-Updated November 28, 2026. The release is pending. The source plan contains 315 proposals across 21 workstreams. Each row below retains the original acceptance check so a working control can be distinguished from a reviewed release.
+Updated November 29, 2026. The release is pending. The source plan contains 315 proposals across 21 workstreams. Each row below retains the original acceptance check so a working control can be distinguished from a reviewed release.
 
 | Evidence | Meaning | Items |
 | --- | --- | --- |
-| Observed in tests | An automated check exercised the behavior described in the evidence column. Device and visual signoff can still be outstanding. | 36 |
-| Code-derived | The checkout contains relevant implementation, a test harness or a conditional dependency decision. The full acceptance check remains open. | 217 |
+| Observed in tests | An automated check exercised the behavior described in the evidence column. Device and visual signoff can still be outstanding. | 39 |
+| Code-derived | The checkout contains relevant implementation, a test harness or a conditional dependency decision. The full acceptance check remains open. | 214 |
 | Fixture prepared | A disposable fixture exists for comparison. The rendered baseline and candidate still need review. | 13 |
 | Proposed | The acceptance check remains open. Some supporting behavior may already exist. | 49 |
  
 ## Release evidence
+
+- November 29 checkout from 60fdf54. Four focused suites passed 77 checks. The 23 previously affected suites ran with three-second test and hook timeouts and returned 91 passes, 95 failures and two skips. Packaged startup reached the loopback bind and failed with EPERM. Live Dia, native focus, VoiceOver, the 320 px full-window comparison and 200% text remain open.
 
 - The synthetic fixture has 48 contacts, two group densities, two saved views, two distinct drafts and a customized Writing document. Two seeds produced SHA-256 ba863028ce09ffa3a2b8893f8fa624956feecd1b40e2b4ef6a319ad267295226.
 - The production web build, TypeScript and ESLint passed. The latest checkout run covered all 334 test files in two groups. Outside the 23 suites previously affected by server startup, 2,026 tests passed and three were skipped. Within those 23 suites, 91 passed, 95 failed and two were skipped. That group used three-second test and setup timeouts after the local listener was denied. The packaged workflow and archive rehearsals ran separately.
@@ -132,9 +134,9 @@ Updated November 28, 2026. The release is pending. The source plan contains 315 
 | WV-082 | Announce loading once per meaningful operation. | Type five characters quickly and listen for one coherent status. | Code-derived | src/crm/client.ts and PeopleWorkspace.tsx separate request scope, previous results and initial loading. Check the named failure on the relevant surface. |
 | WV-083 | Delay optional spinners for fast operations as a measured experiment. | Compare a 50 ms response with a 700 ms response in a recording. | Proposed | Open |
 | WV-084 | Use determinate progress when a file total is known. | Report completed files out of total and finish at the correct count. | Proposed | Open |
-| WV-085 | Show the failed action beside the affected item. | Simulate one failed attachment among three and identify it without opening a log. | Code-derived | src/crm/client.ts and PeopleWorkspace.tsx separate request scope, previous results and initial loading. Check the named failure on the relevant surface. |
+| WV-085 | Show the failed action beside the affected item. | Simulate one failed attachment among three and identify it without opening a log. | Observed in tests | One of three originals failed in the mounted capture panel. The Retry control named two.txt and the same row showed the injected Disk full error. |
 | WV-086 | Keep editor text selectable during recoverable errors. | Copy the exact draft after a simulated storage failure. | Code-derived | src/crm/client.ts and PeopleWorkspace.tsx separate request scope, previous results and initial loading. Check the named failure on the relevant surface. |
-| WV-087 | Provide a retry control beside the error. | Two rapid retry clicks must result in one successful write. | Code-derived | src/crm/client.ts and PeopleWorkspace.tsx separate request scope, previous results and initial loading. Check the named failure on the relevant surface. |
+| WV-087 | Provide a retry control beside the error. | Two rapid retry clicks must result in one successful write. | Observed in tests | Two clicks on the same Retry control produced one additional blob write. The original note held all three files once. A session test also compared same-name file contents after a different draft was saved. |
 | WV-088 | Keep cancellation distinct from deletion. | Cancel an import and report which originals have already been retained. | Proposed | Open |
 | WV-089 | Use past tense only after a durable success. | Force a write failure and verify Saved never appears for that operation. | Proposed | Open |
 | WV-090 | Retain the original error until the relevant action recovers or is dismissed. | An unrelated refresh should not erase a failed-save message. | Code-derived | src/crm/client.ts and PeopleWorkspace.tsx separate request scope, previous results and initial loading. Check the named failure on the relevant surface. |
@@ -210,7 +212,7 @@ Updated November 28, 2026. The release is pending. The source plan contains 315 
 | WV-140 | Summarize dependent links affected by the merge. | Compare the preview count with fixture memberships and employment records. | Observed in tests | tests/crm/workspaceUi.test.tsx compares conflicting domains, switches survivor and verifies the command. tests/crm/store.test.ts checks affected records, merge and undo. |
 | WV-141 | Use an explicit confirmation verb that states the number of records. | A three-company merge ends with Merge 3 companies. | Observed in tests | tests/crm/workspaceUi.test.tsx compares conflicting domains, switches survivor and verifies the command. tests/crm/store.test.ts checks affected records, merge and undo. |
 | WV-142 | Keep double submission from creating multiple merges. | Click twice and check one history entry and one result. | Observed in tests | Two clicks in the mounted confirmation dialog produced one merge command, one undoable merge and one visible company. Undo restored both companies and the original contact and note links after SQLite reopened. |
-| WV-143 | Handle a revision change between preview and submit. | Leave the review open with an explanation and refreshed differences. | Code-derived | Company picker, merge preview, revision checks, Trash and field validation are in the checkout. Rehearse the named flow with the packaged UI. |
+| WV-143 | Handle a revision change between preview and submit. | Leave the review open with an explanation and refreshed differences. | Observed in tests | The mounted SQLite-backed dialog received a 409 after a concurrent domain edit, showed the updated domain and asked for confirmation. Both records remained until the second confirmation. Undo restored the edited domain. |
 | WV-144 | Make undo availability and its conditions visible. | Simulate a subsequent edit and verify the UI explains the available recovery. | Code-derived | Company picker, merge preview, revision checks, Trash and field validation are in the checkout. Rehearse the named flow with the packaged UI. |
 | WV-145 | Show company logo upload progress in its original frame. | The profile heading should remain fixed while uploading. | Code-derived | CompanyPortraitEditor shows reading and saving within the existing control and cancels stale presentation updates if the record changes. |
 | WV-146 | Keep field-level validation next to the failed control. | A malformed URL highlights the URL field and preserves all other edits. | Code-derived | Company picker, merge preview, revision checks, Trash and field validation are in the checkout. Rehearse the named flow with the packaged UI. |

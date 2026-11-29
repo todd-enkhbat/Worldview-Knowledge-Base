@@ -28,7 +28,7 @@ function open(): Promise<IDBPDatabase | null> {
     .then(async (d) => {
       // Drop what has waited too long.
       const cutoff = Date.now() - TTL_MS
-      for (const row of (await d.getAll(STORE)) as Row[]) if (row.at < cutoff) await d.delete(STORE, row.name)
+      for (const row of (await d.getAll(STORE)) as Row[]) if (typeof row.name === 'string' && row.at < cutoff) await d.delete(STORE, row.name)
       return d
     })
     .catch(() => null)
@@ -64,4 +64,31 @@ export async function findOriginal(name: string): Promise<File | undefined> {
 /** Test hook: forget the in-memory copies (as a reload would). */
 export function _forgetMemoryForTests(): void {
   memory.clear()
+  retryFiles.clear()
+}
+
+// A failed capture owns its original by receipt. Two files can have identical names.
+const retryFiles = new Map<string, Blob>()
+const retryKey = (id: string) => ['capture-original', id]
+
+export async function rememberRetryOriginal(id: string, file: Blob): Promise<boolean> {
+  retryFiles.set(id, file)
+  const d = await open()
+  if (!d) return false
+  try {
+    await d.put(STORE, { name: retryKey(id), file, at: Date.now() })
+    return true
+  } catch { return false }
+}
+
+export async function findRetryOriginal(id: string): Promise<Blob | undefined> {
+  const file = retryFiles.get(id)
+  if (file) return file
+  const row = await (await open())?.get(STORE, retryKey(id))
+  return row?.file
+}
+
+export async function forgetRetryOriginal(id: string): Promise<void> {
+  retryFiles.delete(id)
+  await (await open())?.delete(STORE, retryKey(id)).catch(() => {})
 }

@@ -992,7 +992,7 @@ export function unlink(a: string, b: string, kind?: LinkKind): Promise<NodeRecor
  * text files are stored as-is. Blobs are written first and removed again if the record
  * update fails, so no orphan survives a failed attach.
  */
-export function addAttachment(nodeId: string, file: Blob, name?: string, opts: { shouldWrite?: () => boolean } = {}): Promise<Attachment> {
+export function addAttachment(nodeId: string, file: Blob, name?: string, opts: { shouldWrite?: () => boolean; attachmentId?: string } = {}): Promise<Attachment> {
   const expectedStore = repo().store
   const expectedGeneration = replacementGeneration
   return run(async () => {
@@ -1000,30 +1000,50 @@ export function addAttachment(nodeId: string, file: Blob, name?: string, opts: {
     requireWriter()
     const { store, now: clock } = repo()
     const now = clock()
-    const prev = findLive(nodeId)
+    const local = findLive(nodeId)
+    const prev = opts.attachmentId ? await store.getNode(nodeId) : local
+    if (!prev || prev.deletedAt !== null) throw new Error('The saved record is unavailable. Restore it before retrying the attachment.')
+    const existing = opts.attachmentId && prev.attachments.find(item => item.id === opts.attachmentId)
+    if (existing) {
+      useWorld.getState().upsertLocal(prev)
+      return existing
+    }
     if (file.size > MAX_ATTACHMENT_BYTES) throw new Error(`Attachments are limited to ${MAX_ATTACHMENT_BYTES >> 20} MB`)
     const displayName = cleanFileName(name ?? (file as Partial<File>).name)
     const { mime, kind } = await sniffBlob(file, displayName)
 
-    const blobId = crypto.randomUUID()
+    const blobId = opts.attachmentId ?? crypto.randomUUID()
     const meta: AssetMeta = { id: blobId, kind, mime, bytes: file.size, createdAt: now, nodeId }
     const thumb = kind === 'image' ? await makeThumbnail(file) : null
-    const attachment: Attachment = { id: crypto.randomUUID(), kind, name: displayName, mime, bytes: file.size, blobId, createdAt: now }
+    const attachment: Attachment = { id: opts.attachmentId ?? crypto.randomUUID(), kind, name: displayName, mime, bytes: file.size, blobId, createdAt: now }
     const written: string[] = []
+    let linking = false
     try {
-      await store.putBlob({ meta, data: file })
       written.push(blobId)
+      await store.putBlob({ meta, data: file })
       if (thumb) {
-        const thumbId = crypto.randomUUID()
+        const thumbId = opts.attachmentId ? opts.attachmentId + '-thumb' : crypto.randomUUID()
+        written.push(thumbId)
         await store.putBlob({
           meta: { id: thumbId, kind: 'image-thumb', mime: 'image/webp', bytes: thumb.size, createdAt: now, nodeId },
           data: thumb,
         })
-        written.push(thumbId)
         attachment.thumbBlobId = thumbId
       }
+      linking = true
       await putOne({ ...prev, attachments: [...prev.attachments, attachment], updatedAt: now })
     } catch (e) {
+      // A lost response can follow a durable link. Never remove its original.
+      if (linking) {
+        const durable = await store.getNode(nodeId)
+        const saved = durable?.attachments.find(item => item.id === attachment.id)
+        if (durable && saved) {
+          useWorld.getState().upsertLocal(durable)
+          emit({ type: 'nodes', ids: [nodeId] }, 'local')
+          emit({ type: 'assets', ids: written }, 'local')
+          return saved
+        }
+      }
       for (const id of written) await store.deleteBlob(id).catch(() => {})
       throw e
     }

@@ -87,3 +87,7 @@ A fresh production build produced the same 378 web file paths as the extracted Z
 | Writing export and passage return | The document tools produced a ZIP. Its editable JSON preserved the saved appearance and rich text. The HTML carried the chosen colors, monospace font category, 20 px size, 1.65 line height and 680 px width. The Markdown retained the Cyrillic text. Following the topic's backlink selected the marked second occurrence of an identical phrase. |
 
 The native review server still reports `listen EPERM` on the loopback address. Baseline and candidate screenshots, native focus, installed Dia integration and print/PDF typography remain open.
+
+## November 29 candidate
+
+The fresh 0.1.3 review ZIP with Reader 0.11.9 passed strict ad-hoc signature verification after extraction. All 1,149 compared files matched the packaging inputs. Seven packaged workflow suites passed 127 checks. Installed 0.1.2 and the candidate completed the disposable in-place upgrade and rollback and all four archive restore/reopen combinations. The Reader comparison exercised synthetic records in jsdom. Native startup stopped at the loopback bind with EPERM. Installed Dia capture, VoiceOver, native focus, 320 px and 200% text signoff remain open.

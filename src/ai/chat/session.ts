@@ -5,7 +5,7 @@ import { registerDevApi } from '../../app/devApi.ts'
 import { addAttachment, addNodes, getStore, isRepoReady, link, putWorldState, subscribeRepo, updateNode, useRepoStatus } from '../../data/repo.ts'
 import type { WorldStore } from '../../data/WorldStore.ts'
 import { recordUsage } from '../usage.ts'
-import { findOriginal, rememberOriginal } from './originals.ts'
+import { findOriginal, findRetryOriginal, forgetRetryOriginal, rememberOriginal, rememberRetryOriginal } from './originals.ts'
 import { citationAllowed, evidenceFilters, evidenceScope, proposalToDraft, readPassageForModel, readMemoryContextForModel, readRecord, searchPassagesForModel, searchWorld, stagedProposal, URL_RE, urlToIntake, type EvidenceCitation, type IntakeItem } from './apply.ts'
 import { TOOL_INPUTS, type AskUserInput, type ChatStreamEvent, type ProposedNote, type ReadRecordInput, type ToolName } from './protocol.ts'
 import { initializeKnowledge, useKnowledge } from '../../knowledge/index.ts'
@@ -44,6 +44,13 @@ interface PendingTool {
   isError?: boolean
 }
 
+interface AttachmentRetry {
+  id: string
+  nodeId: string
+  name: string
+  error: string
+}
+
 interface Persisted {
   history: MessageParam[]
   cards: Record<string, Card[]>
@@ -56,6 +63,7 @@ interface Persisted {
   /** Old local transcript stays visible when permissions or source scope changes. */
   modelHistoryStart: number
   evidenceBoundary: string
+  attachmentRetries: AttachmentRetry[]
 }
 
 export interface ChatState extends Persisted {
@@ -70,6 +78,7 @@ export interface ChatState extends Persisted {
   /** Tool calls from the last assistant turn that still need a result. */
   pending: PendingTool[]
   staged: IntakeItem[]
+  retryingAttachments: string[]
   intakeBusy: boolean
   usage: { input: number; output: number; cacheRead: number }
 }
@@ -77,7 +86,7 @@ export interface ChatState extends Persisted {
 const KV = 'chat.v1'
 const AUTO_TURNS = 6
 
-const empty: Persisted = { history: [], cards: {}, asks: {}, laterKept: [], contextDay: null, model: null, citations: {}, modelHistoryStart: 0, evidenceBoundary: '' }
+const empty: Persisted = { history: [], cards: {}, asks: {}, laterKept: [], contextDay: null, model: null, citations: {}, modelHistoryStart: 0, evidenceBoundary: '', attachmentRetries: [] }
 
 export const useChat = create<ChatState>()(() => ({
   ...empty,
@@ -89,6 +98,7 @@ export const useChat = create<ChatState>()(() => ({
   error: null,
   pending: [],
   staged: [],
+  retryingAttachments: [],
   intakeBusy: false,
   usage: { input: 0, output: 0, cacheRead: 0 },
 }))
@@ -178,7 +188,7 @@ function invalidateChat(preserveStaged = false): void {
   loadedStore = null
   statusRequest = null
   const staged = preserveStaged ? useChat.getState().staged : []
-  useChat.setState({ ...empty, cloudAi: 'unknown', loaded: false, pending: [], staged, intakeBusy: false, live: '', toolHint: null, error: null, busy: false, usage: { input: 0, output: 0, cacheRead: 0 } })
+  useChat.setState({ ...empty, cloudAi: 'unknown', loaded: false, pending: [], staged, retryingAttachments: [], intakeBusy: false, live: '', toolHint: null, error: null, busy: false, usage: { input: 0, output: 0, cacheRead: 0 } })
 }
 
 const unsubscribeTranscript = subscribeRepo((change, origin) => {
@@ -205,6 +215,7 @@ function save(scope = currentScope()): void {
     citations: s.citations,
     modelHistoryStart: s.modelHistoryStart,
     evidenceBoundary: s.evidenceBoundary,
+    attachmentRetries: s.attachmentRetries,
     pending: s.pending,
   }
   // The repository queue also owns backups and closeRepo, so neither can overtake a
@@ -227,7 +238,9 @@ export async function loadChat(): Promise<void> {
   const history = data?.history ?? []
   const citations = data?.citations && typeof data.citations === 'object' && !Array.isArray(data.citations) ? Object.fromEntries(Object.entries(data.citations).filter(([url, citation]) => citation && typeof citation === 'object' && citation.citationUrl === url && url.startsWith('#/library?') && typeof citation.title === 'string').slice(-1000)) : {}
   const modelHistoryStart = Number.isInteger(data?.modelHistoryStart) ? Math.max(0, Math.min(history.length, data!.modelHistoryStart)) : 0
-  useChat.setState({ ...empty, ...(data ?? {}), history, citations, modelHistoryStart, evidenceBoundary: typeof data?.evidenceBoundary === 'string' ? data.evidenceBoundary : '', pending: data?.pending ?? [], loaded: true })
+  const attachmentRetries = Array.isArray(data?.attachmentRetries) ? data.attachmentRetries.filter(item =>
+    item && typeof item.id === 'string' && typeof item.nodeId === 'string' && typeof item.name === 'string' && typeof item.error === 'string') : []
+  useChat.setState({ ...empty, ...(data ?? {}), history, citations, attachmentRetries, modelHistoryStart, evidenceBoundary: typeof data?.evidenceBoundary === 'string' ? data.evidenceBoundary : '', pending: data?.pending ?? [], loaded: true })
   loadedStore = target
 }
 
@@ -613,7 +626,7 @@ async function keepCards(toolId: string, keys: readonly string[]): Promise<void>
       const { found, missing } = await originalsFor(c.note)
       if (!scopeCurrent(scope)) return
       const failed = [...missing]
-      for (const f of found) { if (!scopeCurrent(scope)) return; await addAttachment(id, f, f.name).catch(() => failed.push(f.name)) }
+      for (const f of found) { if (!scopeCurrent(scope)) return; await attachCaptureOriginal(scope, id, f) }
       if (!scopeCurrent(scope)) return
       setCard(toolId, c.key, { status: 'kept', id, error: failed.length ? `Not attached (add ${failed.length === 1 ? 'it' : 'them'} again): ${failed.join(', ')}` : undefined })
     } catch (e) {
@@ -642,7 +655,7 @@ async function keepCards(toolId: string, keys: readonly string[]): Promise<void>
     const { found, missing } = await originalsFor(c.note)
     if (!scopeCurrent(scope)) return
     const failed: string[] = [...missing]
-    for (const f of found) { if (!scopeCurrent(scope)) return; await addAttachment(id, f, f.name).catch(() => failed.push(f.name)) }
+    for (const f of found) { if (!scopeCurrent(scope)) return; await attachCaptureOriginal(scope, id, f) }
     if (!scopeCurrent(scope)) return
     setCard(toolId, c.key, {
       status: 'kept',
@@ -702,6 +715,55 @@ export function unstage(index: number): void {
   useChat.setState((st) => ({ staged: st.staged.filter((_, i) => i !== index) }))
 }
 
+async function attachCaptureOriginal(scope: ChatScope, nodeId: string, file: File): Promise<void> {
+  const id = crypto.randomUUID()
+  try {
+    await addAttachment(nodeId, file, file.name, { attachmentId: id, shouldWrite: () => scopeCurrent(scope) })
+  } catch (cause) {
+    if (!scopeCurrent(scope)) return
+    const cached = await rememberRetryOriginal(id, file)
+    if (!scopeCurrent(scope)) { await forgetRetryOriginal(id); return }
+    const error = (cause instanceof Error ? cause.message : String(cause)) + (cached ? '' : ' Keep this window open to retry.')
+    useChat.setState(s => ({ attachmentRetries: [...s.attachmentRetries, { id, nodeId, name: file.name, error }] }))
+    save(scope)
+  }
+}
+
+export async function retryCaptureAttachment(id: string): Promise<void> {
+  const scope = currentScope()
+  const state = useChat.getState()
+  const receipt = state.attachmentRetries.find(item => item.id === id)
+  if (!scope || !receipt || state.retryingAttachments.includes(id) || !useRepoStatus.getState().writer) return
+  useChat.setState({ retryingAttachments: [...state.retryingAttachments, id] })
+  try {
+    const file = await findRetryOriginal(id)
+    if (!scopeCurrent(scope)) return
+    if (!file) throw new Error('The original is unavailable on this device. Open the saved record to attach it again.')
+    await addAttachment(receipt.nodeId, file, receipt.name, { attachmentId: id, shouldWrite: () => scopeCurrent(scope) })
+    if (!scopeCurrent(scope)) return
+    useChat.setState(s => ({ attachmentRetries: s.attachmentRetries.filter(item => item.id !== id) }))
+    save(scope)
+    await forgetRetryOriginal(id)
+  } catch (cause) {
+    if (scopeCurrent(scope)) {
+      const error = cause instanceof Error ? cause.message : String(cause)
+      useChat.setState(s => ({ attachmentRetries: s.attachmentRetries.map(item => item.id === id ? { ...item, error } : item) }))
+      save(scope)
+    }
+  } finally {
+    if (scopeCurrent(scope)) useChat.setState(s => ({ retryingAttachments: s.retryingAttachments.filter(key => key !== id) }))
+  }
+}
+
+export function dismissAttachmentRetry(id: string): void {
+  const scope = currentScope()
+  const state = useChat.getState()
+  if (!scope || !useRepoStatus.getState().writer || state.retryingAttachments.includes(id) || !state.attachmentRetries.some(item => item.id === id)) return
+  useChat.setState({ attachmentRetries: state.attachmentRetries.filter(item => item.id !== id) })
+  save(scope)
+  void forgetRetryOriginal(id)
+}
+
 /**
  * Keep the staged files and links as notes as they are, one each, without Claude (nothing is
  * sent anywhere). One undoable step; the originals are attached. Returns how many were kept.
@@ -716,28 +778,26 @@ export async function keepStaged(): Promise<number> {
     const note = stagedProposal(item, `s${k}`, now)
     return note ? [{ item, note, id: crypto.randomUUID() }] : []
   })
-  if (!settings || !kept.length) return 0
-  useChat.setState({ error: null })
+  if (!settings || !kept.length || useChat.getState().busy) return 0
+  useChat.setState({ busy: true, error: null })
   try {
     const drafts = kept.map((k) => proposalToDraft(k.note, k.id, new Map(), settings, now, 'none'))
     await addNodes(drafts, { label: drafts.length === 1 ? `Kept ${drafts[0].title}` : `Kept ${drafts.length} files` })
     if (!scopeCurrent(scope)) return 0
+    for (const k of kept) {
+      if (!scopeCurrent(scope)) return 0
+      if (k.item.file) await attachCaptureOriginal(scope, k.id, k.item.file)
+    }
+    if (!scopeCurrent(scope)) return 0
+    const done = new Set(kept.map(k => k.item))
+    useChat.setState(st => ({ staged: st.staged.filter(item => !done.has(item)) }))
+    return kept.length
   } catch (e) {
     if (scopeCurrent(scope)) useChat.setState({ error: e instanceof Error ? e.message : String(e) })
     return 0
+  } finally {
+    if (scopeCurrent(scope)) useChat.setState({ busy: false })
   }
-  const failed: string[] = []
-  for (const k of kept) {
-    if (!scopeCurrent(scope)) return 0
-    if (k.item.file) await addAttachment(k.id, k.item.file, k.item.file.name).catch(() => failed.push(k.item.name))
-  }
-  if (!scopeCurrent(scope)) return 0
-  const done = new Set(kept.map((k) => k.item))
-  useChat.setState((st) => ({
-    staged: st.staged.filter((i) => !done.has(i)),
-    error: failed.length ? `Not attached (add ${failed.length === 1 ? 'it' : 'them'} again): ${failed.join(', ')}` : null,
-  }))
-  return kept.length
 }
 
 /** A deliberate local capture: preserve the user's words and originals without an AI request. */
@@ -772,17 +832,13 @@ export async function saveThought(text: string, opts: { reflection?: boolean } =
     const draft = proposalToDraft(proposal, id, new Map(), settings, now, 'none')
     await addNodes([draft], { label: opts.reflection ? 'Saved daily reflection' : 'Saved thought' })
     if (!scopeCurrent(scope)) return null
-    const failed = new Set<IntakeItem>()
     for (const item of staged) {
       if (!scopeCurrent(scope)) return null
-      if (item.file) {
-        try { await addAttachment(id, item.file, item.file.name) } catch { failed.add(item) }
-      }
+      if (item.file) await attachCaptureOriginal(scope, id, item.file)
     }
     if (!scopeCurrent(scope)) return null
     useChat.setState((st) => ({
-      staged: st.staged.filter((item) => !staged.includes(item) || failed.has(item)),
-      error: failed.size ? 'Your thought was saved. Some files could not be attached; they are still staged so you can try again.' : null,
+      staged: st.staged.filter(item => !staged.includes(item)),
       laterKept: [...st.laterKept, `${title} (${id})`],
     }))
     save(scope)

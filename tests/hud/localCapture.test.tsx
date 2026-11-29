@@ -68,6 +68,29 @@ it('shows local capture, preserves old conversations and saves words with their 
   expect(fetcher.mock.calls.every((call) => String(call[0]) === '/api/ai/status')).toBe(true)
 })
 
+it('names the failed original and retries two clicks against the same captured note', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ configured: false }))
+  const store = getStore(), put = store.putBlob.bind(store)
+  const write = vi.spyOn(store, 'putBlob').mockImplementationOnce(put).mockRejectedValueOnce(new Error('Disk full')).mockImplementation(put)
+  for (const name of ['one.txt', 'two.txt', 'three.txt']) {
+    const bytes = new TextEncoder().encode(name)
+    const file = new File([bytes], name)
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer })
+    stage([{ name, file, bytes: file.size, kind: 'text', blocks: [] }])
+  }
+  await act(async () => root!.render(<Chat embedded />))
+  await type('Keep the originals')
+  await act(async () => button('Save thought').click())
+  const retry = host!.querySelector<HTMLButtonElement>('[aria-label="Retry attaching two.txt"]')!
+  expect(retry.parentElement?.textContent).toContain('Disk full')
+  const [record] = useWorld.getState().nodes.values()
+  await act(async () => { retry.click(); retry.click() })
+  expect(write).toHaveBeenCalledTimes(4)
+  expect((await store.getNode(record.id))!.attachments.map(a => a.name)).toEqual(['one.txt', 'three.txt', 'two.txt'])
+  expect(useWorld.getState().nodes.size).toBe(1)
+  expect(host!.querySelector('[aria-label="Retry attaching two.txt"]')).toBeNull()
+})
+
 it('saves by Cmd/Ctrl+Enter when local status cannot be reached, without exposing a paid send action', async () => {
   const fetcher = vi.fn(async (_url: string) => { throw new Error('Local status unavailable') }); vi.stubGlobal('fetch', fetcher)
   await act(async () => root!.render(<Chat embedded />))
