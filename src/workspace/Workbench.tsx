@@ -7,7 +7,7 @@ import '../study/enki-todos.css'
 import './workspace-spacing.css'
 import { StudyDesk } from '../study/StudyDesk.tsx'
 import { Activity, lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { Quotes, ArrowUpRight, CaretDown, FunnelSimple, Microphone, List, Moon, SidebarSimple, BookOpen, Books, CaretLeft, ChatCircle, Check, CheckSquare, ClockCounterClockwise, DownloadSimple, FileText, FolderOpen, GearSix, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, UploadSimple, Trash as TrashIcon, X, Briefcase, ClipboardText, Toolbox, Translate, Users } from '@phosphor-icons/react'
+import { Quotes, ArrowUpRight, CaretDown, FunnelSimple, Microphone, List, Moon, SidebarSimple, BookOpen, Books, CaretLeft, ChatCircle, Check, CheckSquare, ClockCounterClockwise, DownloadSimple, FileText, FolderOpen, GearSix, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, UploadSimple, Trash as TrashIcon, X, Briefcase, ClipboardText, Toolbox, Translate } from '@phosphor-icons/react'
 import { useApp, useWorld } from '../app/store.ts'
 import { refreshCloudAiStatus, useChat } from '../ai/chat/session.ts'
 import { trapKeys } from '../hud/DurabilityKit.tsx'
@@ -80,15 +80,15 @@ function openSettings() {
   useApp.getState().togglePanel('settings', true)
 }
 
-const SECTIONS: { id: WorkspaceSection; label: string; icon: typeof Sun; description: string }[] = [
-  { id: 'today', label: 'Today', icon: Sun, description: 'Capture a thought. Pick up a thread.' },
-  { id: 'todos', label: 'To-do', icon: CheckSquare, description: 'Your tasks and lists, shared with the reader.' },
-  { id: 'write', label: 'Writing studio', icon: PencilSimple, description: 'A page for your own words, in your own style.' },
-  { id: 'search', label: 'Search & ask', icon: MagnifyingGlass, description: 'Find the passage. Follow the evidence.' },
-  { id: 'library', label: 'Library', icon: FolderOpen, description: 'Your original words and sources, in context.' },
-  { id: 'bookshelf', label: 'Bookshelf', icon: Books, description: 'Books, articles, recommendations, and your reading life.' },
+const SECTIONS: { id: WorkspaceSection; label: string; icon: typeof Sun | string; description: string }[] = [
+  { id: 'today', label: 'Today', icon: '☀️', description: 'Capture a thought. Pick up a thread.' },
+  { id: 'todos', label: 'To-do', icon: '✅', description: 'Your tasks and lists, shared with the reader.' },
+  { id: 'write', label: 'Writing studio', icon: '✍️', description: 'A page for your own words, in your own style.' },
+  { id: 'search', label: 'Search & ask', icon: '🔎', description: 'Find the passage. Follow the evidence.' },
+  { id: 'library', label: 'Library', icon: '🗂️', description: 'Your original words and sources, in context.' },
+  { id: 'bookshelf', label: 'Bookshelf', icon: '📚', description: 'Books, articles, recommendations, and your reading life.' },
   { id: 'quotes', label: 'Quotes', icon: Quotes, description: 'Passages you kept and where to find them.' },
-  { id: 'people', label: 'People', icon: Users, description: 'People, conversations and the context that connects them.' },
+  { id: 'people', label: 'People', icon: '👥', description: 'People, conversations and the context that connects them.' },
   { id: 'maps', label: 'Maps', icon: MapTrifold, description: 'Browse places, visits, photos and people by location.' },
   { id: 'graph', label: 'Knowledge graph', icon: TreeStructure, description: 'Follow a connection. Build your own understanding.' },
   { id: 'topics', label: 'Projects & topics', icon: FolderOpen, description: 'Resume an investigation and follow the subjects that connect your record.' },
@@ -302,7 +302,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
     const { icon: Icon } = item
     const label = sidebarLabel(id)
     return <a key={id} href={`#/${id}`} title={collapsed && !compact ? label : undefined} onClick={() => setNavigationOpen(false)} aria-label={id === 'review' && reviewCount > 0 ? `${label} ${reviewCount} pending` : label} aria-current={section === id ? 'page' : undefined}>
-      <Icon className="knowledge-rail-icon" size={18} aria-hidden="true" />
+      {typeof Icon === 'string' ? <span className="knowledge-rail-icon knowledge-nav-emoji" aria-hidden="true">{Icon}</span> : <Icon className="knowledge-rail-icon" size={18} aria-hidden="true" />}
       <span>{label}</span>
       {id === 'review' && reviewCount > 0 && <small aria-hidden="true"> {reviewCount}</small>}
     </a>

@@ -88,3 +88,5 @@
 @media (max-width: 520px) { .maintained-detail { max-width: 100%; } .maintained-selected-evidence { align-items: stretch; flex-direction: column; } .maintained-selected-evidence select { width: 100%; } .maintained-page-list { grid-template-columns: 1fr; } }
 
 @media (pointer: coarse) { .maintained-knowledge button { min-height: 44px; } }
+
+.maintained-page-list li > button > span { color: var(--kb-text); }
