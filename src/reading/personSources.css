@@ -18,3 +18,7 @@
 .thinker-notebook p { white-space:pre-wrap; }
 .thinker-notebook label { display:grid;gap:.3rem;margin-bottom:.6rem; }
 .thinker-notebook textarea,.thinker-notebook input { min-width:0;width:100%;box-sizing:border-box; }
+.thinker-notebook .profile-mention { color:#123e84;background:#e2eeff;border-radius:.2em;padding-inline:.12em; }
+.thinker-notebook .is-linked-note { border-inline-start:3px solid #5285cb; }
+.thinker-notebook .note-thinkers { display:flex;flex-direction:column;align-items:stretch;max-height:13rem;overflow:auto; }
+.note-thinkers [aria-selected=true] { outline:2px solid var(--kb-accent);outline-offset:-2px; }

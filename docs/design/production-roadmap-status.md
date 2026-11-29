@@ -12,6 +12,8 @@ Automatic author portraits were verified against live Wikimedia in a disposable 
 
 Editable thinker profiles were verified in Electron. From a writing mention, Hannah Arendt’s profile saved a personal note and a relationship to a newly created Edmund Husserl profile. Both persisted after reload. Editing the relationship on Husserl’s page updated the text on Arendt’s page. The reading suites passed all 253 tests.
 
+In Electron, a note on Hannah Arendt’s profile selected Edmund Husserl from the @@ picker with Enter. The saved name opened Husserl’s profile with the connecting note highlighted. The backlink survived reload, returned to Arendt’s original note, and disappeared when the mention was edited out. Picker screenshots at 320 and 1280 pixels are in `data/design-review/run-15mgTS`.
+
 | Evidence | Meaning | Items |
 | --- | --- | ---: |
 | Observed in package | The release app, its packaged web/runtime files, or the installed Dia Reader exercised the stated behavior on a disposable workspace. | 37 |

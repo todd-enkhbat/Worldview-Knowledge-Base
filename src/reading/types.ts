@@ -39,7 +39,8 @@ export interface ReadingSavedView {
   id: string; name: string; query: string; filter: string; folderId: string | null; topic: string
   view: 'grid' | 'list'; sort: 'modified' | 'opened' | 'title' | 'manual'; createdAt: number
 }
-export interface ReadingTopic { profileNotes?: {id:string; body:string}[]; connections?: {id:string; targetId:string; body:string}[]; portrait?: string; portraitSource?: string; skipPortraitLookup?: boolean; thinker?: true; id: string; name: string; createdAt: number; aliases?: string[]; updatedAt?: number }
+export interface NoteMention { start:number; end:number; name:string; targetId?:string }
+export interface ReadingTopic { profileNotes?: {id:string; body:string; mentions?: NoteMention[]}[]; connections?: {id:string; targetId:string; body:string}[]; portrait?: string; portraitSource?: string; skipPortraitLookup?: boolean; thinker?: true; id: string; name: string; createdAt: number; aliases?: string[]; updatedAt?: number }
 export interface ReadingEndpoint { kind: 'source' | 'topic'; id: string }
 export type ReadingRelation = 'related' | 'supports' | 'contradicts' | 'builds-on'
 export interface ReadingConnection { id: string; from: ReadingEndpoint; to: ReadingEndpoint; relation: ReadingRelation; createdAt: number }
