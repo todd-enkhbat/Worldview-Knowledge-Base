@@ -29,6 +29,6 @@ export interface WritingDocument {
   topicIds?: string[]
 }
 export interface WritingEdit { documentId: string; at: number; fields: string[] }
-export interface WritingSnapshot { schemaVersion: 1; revision: number; docs: WritingDocument[]; edits?: WritingEdit[] }
+export interface WritingSnapshot { chapterLists?: { bookId: string; names: string[] }[]; schemaVersion: 1; revision: number; docs: WritingDocument[]; edits?: WritingEdit[] }
 export type WritingDocumentPatch = Partial<Pick<WritingDocument, 'title' | 'subtitle' | 'byline' | 'format' | 'content' | 'applicationId' | 'chapter' | 'bookEditionId' | 'topicIds'>> & { appearance?: Partial<WritingAppearance> }
 export type CreateWritingInput = Partial<Pick<WritingDocument, 'title' | 'subtitle' | 'byline' | 'format' | 'content' | 'basedOnSourceId' | 'applicationId' | 'chapter' | 'bookEditionId' | 'topicIds'>> & { appearance?: Partial<WritingAppearance> }

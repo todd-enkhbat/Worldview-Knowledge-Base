@@ -122,8 +122,9 @@ export function decodeWriting(value: unknown): WritingSnapshot {
   const docs = value.docs.map(validateWritingDocument)
   if (new Set(docs.map((doc) => doc.id)).size !== docs.length) throw invalid()
   const edits = z.array(z.object({ documentId: id, at: timestamp, fields: z.array(z.string().min(1).max(80)).min(1).max(16) })).optional().safeParse(value.edits)
-  if (!edits.success) throw invalid()
-  return { schemaVersion: 1, revision: Number(value.revision), docs, ...(edits.data ? { edits: edits.data } : {}) }
+  const chapterLists = z.array(z.object({ bookId: id, names: z.array(z.string().min(1).max(500)) })).optional().safeParse(value.chapterLists)
+  if (!edits.success || !chapterLists.success) throw invalid()
+  return { schemaVersion: 1, revision: Number(value.revision), docs, chapterLists: chapterLists.data, ...(edits.data ? { edits: edits.data } : {}) }
 }
 export function writingFromPlainText(text: string): WritingNode { return validateWritingContent({ type: 'doc', content: text.split('\n\n').map((paragraph) => ({ type: 'paragraph', content: paragraph.split('\n').flatMap((line, index) => [...(index ? [{ type: 'hardBreak' }] : []), ...(line ? [{ type: 'text', text: line }] : [])]) })) }) }
 export function plainTextFromWriting(node: WritingNode): string {

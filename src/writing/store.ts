@@ -24,7 +24,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 const changed = () => new Error('The active workspace changed. Reopen this writing before saving.')
 const emptyCorpus = (): KnowledgeSnapshot => ({ schemaVersion: 1, revision: 0, sources: [], versions: [], passages: [], imports: [], jobs: [], proposals: [] })
 function publish(snapshot: WritingSnapshot) { useWriting.setState({ ...snapshot, loaded: true, error: null }) }
-export function resetWriting(): void { epoch++; queue = Promise.resolve(); boundStore = null; for (const stop of cleanup.splice(0)) stop(); useWriting.setState({ ...emptyWriting(), loaded: false, busy: false, error: null }) }
+export function resetWriting(): void { epoch++; queue = Promise.resolve(); boundStore = null; for (const stop of cleanup.splice(0)) stop(); useWriting.setState({ chapterLists: undefined, ...emptyWriting(), loaded: false, busy: false, error: null }) }
 export async function refreshWriting(): Promise<void> {
   if (!isRepoReady()) return
   if (boundStore !== getStore()) return initializeWriting()
@@ -39,7 +39,7 @@ export async function initializeWriting(): Promise<void> {
     resetWriting(); boundStore = store
     cleanup.push(subscribeRepo((change) => {
       if (!isRepoReady() || boundStore !== store || getStore() !== store) return
-      if (change.type === 'wipe' || change.type === 'import') { epoch++; queue = Promise.resolve(); useWriting.setState({ ...emptyWriting(), loaded: false, busy: false, error: null }) }
+      if (change.type === 'wipe' || change.type === 'import') { epoch++; queue = Promise.resolve(); useWriting.setState({ chapterLists: undefined, ...emptyWriting(), loaded: false, busy: false, error: null }) }
       if (change.type === 'wipe' || change.type === 'import' || change.type === 'kv' && change.keys.includes(WRITING_KV)) void refreshWriting().catch(() => {})
     }))
     cleanup.push(useRepoStatus.subscribe((status) => { if (!status.ready && boundStore === store) resetWriting() }))
@@ -77,6 +77,43 @@ export function newWritingDraft(input: CreateWritingInput = {}, id: string = cry
 async function ensureBook(scope: Scope, id: string) {
   const shelf = decodeBookshelf(await scope.store.getKv(BOOKSHELF_KV))
   if (!shelf.books.some(book => book.id === id && book.archivedAt === null)) throw new Error('This bookshelf edition is unavailable.')
+}
+export type ChapterChange = 'add' | 'rename' | 'delete' | 'up' | 'down'
+
+export function bookChapters(saved: string[], docs: WritingDocument[], bookId: string) {
+  return [...new Set([...saved, ...docs.filter(doc => doc.bookEditionId === bookId && !doc.archivedAt).map(doc => doc.chapter ?? '')])].filter(Boolean)
+}
+
+export function changeBookChapter(bookId: string, change: ChapterChange, chapter: string, input = '') {
+  return mutate(async (snapshot, _corpus, scope) => {
+    await ensureBook(scope, bookId)
+    const lists = snapshot.chapterLists ??= []
+    const list = lists.find(row => row.bookId === bookId) ?? { bookId, names: [] }
+    const names = bookChapters(list.names, snapshot.docs, bookId)
+    const index = names.indexOf(chapter), name = input.trim()
+    if (change !== 'add' && index < 0) throw Error('This chapter has changed. Choose it again.')
+    if (change === 'add' || change === 'rename') {
+      if (!name || name.length > 500) throw Error('Enter a chapter name of up to 500 characters.')
+      if (names.some((other, i) => (change === 'add' || i !== index) && other.toLowerCase() === name.toLowerCase())) throw Error('That chapter already exists.')
+      if (change === 'add') names.push(name)
+      else names[index] = name
+    } else if (change === 'delete') names.splice(index, 1)
+    else {
+      const to = index + (change === 'up' ? -1 : 1)
+      if (to >= 0 && to < names.length) [names[index], names[to]] = [names[to], names[index]]
+    }
+    if (change === 'rename' || change === 'delete') {
+      for (const doc of snapshot.docs) {
+        if (doc.bookEditionId !== bookId || doc.chapter !== chapter) continue
+        doc.chapter = change === 'delete' ? '' : name
+        doc.updatedAt = Math.max(Date.now(), doc.updatedAt + 1)
+        const edits = snapshot.edits ??= []
+        edits.push({ documentId: doc.id, at: doc.updatedAt, fields: ['chapter'] })
+      }
+    }
+    list.names = names
+    if (!lists.includes(list)) lists.push(list)
+  })
 }
 export function createWritingDocument(input: CreateWritingInput = {}, draftId?: string): Promise<WritingDocument> {
   return mutate(async (snapshot, corpus, scope) => {

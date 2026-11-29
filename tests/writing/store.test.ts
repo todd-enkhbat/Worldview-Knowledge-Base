@@ -8,7 +8,7 @@ import * as knowledge from '../../src/knowledge/index.ts'
 import type { KnowledgeSnapshot } from '../../src/knowledge/types.ts'
 import { captureArticle } from '../../src/reading/captureArticle.ts'
 import { createBook } from '../../src/bookshelf/store.ts'
-import { openConceptNote, restoreWritingPublishedVersion } from '../../src/writing/store.ts'
+import { changeBookChapter, openConceptNote, restoreWritingPublishedVersion } from '../../src/writing/store.ts'
 import { addHighlight, createTopic, initializeReading, resetReading, updateTopic, useReading } from '../../src/reading/store.ts'
 import { archiveWritingDocument, createWritingDocument, createWritingFromSource, decodeWriting, defaultWritingAppearance, duplicateWritingDocument, emptyWriting, initializeWriting, plainTextFromWriting, publishWritingDocument, refreshWriting, resetWriting, updateWritingDocument, useWriting, validateWritingContent, writingFromPlainText, WRITING_KV, type WritingSnapshot } from '../../src/writing/store.ts'
 
@@ -241,5 +241,21 @@ describe('edition and concept identity', () => {
     await expect(updateTopic(other.id, { name: 'Prudence', aliases: ['virtue'] })).rejects.toThrow(/already uses/)
     resetReading(); await initializeReading()
     expect(useReading.getState().topics.find(topic => topic.id === concept.id)?.aliases).toEqual(['Virtu','Virtue'])
+  })
+
+  it('organizes existing chapter notes by edition and retains empty chapters and writing', async () => {
+    await open()
+    const first = await createBook({ title: 'First edition' })
+    const second = await createBook({ title: 'Second edition' })
+    const note = await createWritingDocument({ bookEditionId: first.id, chapter: 'Labor', title: 'My notes' })
+    const other = await createWritingDocument({ bookEditionId: second.id, chapter: 'Labor' })
+    await changeBookChapter(first.id, 'add', '', 'Work')
+    await expect(changeBookChapter(first.id, 'add', '', 'work')).rejects.toThrow('already exists')
+    await changeBookChapter(first.id, 'up', 'Work')
+    await changeBookChapter(first.id, 'rename', 'Labor', 'Labor and life')
+    expect(useWriting.getState().chapterLists?.find(row => row.bookId === first.id)?.names).toEqual(['Work', 'Labor and life'])
+    await changeBookChapter(first.id, 'delete', 'Labor and life')
+    expect(useWriting.getState().docs.find(doc => doc.id === note.id)).toMatchObject({ chapter: '', title: 'My notes' })
+    expect(useWriting.getState().docs.find(doc => doc.id === other.id)?.chapter).toBe('Labor')
   })
 })

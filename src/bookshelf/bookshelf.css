@@ -480,3 +480,12 @@ dialog:has(.book-linked-writing[data-expanded=true]) .book-detail-content{width:
   .bookshelf-dialog[data-new] .book-stage-choice > div { grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; }
   .bookshelf-dialog[data-new] .book-stage-choice label span { flex-direction:column; justify-content:center; gap:1px; padding:4px 0; font-size:.83rem; }
 }
+
+.book-linked-writing .desk-chapter :is(button,summary) { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:6px 10px; border:1px solid var(--kb-line); border-radius:7px; background:var(--kb-panel); color:var(--kb-text); white-space:nowrap; cursor:pointer; }
+.book-linked-writing .desk-chapter .chapter-add { background:var(--kb-text); color:var(--kb-panel); }
+.book-linked-writing .desk-chapter button:disabled { opacity:.5; cursor:default; }
+.desk-chapter :is(label,select,input) { min-width:0; max-width:100%; }
+.desk-chapter .chapter-options div,.desk-chapter form.chapter-edit { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.chapter-options[open],.chapter-edit { flex-basis:100%; }
+.chapter-options[open] summary { margin-bottom:6px; }
+.desk-chapter .chapter-edit label { flex-wrap:wrap; }

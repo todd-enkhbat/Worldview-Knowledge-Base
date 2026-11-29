@@ -10,7 +10,7 @@ import { RichEditor } from '../writing/RichEditor.tsx'
 import { writingPassages, type ConceptTerm } from '../writing/concepts.ts'
 import { selectWritingPassage } from '../writing/passageNavigation.ts'
 import { linkSavedQuote, type QuoteSelection } from '../writing/quoteLink.ts'
-import { createWritingDocument, initializeWriting, newWritingDraft, useWriting, plainTextFromWriting, writingPublicationValue } from '../writing/store.ts'
+import { bookChapters, changeBookChapter, type ChapterChange, createWritingDocument, initializeWriting, newWritingDraft, useWriting, plainTextFromWriting, writingPublicationValue } from '../writing/store.ts'
 import type { WritingDocument, WritingNode } from '../writing/types.ts'
 import { useWritingDraft } from '../writing/useWritingDraft.ts'
 import { bookHref } from './model.ts'
@@ -53,9 +53,13 @@ function NotebookSession({ book, hash, disabled, onCapture }: NotebookProps) {
   const versions = useKnowledge(state => state.versions)
   const linked = useMemo(() => docs.filter(doc => !doc.archivedAt && doc.bookEditionId === book.id).sort((a,b) => b.updatedAt - a.updatedAt), [docs, book.id])
   const [scratch, setScratch] = useState(() => freshNote(book))
-  const [chosenId, setChosenId] = useState(() => deskPref(book.id,'note',linked[0]?.id ?? scratch.id))
+  const [chosenId, setChosenId] = useState(() => {
+    const preferred = deskPref(book.id, 'note', '')
+    if (!preferred) return linked[0]?.id ?? scratch.id
+    return linked.find(doc => doc.id === preferred)?.id ?? linked.find(doc => (doc.chapter ?? '') === (scratch.chapter ?? ''))?.id ?? scratch.id
+  })
   const [listOpen, setListOpen] = useState(false), [read, setRead] = useState(false)
-  const [chapter,setChapter]=useState(()=>deskPref(book.id,'chapter','')), [naming,setNaming]=useState(false),[name,setName]=useState('')
+  const [chapter,setChapter]=useState(()=>deskPref(book.id,'chapter','')), [mode,setMode]=useState<'add'|'rename'|'delete'|null>(null),[name,setName]=useState('')
   const [expanded,setExpanded]=useState(false),[pane,setPane]=useState<'read'|'write'>('write'),[split,setSplit]=useState(()=>deskPref(book.id,'split',45))
   const flushActive = useRef<(() => Promise<void>) | null>(null)
   const [switching, setSwitching] = useState(false)
@@ -84,7 +88,33 @@ function NotebookSession({ book, hash, disabled, onCapture }: NotebookProps) {
   }
   const shownChapter=active.chapter??''
   useEffect(()=>{putDeskPref(book.id,'note',active.id);putDeskPref(book.id,'chapter',shownChapter)},[book.id,active.id,shownChapter])
-  const chapters=[...new Set([...linked.map(doc=>doc.chapter??''),chapter,shownChapter])].filter(Boolean)
+  const lists = useWriting(state => state.chapterLists)
+  const chapters = bookChapters(lists?.find(row => row.bookId === book.id)?.names ?? [], docs, book.id)
+  const [chapterError, setChapterError] = useState('')
+  const chapterSelect = useRef<HTMLSelectElement>(null)
+  async function change(action: ChapterChange) {
+    if (disabled || switching) return
+    setSwitching(true)
+    setChapterError('')
+    try {
+      await flushActive.current?.()
+      await changeBookChapter(book.id, action, shownChapter, name)
+      if (action === 'add' || action === 'rename' || action === 'delete') {
+        const nextChapter = action === 'delete' ? '' : name.trim()
+        const saved = action !== 'add' && useWriting.getState().docs.find(doc => doc.id === active.id)
+        const next = saved || freshNote(book, nextChapter)
+        if (!saved) setScratch(next)
+        setChapter(nextChapter)
+        setChosenId(next.id)
+        location.hash = bookHref(book.id, saved ? saved.id : undefined)
+      }
+      setMode(null)
+      setName('')
+      requestAnimationFrame(() => chapterSelect.current?.focus())
+    } catch (cause) {
+      setChapterError(cause instanceof Error ? cause.message : 'The chapter could not be saved.')
+    } finally { setSwitching(false) }
+  }
   return <section data-expanded={expanded} data-pane={pane} className="book-notebook book-linked-writing" aria-label="Reading notebook">
     <header className="book-notebook-bar">
       <div className="book-notebook-label"><Notebook size={18} aria-hidden="true" /><h3>Notebook</h3></div>
@@ -95,14 +125,30 @@ function NotebookSession({ book, hash, disabled, onCapture }: NotebookProps) {
         <button type="button" disabled={disabled || switching} onClick={() => void choose()}><Plus size={15} />New note</button>
       </div>
     </header>
-    <div className="desk-chapter"><label>Chapter <select aria-label="Active chapter" value={shownChapter} disabled={switching} onChange={e=>{const value=e.target.value;if(value==='__new'){setNaming(true);return}void choose(linked.find(d=>(d.chapter??'')===value),value)}}><option value="">Book notes</option>{chapters.map(c=><option key={c}>{c}</option>)}<option value="__new">New chapter…</option></select></label>
-      {naming&&<form onSubmit={e=>{e.preventDefault();if(name.trim()){void choose(linked.find(d=>d.chapter===name.trim()),name.trim());setNaming(false);setName('')}}}><input autoFocus aria-label="Chapter name" maxLength={500} value={name} onChange={e=>setName(e.target.value)} placeholder="Book I, Chapter 3"/><button>Add chapter</button></form>}
+    <div className="desk-chapter"><label>Chapter <select ref={chapterSelect} aria-label="Active chapter" value={shownChapter} disabled={switching} onChange={event => {
+      setMode(null); setChapterError('')
+      const value = event.target.value
+      void choose(linked.find(doc => (doc.chapter ?? '') === value), value)
+    }}><option value="">Book notes</option>{chapters.map(c => <option key={c}>{c}</option>)}</select></label>
+      <button type="button" className="chapter-add" disabled={disabled || switching} onClick={() => {setMode('add'); setName(''); setChapterError('')}}><Plus size={15} />Add chapter</button>
+      {shownChapter && <details className="chapter-options" key={shownChapter}><summary>Chapter options</summary><div>
+        <button type="button" disabled={disabled || switching} onClick={() => {setMode('rename'); setName(shownChapter); setChapterError('')}}>Rename chapter</button>
+        <button type="button" disabled={disabled || switching || chapters.indexOf(shownChapter) <= 0} onClick={() => void change('up')}>Move up</button>
+        <button type="button" disabled={disabled || switching || chapters.indexOf(shownChapter) >= chapters.length - 1} onClick={() => void change('down')}>Move down</button>
+        <button type="button" disabled={disabled || switching} onClick={() => {setMode('delete'); setChapterError('')}}>Delete chapter</button>
+      </div></details>}
+      {mode && <form key={mode} className="chapter-edit" onSubmit={event => {event.preventDefault(); void change(mode)}}>
+        {mode === 'delete' ? <p>Delete “{shownChapter}”? Its notes will move to Book notes.</p> : <label>Chapter name<input autoFocus maxLength={500} value={name} onChange={event => setName(event.target.value)} /></label>}
+        <button type="submit" disabled={disabled || switching || (mode !== 'delete' && !name.trim())}>{mode === 'delete' ? 'Confirm deletion' : mode === 'rename' ? 'Save name' : 'Create chapter'}</button>
+        <button type="button" disabled={switching} onClick={() => {setMode(null); setChapterError('')}}>Cancel</button>
+      </form>}
+      {chapterError && <p role="alert">{chapterError}</p>}
       {read&&version&&<><label className="desk-split">Text width <input type="range" min={25} max={70} value={split} onChange={e=>{setSplit(+e.target.value);putDeskPref(book.id,'split',+e.target.value)}}/></label><button className="desk-mobile-switch" onClick={()=>setPane(pane==='read'?'write':'read')}>{pane==='read'?'Write':'Read'}</button></>}
     </div>
     {missing && <p role="status">The linked note is unavailable in this edition.</p>}
     <div style={{'--desk-split':split+'%'} as React.CSSProperties} className={'book-notebook-spread' + (read && version ? ' is-reading' : '')}>
       {read && version && <Suspense fallback={<p role="status">Opening edition text…</p>}><BookReadingPane key={version.id} book={book} chapter={shownChapter} title={source.title} version={version} disabled={disabled} /></Suspense>}
-      <NoteEditor key={active.id} document={active} saved={linked.some(doc => doc.id === active.id)} book={book} disabled={disabled}
+      <NoteEditor key={active.id} document={active} saved={linked.some(doc => doc.id === active.id)} book={book} disabled={disabled || switching}
         chapters={chapters} terms={terms} hash={hash} flushActive={flushActive} onCopy={copy => { setChosenId(copy.id); location.hash = bookHref(book.id, copy.id) }} />
     </div>
     {linked.length > 0 && <div className="book-notebook-index">
