@@ -38,7 +38,7 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
       try {
         const topic = await saveThinker(person.fullName)
         if (editor.isDestroyed || !editor.isEditable || JSON.stringify(mentionQuery(editor)) !== JSON.stringify(current)) return
-        editor.chain().focus().insertContentAt({ from: current.from, to: current.to }, [{ type: 'writingTopicLink', attrs: { topicId: topic.id, label: topic.name, thinker: true } }, { type: 'text', text: ' ' }]).run()
+        editor.chain().focus().insertContentAt({ from: current.from, to: current.to }, [{ type: 'writingTopicLink', attrs: { topicId: topic.id, label: topic.name, thinker: true, mentionId: crypto.randomUUID() } }, { type: 'text', text: ' ' }]).run()
         setQuery(null)
       } catch { setThinkerError('Could not save this thinker. Choose the name again to retry.') }
       finally { inserting.current = false }

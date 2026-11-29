@@ -8,18 +8,19 @@ import { usePersonalLibrary } from './personalLibrary.ts'
 import { updateTopic, useReading } from './store.ts'
 import type { CanonicalTopic } from './topics.ts'
 
-type Filter = 'all' | 'note' | 'quote'
+type Filter = 'writing' | 'all' | 'note' | 'quote'
 const when = (value: number) => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 function ReferenceRow({ reference }: { reference: ConceptReference }) {
   const [first, ...rest] = reference.excerpts
+  const chapterAsTitle = first.relation === 'Thinker mention' && reference.detail.startsWith('Reading note · ') && reference.title.trim() === first.text.trim()
   const quoted = reference.kind === 'quote' || first.relation === 'Quoted in this note'
   const Icon = reference.kind === 'quote' ? Quotes : BookOpen
   return <article className="concept-reference">
     <a href={first.href} className="concept-reference-main">
       <Icon size={19} aria-hidden="true" />
-      <div><div className="concept-reference-heading"><strong>{reference.title}</strong><ArrowUpRight size={14} aria-hidden="true" /></div>
-        <small>{reference.detail}</small>
-        {quoted ? <blockquote>{first.text}</blockquote> : first.text.trim() !== reference.title.trim() && <p>{first.text}</p>}
+      <div><div className="concept-reference-heading"><strong>{chapterAsTitle ? reference.detail.slice('Reading note · '.length) : reference.title}</strong><ArrowUpRight size={14} aria-hidden="true" /></div>
+        <small>{chapterAsTitle ? 'Chapter note' : reference.detail}</small>
+        {quoted ? <blockquote>{first.text}</blockquote> : (chapterAsTitle || first.text.trim() !== reference.title.trim()) && <p>{first.text}</p>}
         <footer><span>{first.relation}</span><time dateTime={new Date(reference.at).toISOString()}>{when(reference.at)}</time></footer>
       </div>
     </a>
@@ -37,9 +38,13 @@ export function TopicPassages({ topic, topics, writable }: { topic: CanonicalTop
   const { items, notes, highlights, pdfHighlights } = reading
   const references = useMemo(() => conceptReferences(topic, topics, { docs: writings, sources, nodes, versions, books, quotes: quotes.library.quotes, reading: { items, notes, highlights, pdfHighlights } }),
     [topic, topics, writings, sources, nodes, versions, books, quotes.library.quotes, items, notes, highlights, pdfHighlights])
+  const writing = references.flatMap(reference => {
+    const excerpts = reference.excerpts.filter(p => p.relation === 'Thinker mention')
+    return excerpts.length ? [{...reference,excerpts}] : []
+  })
   const noteCount = references.filter(ref => ref.kind === 'note').length
-  const options = [{ id: 'all', label: 'All', count: references.length }, { id: 'note', label: 'Notes', count: noteCount }, { id: 'quote', label: 'Quotes', count: references.length - noteCount }] as const
-  const visible = filter === 'all' ? references : references.filter(ref => ref.kind === filter)
+  const options = [{ id: 'all', label: 'All', count: references.length }, ...(writing.length ? [{id:'writing' as const,label:'Writing mentions',count:writing.length}] : []), { id: 'note', label: 'Notes', count: noteCount }, { id: 'quote', label: 'Quotes', count: references.length - noteCount }] as const
+  const visible = filter === 'writing' && writing.length ? writing : filter === 'all' || filter === 'writing' ? references : references.filter(ref => ref.kind === filter)
   async function addAlias() {
     if (saving || !writable || !topic.readingTopicIds[0]) return
     setSaving(true); setError('')
@@ -50,7 +55,7 @@ export function TopicPassages({ topic, topics, writable }: { topic: CanonicalTop
   return <section className="topic-passage-list" aria-label="Concept backlinks">
     <header className="concept-list-header"><h3><LinkSimple size={18} />Backlinks</h3>
       {!!references.length && <div className="concept-reference-filters" role="group" aria-label="Filter backlinks">
-        {options.map(option => <button type="button" key={option.id} aria-pressed={filter === option.id} onClick={() => { setFilter(option.id); setLimit(10) }}>{option.label} <span>{option.count}</span></button>)}
+        {options.filter(option=>option.count>0 || option.id==='all').map(option => <button type="button" key={option.id} aria-pressed={filter === option.id} onClick={() => { setFilter(option.id); setLimit(10) }}>{option.label} <span>{option.count}</span></button>)}
       </div>}
     </header>
     {quotes.error && <p className="knowledge-error" role="alert">Saved quotations could not be loaded. {quotes.error}</p>}

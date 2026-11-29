@@ -138,7 +138,7 @@ const WritingSourceLink = Mark.create({
 })
 const WritingTopicLink = Node.create({
   name: 'writingTopicLink', group: 'inline', inline: true, atom: true, selectable: true,
-  addAttributes() { return { topicId: { default: '' }, label: { default: '' }, thinker: { default: null } } },
+  addAttributes() { return { topicId: { default: '' }, label: { default: '' }, thinker: { default: null }, mentionId: { default: null } } },
   parseHTML() { return [{ tag: 'a[data-writing-thinker]', getAttrs: el => {
     const topicId = el.getAttribute('data-writing-thinker'), label = el.textContent?.replace(/^@@/, '').trim()
     return topicId && topicId.length <= 1000 && label && label.length <= 300 ? { topicId, label, thinker: true } : false

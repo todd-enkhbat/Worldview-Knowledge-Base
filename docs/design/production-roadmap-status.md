@@ -14,6 +14,8 @@ Editable thinker profiles were verified in Electron. From a writing mention, Han
 
 In Electron, a note on Hannah Arendt’s profile selected Edmund Husserl from the @@ picker with Enter. The saved name opened Husserl’s profile with the connecting note highlighted. The backlink survived reload, returned to Arendt’s original note, and disappeared when the mention was edited out. Picker screenshots at 320 and 1280 pixels are in `data/design-review/run-15mgTS`.
 
+Writing mentions on thinker profiles were verified in Electron. Selecting the chapter excerpt on Hannah Arendt’s profile reopened Two editions at The work with the original mention selected. Selecting the other excerpt reopened the Writing Studio draft with its mention selected. Screenshots at 320 and 1280 pixels are in `data/design-review/run-rbxByP`. Reading, writing and bookshelf suites passed all 392 tests.
+
 | Evidence | Meaning | Items |
 | --- | --- | ---: |
 | Observed in package | The release app, its packaged web/runtime files, or the installed Dia Reader exercised the stated behavior on a disposable workspace. | 37 |

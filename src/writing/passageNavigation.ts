@@ -8,7 +8,16 @@ export function selectWritingPassage(editor: Editor, params: URLSearchParams): '
   if (editor.isDestroyed) return 'changed'
   const { doc } = editor.state
   if (atom !== null) {
-    const pos = Number(atom)
+    let pos = Number(atom)
+    const mention = params.get('mention')
+    if (mention) {
+      const matches: number[] = []
+      doc.descendants((node, at) => {
+        if (node.type.name === 'writingTopicLink' && node.attrs.mentionId === mention && node.attrs.topicId === params.get('topic')) matches.push(at)
+      })
+      if (matches.length === 1) pos = matches[0]
+      else if (!matches.includes(pos)) return 'changed'
+    }
     const node = Number.isSafeInteger(pos) && pos >= 0 && pos < doc.content.size ? doc.nodeAt(pos) : null
     if (node?.type.name !== 'writingTopicLink' || node.attrs.topicId !== params.get('topic')) return 'changed'
     editor.chain().setNodeSelection(pos).scrollIntoView().run()

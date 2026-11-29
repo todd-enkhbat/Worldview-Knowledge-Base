@@ -98,3 +98,6 @@
 .topic-other-sections nav { position:absolute; top:100%; right:0; z-index:2; min-width:145px; padding:4px; background:var(--kb-panel); border:1px solid var(--kb-line); border-radius:6px; box-shadow:0 4px 15px rgba(0,0,0,.08); }
 .topic-other-sections nav a { display:block; color:var(--kb-text); font-size:12px; padding:8px; text-decoration:none; border-radius:4px; }
 .topic-other-sections nav a:hover { background:var(--kb-hover); }
+
+.concept-list-header,.concept-reference-filters { flex-wrap:wrap; row-gap:.4rem; }
+.concept-reference-main,.concept-extra a { overflow-wrap:anywhere; }
