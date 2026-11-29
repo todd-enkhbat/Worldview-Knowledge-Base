@@ -127,3 +127,19 @@
 .study-application-card summary { cursor: pointer; }
 .study-application-card summary span { display: block; margin-block-start: 4px; font-size: .88em; }
 .study-application-card .study-answer { border-inline: 0; box-shadow: none; }
+
+.study-desk .study-application-card { background: var(--kb-panel); padding: clamp(14px,2.4vw,28px); border-radius: 14px; }
+.study-application-card > summary { padding: 4px; }
+.study-application-card > summary strong { font-size: 1.15em; line-height: 1.35; }
+.study-application-card > summary .application-tags, .application-tag-choices, .application-answer-actions, .application-revision-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.study-application-card > summary .application-tags:empty { display: none; }
+.application-tag, .application-tag-editor .application-tag-choices button { border-radius: 999px; padding: 3px 10px; background: color-mix(in srgb, #c59258 16%, var(--kb-panel)); color: var(--kb-text); border: 1px solid color-mix(in srgb, #c59258 42%, var(--kb-line)); font-family: inherit; font-size: .8rem; line-height: 1.4; font-weight: 600; }
+.application-tag-editor .application-tag-choices button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--kb-accent); }
+.application-tag-editor .application-tag-choices { margin-top: 8px; }
+.application-revision-meta { color: var(--kb-muted); font-size: .82rem; padding-block: 10px; border-block-end: 1px solid var(--kb-line); }
+.study-desk .study-application-card .study-answer { padding: 16px 0; background: transparent; border-radius: 0; }
+.study-desk .study-application-card h3.application-question { font: italic 600 1.03rem/1.45 Georgia, serif; color: var(--kb-text); margin: 0 0 9px; }
+.study-desk .study-application-card p.application-response { font: inherit; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding-inline-start: 12px; border-inline-start: 2px solid color-mix(in srgb, #b98049 62%, var(--kb-line)); }
+.study-desk .application-answer-actions { margin: 8px 0 0 14px; }
+.study-desk .application-answer-actions button { min-height: 28px; font-size: .78rem; background: transparent; }
+.study-desk .study-application-card .application-tags .application-tag { color: var(--kb-text); font-weight: 600; }

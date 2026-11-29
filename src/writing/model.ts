@@ -134,7 +134,7 @@ export function plainTextFromWriting(node: WritingNode): string {
   if (node.type === 'writingCitation') return `${String(node.attrs?.quote ?? '')}\n— ${String(node.attrs?.sourceTitle ?? 'Source')}`
   if (node.type === 'writingSketch') return `[Sketch: ${String(node.attrs?.title || 'Drawing')}]`
   if (node.type === 'crmMention') return '@' + String(node.attrs?.label ?? '')
-  if (node.type === 'writingTopicLink' && node.attrs?.thinker) return '@@' + node.attrs.label
+  if (node.type === 'writingTopicLink' && node.attrs?.thinker) return String(node.attrs.label)
   if (node.type === 'writingTopicLink') return `[[${String(node.attrs?.label ?? '')}]]`
   if (node.type === 'writingFootnote') return `[Note: ${String(node.attrs?.text ?? '')}]`
   if (node.type === 'writingEmbed') return String(node.attrs?.url ?? '')

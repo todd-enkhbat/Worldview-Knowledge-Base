@@ -13,6 +13,12 @@ import {
 } from './model.ts'
 import './study.css'
 
+const applicationTagChoices = ['🏛️ Philosophy', '🎓 Fellowship', '🔭 Space', '🏫 Institution', '🔬 Research', '🧑‍🎓 Internship']
+function applicationTags(category: string | undefined, title: string) {
+  if (category !== undefined) return [...new Set(category.split(',').map(tag => tag.trim()).filter(Boolean))]
+  return applicationTagChoices.filter(tag => title.toLowerCase().split(/[^a-z]+/).includes(tag.split(' ')[1].toLowerCase()))
+}
+
 export async function study<T>(action: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const result = await fetch('/api/study/' + action, {
     method: body ? 'POST' : 'GET',
@@ -750,7 +756,12 @@ export function Applications({
             {(helper ? ['opportunity', 'organization'] as const : ['organization', 'opportunity', 'step', 'source'] as const).map(field)}
           </div>
           <div className="application-facts" aria-label="Application details">
-            <label>Type or tag<input value={entry.category ?? ''} placeholder="🏛️ Philosophy" onChange={event => patch({ category: event.target.value })} /></label>
+            <div className="application-tag-editor"><label>Tags<input aria-label="Type or tag" value={entry.category ?? applicationTags(undefined, entry.opportunity).join(', ')} placeholder="Separate tags with commas" onChange={event => patch({ category: event.target.value })} /></label>
+              <div className="application-tag-choices">{applicationTagChoices.map(tag => {
+                const selected = applicationTags(entry.category, entry.opportunity)
+                const pressed = selected.includes(tag)
+                return <button type="button" key={tag} aria-pressed={pressed} onClick={() => patch({ category: (pressed ? selected.filter(value => value !== tag) : [...selected, tag]).join(', ') })}>{tag}</button>
+              })}</div></div>
             <label>Deadline<input name="deadline" value={entry.deadline || ''} placeholder="Not published" onChange={event=>patch({deadline:event.target.value})} /></label>
             <div><span>Applied</span><strong>{entry.appliedAt ? new Date(entry.appliedAt).toLocaleString() : entry.submitted ? 'Submitted · date not available' : 'No submission observed'}</strong></div>
             {entry.deadlineEvidence && <p>{entry.deadlineEvidence}{entry.deadlineSource && <> <a href={entry.deadlineSource} target="_blank" rel="noreferrer">Source</a></>}</p>}
@@ -848,7 +859,7 @@ export function Applications({
               <summary>
                 <strong>{a.opportunity}</strong>
                 <span>{[a.organization, new Date(applicationAppliedAt(a) ?? a.updatedAt).toLocaleDateString(), a.deadline && 'Due ' + a.deadline].filter(Boolean).join(' · ')}</span>
-                {a.category && <small>{a.category}</small>}
+                <span className="application-tags">{applicationTags(a.category, a.opportunity).map(tag => <small className="application-tag" key={tag}>{tag}</small>)}</span>
               </summary>
               <button type="button" onClick={() => {
                 const last = a.revisions.at(-1)
@@ -857,9 +868,9 @@ export function Applications({
                 setEdit(true)
               }}>Edit application</button>
               {a.revisions.map((r) => (
-                <section key={r.id}><p>
-                  {r.step} · {r.submitted ? 'Submitted' : 'Draft'} · {new Date(r.at).toLocaleString()} ·{' '}
-                  {r.answers.length} questions{' '}
+                <section className="application-revision" key={r.id}><p className="application-revision-meta">
+                  <span>{r.step}</span><span>{r.submitted ? 'Submitted' : 'Draft'}</span><time>{new Date(r.at).toLocaleDateString()}</time>
+                  <span>{r.answers.length} questions</span>
                   {/^https?:\/\//.test(r.source) ? (
                     <a href={r.source} target="_blank" rel="noreferrer">
                       Open source
@@ -871,11 +882,11 @@ export function Applications({
                 </p>
               {(byRevision.get(r.id) ?? []).map(v => (
           <article className="study-answer" key={v.key}>
-            <h3>{v.question}</h3>
+            <h3 className="application-question">{v.question}</h3>
             {!!v.options?.length && <small>{v.options.join(' · ')}</small>}
-            <p>{v.answer || 'Unanswered'}</p>
+            <p className="application-response">{v.answer || 'Unanswered'}</p>
             {v.answer && (
-              <>
+              <div className="application-answer-actions">
                 <button
                   onClick={async () => {
                     try {
@@ -897,7 +908,7 @@ export function Applications({
                     Adapt in Writing Studio
                   </button>
                 )}
-              </>
+              </div>
             )}
           </article>
               ))}

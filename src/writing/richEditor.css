@@ -154,8 +154,18 @@
 
 .writing-rich-body :is(.writing-concept-link,.writing-concept-mention,.writing-topic-link) { color:color-mix(in srgb,var(--write-accent,currentColor) 65%,currentColor); }
 
-.tiptap a.writing-thinker { color: #174aa2; background: #e3edff; border-radius: .25em; padding-inline: .15em; text-decoration: underline; text-underline-offset: .15em; }
-@media (prefers-reduced-motion: no-preference) {
-  .writing-thinker { animation: thinker-illuminate 620ms ease-out; }
-  @keyframes thinker-illuminate { from { box-shadow: 0 0 .6em #3978e7a6; } to { box-shadow: 0 0 0 transparent; } }
+/* A thinker stays legible on both light and dark author-selected paper. */
+.writing-rich-body a.writing-thinker, .writing-rich-body a.writing-thinker:hover {
+  color: #143e79; font-weight: 650; text-decoration: none; border: 0;
+  border-radius: .24em; padding: .02em .13em; box-decoration-break: clone;
+  background: radial-gradient(ellipse at 32% 25%, #fff 0%, transparent 28%),
+    linear-gradient(105deg, #c9dfff, #edf5ff 44%, #c1dcff 78%, #dfedff);
+  background-size: 160% 100%; box-shadow: inset 0 -1px 0 #6597d7;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .writing-rich-body a.writing-thinker { animation: thinker-glint 1.4s ease-in-out both; }
+  .writing-rich-body a.writing-thinker:is(:hover,:focus-visible) { animation: thinker-glint-hover 1.4s ease-in-out both; }
+  @keyframes thinker-glint { from { background-position: 100% 50%; } to { background-position: 0% 50%; } }
+  @keyframes thinker-glint-hover { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+}
+@media (forced-colors: active) { .writing-rich-body a.writing-thinker { color: LinkText; text-decoration: underline; } }
