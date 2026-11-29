@@ -118,7 +118,7 @@ export function layoutGraph(nodes: readonly GraphLayoutNode[], edges: readonly G
 export function fitGraphCamera(positions: ReadonlyMap<string, GraphPosition>, width: number, height: number): GraphCamera {
   const points = [...positions.values()].filter(finite)
   const minX = Math.min(0, ...points.map((point) => point.x)), maxX = Math.max(0, ...points.map((point) => point.x)), minY = Math.min(0, ...points.map((point) => point.y)), maxY = Math.max(0, ...points.map((point) => point.y))
-  const scale = Math.min(1.5, Math.max(80, width - 180) / Math.max(220, maxX - minX), Math.max(80, height - 150) / Math.max(220, maxY - minY))
+  const scale = Math.min(1.5, Math.max(80, width - Math.min(180, width * .20)) / Math.max(220, maxX - minX), Math.max(80, height - 150) / Math.max(220, maxY - minY))
   return { x: width / 2 - (minX + maxX) / 2 * scale, y: height / 2 - (minY + maxY) / 2 * scale, scale: Math.max(.001, scale) }
 }
 export function focusGraphCamera(position: GraphPosition, width: number, height: number, scale: number): GraphCamera { return { x: width / 2 - position.x * scale, y: height / 2 - position.y * scale, scale } }

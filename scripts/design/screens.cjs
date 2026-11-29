@@ -378,6 +378,12 @@ async function inspect() {
       await button('All nodes').click(); await button('Zoom in graph').click(); await button('Fit graph to view').click()
       await page.locator('summary').filter({hasText:'Browse nodes'}).click()
       await text(page.locator('.reading-graph'), 'Studio observations')
+      const longNode=page.locator('[data-graph-node][aria-description]').first()
+      const visibleTitle=await longNode.locator('.reading-graph-node-label').textContent()
+      assert.ok((await longNode.getAttribute('aria-label')).startsWith(visibleTitle))
+      await longNode.focus()
+      await longNode.press('Enter')
+      await text(page.locator('.reading-graph-inspector'),await longNode.getAttribute('aria-description'))
       return { checked:'Switched graph scope, zoomed and reset, then located the newly created topic in the node browser.' }
     })
     await step('knowledge', async () => {
@@ -540,7 +546,7 @@ async function inspect() {
               outsideViewport: controls.filter(isClipped).map(el=>(el.getAttribute('aria-label')||el.textContent||el.title||el.placeholder||el.tagName).trim().slice(0,80)).slice(0,25) }
           })
           Object.assign(screen,measures)
-          if (width===1280 && scale===1) {
+          if (route==='graph' || width===1280 && scale===1) {
             await page.addScriptTag({ path:axe })
             screen.accessibility = await page.evaluate(async () => {
               const result=await window.axe.run(document, { runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']},resultTypes:['violations'] })
