@@ -2,6 +2,11 @@ import {expect,it,vi} from 'vitest'
 import { universityIdentity, universityMark } from '../../server/universityArtwork.ts'
 import type {CrmCompany} from '../../src/crm/types.ts'
 
+vi.mock('node:dns/promises', async importOriginal => ({
+  ...await importOriginal<typeof import('node:dns/promises')>(),
+  lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+}))
+
 const identity={domain:'ox.ac.uk',names:['university of oxford','oxford university']}
 it('only accepts the named parent university mark hosted by its institution',()=>{
   const page='https://www.maths.ox.ac.uk/'

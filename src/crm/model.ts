@@ -60,6 +60,9 @@ export function validateCrmRow<K extends CrmCollection>(collection: K, input: un
   else if (collection === 'templates') { strings('name', 'subject', 'body'); references('variables') }
   else if (collection === 'sequences') { strings('name'); references('personIds'); assert(['draft', 'paused'].includes(String(row.status)) && Array.isArray(row.steps) && row.steps.every((step) => object(step) && text(step.id, 1000) && integer(step.delayDays) && text(step.subject) && text(step.body)), 'Invalid sequence draft.') }
   else if (collection === 'members') strings('name', 'email', 'role')
+  if (collection === 'people' && row.dismissedEducationSuggestions !== undefined) {
+    assert(Array.isArray(row.dismissedEducationSuggestions) && row.dismissedEducationSuggestions.length <= 10000 && row.dismissedEducationSuggestions.every(id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)), 'School review decisions must reference known suggestions.')
+  }
   if (collection === 'people' && row.affiliations !== undefined) {
     assert(Array.isArray(row.affiliations) && row.affiliations.length <= 500, 'Keep at most 500 structured affiliations on a person.')
     const seen = new Set<string>()

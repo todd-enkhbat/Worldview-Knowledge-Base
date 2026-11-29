@@ -20,7 +20,7 @@ beforeEach(async () => {
   capture = new CrmProfileCapture({ db, store: db.crm, blobDir, now: () => 200 })
 })
 afterEach(async () => { db.close(); await rm(blobDir, { recursive: true, force: true }) })
-const input = (requestId: string = crypto.randomUUID()) => ({ requestId, url: 'https://www.linkedin.com/in/ada-example/details/education/', title: 'Ada Example | LinkedIn', text: 'Ada Example\nEducation\nExample University\nBachelor of Science\n2012–2016', html: '<h1>Ada Example</h1><h2>Education</h2><p>Example University</p>', profile: { entityType: 'person', name: 'Ada Example', headline: 'Captured engineer', urls: ['https://www.linkedin.com/in/ada-example'], emails: ['ada@example.org'], affiliations: [{ kind: 'education', organization: 'Example University', degree: 'Bachelor of Science', startDate: '2012', endDate: '2016', organizationUrl: 'https://example.edu/', excerpt: 'Example University\nBachelor of Science\n2012–2016' }] } })
+const input = (requestId: string = crypto.randomUUID()) => ({ requestId, url: 'https://www.linkedin.com/in/ada-example/details/education/', title: 'Ada Example | LinkedIn', text: 'Ada Example\nEducation\nExample University\nBachelor of Science\n2012–2016', html: '<h1>Ada Example</h1><h2>Education</h2><p>Example University</p>', profile: { entityType: 'person', name: 'Ada Example', headline: 'Captured engineer', urls: ['https://www.linkedin.com/in/ada-example'], emails: ['ada@example.org'], affiliations: [{ kind: 'education', sourceSection: 'Education', organization: 'Example University', degree: 'Bachelor of Science', startDate: '2012', endDate: '2016', organizationUrl: 'https://example.edu/', excerpt: 'Example University\nBachelor of Science\n2012–2016' }] } })
 const person = (id = 'ada', overrides: Record<string, unknown> = {}) => db.crm.command({ requestId: crypto.randomUUID(), operation: 'create', collection: 'people', record: { id, fullName: 'Ada Example', jobTitle: 'My existing role', emails: ['original@example.net'], urls: ['http://www.linkedin.com/in/Ada-Example/'], ...overrides } }).record!
 async function savedReader() {
   const supplied = input(), bytes = Buffer.from(JSON.stringify({ format: 'worldview-article-capture.v1', url: supplied.url, title: supplied.title, text: supplied.text })), originalBlobId = 'knowledge-' + createHash('sha256').update(bytes).digest('hex')
@@ -48,7 +48,7 @@ describe('private profile capture and review', () => {
   it('applies only selected fields, preserves channels and adds evidence-backed education, with guarded replay', async () => {
     person(); const draft = await capture.stage(input()), payload = { requestId: 'apply-one', targetId: 'ada', expectedRecordRevision: 1, fields: ['emails', 'affiliations'] }
     const result = await capture.apply(draft.id, payload)
-    expect(result.record).toMatchObject({ fullName: 'Ada Example', jobTitle: 'My existing role', emails: ['original@example.net', 'ada@example.org'], affiliations: [{ kind: 'education', organization: 'Example University', degree: 'Bachelor of Science', evidence: [{ sourceRef: { originalAssetId: draft.source.originalAssetId } }] }], profileCaptureIds: [draft.id] })
+    expect(result.record).toMatchObject({ fullName: 'Ada Example', jobTitle: 'My existing role', emails: ['original@example.net', 'ada@example.org'], affiliations: [{ kind: 'education', organization: 'Example University', degree: 'Bachelor of Science', evidence: [{ label: 'Captured from Education', sourceRef: { originalAssetId: draft.source.originalAssetId } }] }], profileCaptureIds: [draft.id] })
     expect(result.draft.status).toBe('accepted'); expect(db.crm.rows('history').some(row => row.actor === 'profile-capture' && row.collection === 'people')).toBe(true)
     const revision = result.record.revision
     expect(await capture.apply(draft.id, payload)).toMatchObject({ replayed: true, record: { revision } })
@@ -79,7 +79,7 @@ describe('private profile capture and review', () => {
   it('links only exact organization URLs, retains existing affiliations and respects per-entry selection', async () => {
     db.crm.command({ requestId: 'school', operation: 'create', collection: 'companies', record: { id: 'school', name: 'Example University', urls: ['https://example.edu/'] } })
     db.crm.command({ requestId: 'company', operation: 'create', collection: 'companies', record: { id: 'company', name: 'Example University', urls: ['https://unrelated.example.org/'] } })
-    person(); const supplied = input(); supplied.profile.affiliations.push({ kind: 'education', organization: 'Unselected School', degree: '', startDate: '', endDate: '', organizationUrl: 'https://unselected.example.org/', excerpt: '' })
+    person(); const supplied = input(); supplied.profile.affiliations.push({ sourceSection: 'Education', kind: 'education', organization: 'Unselected School', degree: '', startDate: '', endDate: '', organizationUrl: 'https://unselected.example.org/', excerpt: '' })
     const draft = await capture.stage(supplied), selected = draft.profile.affiliations[0].id
     const saved = await capture.apply(draft.id, { requestId: 'selected-school', targetId: 'ada', expectedRecordRevision: 1, fields: ['affiliations'], affiliationIds: [selected] })
     expect(saved.record.affiliations).toEqual([expect.objectContaining({ organization: 'Example University', organizationId: 'school' })])
@@ -238,7 +238,7 @@ it('updates a saved contact with top-card education through the same quick-add p
     expect(result).toMatchObject({status:'saved',recordId:existing.id})
     const saved=db.crm.get('people',existing.id) as CrmPerson
     expect(saved.jobTitle).toBe('My existing role')
-    expect(saved.affiliations).toEqual(expect.arrayContaining([expect.objectContaining({kind:'education',organization:'Columbia University in the City of New York',evidence:[expect.objectContaining({url,excerpt:expect.stringContaining('Columbia University')})]})]))
+    expect(saved.affiliations).toEqual(expect.arrayContaining([expect.objectContaining({kind:'education',organization:'Columbia University in the City of New York',sourceSection:'Profile introduction',evidence:[expect.objectContaining({label:'Captured from Profile introduction',url,excerpt:expect.stringContaining('Columbia University')})]})]))
     expect(db.crm.list('people',{filter:{field:'almaMater',operator:'contains',value:'Columbia'}}).rows.map(row=>row.id)).toContain(existing.id)
     expect(db.crm.list('people',{filter:{field:'almaMater',operator:'eq',value:'Columbia University'}}).rows.map(row=>row.id)).toContain(existing.id)
     expect(db.crm.list('people',{q:'Columbia University'}).rows.map(row=>row.id)).toContain(existing.id)

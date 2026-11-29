@@ -12,20 +12,20 @@ let host: HTMLDivElement, root: Root
 const school: CrmAffiliation = { id: 'school', kind: 'education', organization: 'Example University', degree: 'BA', evidence: [{ label: 'Captured profile', url: 'https://example.org/ada', excerpt: 'Visible education entry.' }] }
 const work: CrmAffiliation = { id: 'work', kind: 'employment', organization: 'Example Company', role: 'Engineer', evidence: [] }
 const save = vi.fn(async () => true)
-const button = (label: string) => { const found = [...host.querySelectorAll('button')].find(value => value.textContent?.trim() === label || value.getAttribute('aria-label') === label); if (!found) throw new Error('Missing ' + label); return found }
+const button = (label: string) => { const found = [...document.querySelectorAll('button')].find(value => value.textContent?.trim() === label || value.getAttribute('aria-label') === label); if (!found) throw new Error('Missing ' + label); return found }
 beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); vi.clearAllMocks() })
 afterEach(async () => { await act(async () => root.unmount()); host.remove() })
 it('preserves retained source evidence and unrelated rows when removing one affiliation', async () => {
   await act(async () => root.render(<ProfileCaptureAffiliations affiliations={[school, work]} revision={4} disabled={false} onSave={save} />))
   expect(host.textContent).toContain('Education'); expect(host.textContent).toContain('Experience'); expect(host.textContent).toContain('Visible education entry.')
-  await act(async () => button('Remove Example Company experience').click()); expect(save).toHaveBeenCalledWith([school], 4); expect(school.evidence[0].excerpt).toBe('Visible education entry.')
+  await act(async () => { button('Actions for Example Company experience').click(); button('Remove from contact').click() }); expect(save).toHaveBeenCalledWith([school], 4); expect(school.evidence[0].excerpt).toBe('Visible education entry.')
 })
 it('keeps an open affiliation edit bound to its original record revision', async () => {
   await act(async () => root.render(<ProfileCaptureAffiliations affiliations={[school]} revision={4} disabled={false} onSave={save} />))
-  await act(async () => button('Edit Example University education').click())
+  await act(async () => { button('Actions for Example University education').click(); button('Edit entry').click() })
   await act(async () => root.render(<ProfileCaptureAffiliations affiliations={[{ ...school, degree: 'A newer degree' }]} revision={5} disabled={false} onSave={save} />))
   expect(button('Save affiliation').disabled).toBe(true); expect(host.textContent).toContain('This contact changed'); expect(save).not.toHaveBeenCalled()
-  await act(async () => button('Cancel').click()); await act(async () => button('Edit Example University education').click()); await act(async () => button('Save affiliation').click())
+  await act(async () => button('Cancel').click()); await act(async () => { button('Actions for Example University education').click(); button('Edit entry').click() }); await act(async () => button('Save affiliation').click())
   expect(save).toHaveBeenCalledWith([{ ...school, degree: 'A newer degree' }], 5)
 })
 
@@ -108,4 +108,19 @@ it('keeps a large company roster bounded and finds contacts beyond the first pag
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,'Contact 219');field.dispatchEvent(new Event('input',{bubbles:true}))})
   expect(host.querySelectorAll('.crm-company-contact')).toHaveLength(1)
   expect(host.querySelector('.crm-company-contact')?.getAttribute('href')).toBe('#/people?person=p219')
+})
+
+it('keeps proposed education separate and offers its original source before accepting or dismissing it', async () => {
+  const review = vi.fn()
+  const clue = {id: 'lead', organization: 'Columbia SEAS', excerpt: 'Designer | Columbia SEAS', sourceLabel: 'Captured profile headline', url: 'https://example.org/ada'}
+  await act(async () => root.render(<PersonAffiliationBoxes affiliations={[school]} suggestions={[clue]} onReview={review} />))
+  const source = host.querySelector<HTMLDetailsElement>('.crm-school-review details')!
+  expect(source.open).toBe(false)
+  source.querySelector('summary')!.click()
+  expect(source.open).toBe(true)
+  expect(source.querySelector('blockquote')?.textContent).toBe(clue.excerpt)
+  expect(source.querySelector('a')?.href).toBe(clue.url)
+  expect(host.querySelectorAll('.crm-affiliation-box-row')).toHaveLength(1)
+  button('Confirm school').click(); button('Dismiss').click()
+  expect(review.mock.calls).toEqual([[clue, 'confirm'], [clue, 'dismiss']])
 })

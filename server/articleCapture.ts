@@ -1,6 +1,7 @@
 import { enrichReaderRecord } from './readerEnrichment.ts'
 import { ReaderBridge } from './readerBridge.ts'
 import { ReaderEvents, type ReaderCalendar } from './readerEvents.ts'
+import { companySuggestions } from './crmCompanySuggestions.ts'
 import { readerOrganization } from './readerOrganization.ts'
 import { applyStudy, decodeStudy, STUDY_KEY, applicationInput, applicationAppliedAt } from '../src/study/model.ts'
 import { accessTodos, TodoError } from './todoHttp.ts'
@@ -42,7 +43,7 @@ interface ProfileDataReceipts { schemaVersion: 1; revision: number; entries: Rec
 interface Receipts { schemaVersion: 1; revision: number; clients: Record<string, { sequence: number; hash: string; result: ArticleCaptureResult }> }
 interface PhotoReceipts { schemaVersion: 1; revision: number; entries: Record<string, { hash: string; capture: ArticleCaptureResult; result?: ArticleCaptureResult }> }
 interface FolkPhotoReceipts { schemaVersion: 1; revision: number; entries: Record<string, { hash: string; result?: FolkPhotoCaptureResult }> }
-interface ArticleCaptureOptions { calendar?: ReaderCalendar; quickAddProfile?: (draft: CrmProfileCaptureDraft, requestId: string, groupId?: string, authorize?: () => void) => Promise<QuickAddResult>; db: WorldDb; blobDir: string; bus?: ChangeBus; now?: () => number; saveContactPhoto?: (input: CapturedPhotoRequest) => Promise<SavedContactPhoto>; saveFolkPhotos?: (input: FolkPhotoInput & { requestId: string; current: () => void }) => Promise<SavedFolkPhotos>; saveProfileData?: (input: Record<string, unknown> & { requestId: string; current: () => void }) => Promise<CrmProfileCaptureDraft> }
+interface ArticleCaptureOptions { calendar?: ReaderCalendar; quickAddProfile?: (draft: CrmProfileCaptureDraft, requestId: string, groupId?: string, authorize?: () => void, companyChoice?: unknown) => Promise<QuickAddResult>; db: WorldDb; blobDir: string; bus?: ChangeBus; now?: () => number; saveContactPhoto?: (input: CapturedPhotoRequest) => Promise<SavedContactPhoto>; saveFolkPhotos?: (input: FolkPhotoInput & { requestId: string; current: () => void }) => Promise<SavedFolkPhotos>; saveProfileData?: (input: Record<string, unknown> & { requestId: string; current: () => void }) => Promise<CrmProfileCaptureDraft> }
 export class ArticleCaptureError extends Error { readonly status: number; constructor(message: string, status = 400) { super(message); this.status = status } }
 function assert(condition: unknown, message: string, status = 400): asserts condition { if (!condition) throw new ArticleCaptureError(message, status) }
 
@@ -90,7 +91,7 @@ export class ArticleCapture {
     return request.token ? { connected: true, token: request.token, clientId: request.clientId } : { connected: false, expiresAt: request.expiresAt }
   }
   async download(): Promise<Uint8Array> {
-    const files = ['manifest.json', 'background.js', 'enki-bridge.js', 'enki-shortcut.js', 'content.js', 'folk-content.js', 'extract.js', 'popup.html', 'popup.js', 'group-icon.js', 'worldview-128.png', 'popup.css', 'application-form.js', 'contact-ui.js', 'contact-ui.css', 'organization-ui.js', 'reader-events-ui.js', 'todo-ui.js', 'todo-ui.css', 'README.md']
+    const files = ['manifest.json', 'background.js', 'enki-bridge.js', 'enki-shortcut.js', 'content.js', 'folk-content.js', 'extract.js', 'popup.html', 'popup.js', 'group-icon.js', 'worldview-128.png', 'popup.css', 'application-form.js', 'contact-ui.js', 'contact-ui.css', 'organization-ui.js', 'action-menu.js', 'action-menu.css', 'reader-events-ui.js', 'rich-text.js', 'rich-text.css', 'todo-ui.js', 'todo-ui.css', 'README.md']
     const entries = await Promise.all(files.map(async (name) => [`WorldviewReader/${name}`, await readFile(resolve('extensions/worldview-reader', name))] as const))
     return zipSync(Object.fromEntries(entries), { level: 6 })
   }
@@ -177,33 +178,53 @@ export class ArticleCapture {
     assert(input.workspace === store.workspaceFingerprint() && !db.getKv('importInProgress') && db.getSettings()?.firstRunComplete, 'Reopen Reader in the current workspace.', 409)
     const type = input.entityType === 'person' ? 'person' : 'company'
     const url = typeof input.url === 'string' && entityUrl(input.url, type)
-    const match = url ? this.profileMatches(type, new Set([url])).get(url) : null
+    const profileMatch = () => url ? this.profileMatches(type, new Set([url])).get(url) ?? this.profileMatches(type, new Set([url]), true).get(url) : null
+    const match = profileMatch()
     assert(match && match.recordId === input.id, 'Open the saved record’s source profile first.', 404)
     const changed = () => this.options.bus?.publish({ v: 1, from: 'reader-organization', change: { type: 'kv', keys: ['crm.v1'] } })
     const generation = db.getReplacementGeneration()
     const current = () => {
       this.authenticate(origin, token)
       assert(generation === db.getReplacementGeneration() && input.workspace === store.workspaceFingerprint() && !db.getKv('importInProgress'), 'The workspace changed. Reopen Reader.', 409)
-      assert(url && this.profileMatches(type, new Set([url])).get(url)?.recordId === match.recordId, 'The profile changed. Reopen Reader.', 409)
+      assert(url && profileMatch()?.recordId === match.recordId, 'The profile changed. Reopen Reader.', 409)
     }
     const scope = { key: JSON.stringify([client.id, input.workspace, generation, type, match.recordId]), id: match.recordId, type } as const
-    if (input.action === 'organization-logo') {
-      const details = store.detail(type === 'person' ? 'people' : 'companies', match.recordId)
-      const company = type === 'company' && input.companyId === match.recordId ? store.get('companies', match.recordId) :
-        [...details.related.companies, ...(details.related.affiliationOrganizations || [])].find(company => company.id === input.companyId)
-      const assetId = company?.logoAssetId
-      assert(assetId && /^crm-avatar-[a-f0-9]{64}$/.test(assetId), 'No saved logo is available.', 404)
+    const savedImage = async (assetId?: string | null) => {
+      assert(assetId && /^crm-avatar-[a-f0-9]{64}$/.test(assetId), 'No saved image is available.', 404)
       const meta = db.getAssetMeta(assetId)
-      assert(meta && ['image/png', 'image/jpeg', 'image/webp'].includes(meta.mime) && meta.bytes <= 512_000, 'No supported saved logo is available.', 404)
+      assert(meta && ['image/png', 'image/jpeg', 'image/webp'].includes(meta.mime) && meta.bytes <= 512_000, 'No supported saved image is available.', 404)
       const file = await open(join(this.options.blobDir, assetId), constants.O_RDONLY | constants.O_NOFOLLOW)
       try {
         const stat = await file.stat()
-        assert(stat.isFile() && stat.size <= 512_000, 'The logo is unavailable.', 404)
+        assert(stat.isFile() && stat.size <= 512_000, 'The image is unavailable.', 404)
         const bytes = await file.readFile()
-        current()
-        return { logo: 'data:' + meta.mime + ';base64,' + bytes.toString('base64') }
+        return 'data:' + meta.mime + ';base64,' + bytes.toString('base64')
       } finally { await file.close() }
     }
+    if (input.action === 'organization-logo') {
+      const company = type === 'company' && input.companyId === match.recordId ? store.get('companies', match.recordId) :
+        store.rows('companies', false).find(company => !company.mergedIntoId && company.id === input.companyId)
+      const logo = await savedImage(company?.logoAssetId)
+      current()
+      return { logo }
+    }
+    if (input.action === 'people-portraits') {
+      assert(type === 'company' && Array.isArray(input.personIds) && input.personIds.length <= 8 && input.personIds.every(id => typeof id === 'string'), 'Choose contacts from this organization.')
+      const ids = new Set(input.personIds)
+      const roster = store.detail('companies', match.recordId).related.companyRoster
+      const people = new Map([...(roster?.current ?? []), ...(roster?.former ?? []), ...(roster?.education ?? []), ...(roster?.other ?? [])].map(person => [person.id, person]))
+      const portraits: Record<string, string> = Object.create(null)
+      await Promise.all([...ids].map(async id => {
+        const assetId = people.get(id)?.avatarAssetId
+        if (assetId) {
+          const image = await savedImage(assetId).catch(() => null)
+          if (image) portraits[id] = image
+        }
+      }))
+      current()
+      return { portraits }
+    }
+    if (input.action === 'company-suggestions') { const result = await companySuggestions(store, input.query, input.online === true); current(); return result }
     if (input.action === 'event-suggestions') return this.readerEvents.suggestions(scope, this.now(), input.online === true, current)
     if (input.action === 'link-event') {
       assert(typeof input.eventId === 'string' && input.eventId.length <= 250 && typeof input.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(input.requestId), 'Choose a suggested event.')
@@ -212,7 +233,7 @@ export class ArticleCapture {
     }
     let enrichment
     if (input.action === 'enrich') {
-      enrichment = await enrichReaderRecord(db, this.options.blobDir, type, match.recordId, input.requestId, this.now(), current, changed)
+      enrichment = await enrichReaderRecord(db, this.options.blobDir, type, match.recordId, input.requestId, this.now(), current, changed, { visibleProfile: input.visibleProfile, selectionToken: input.selectionToken, matchQuery: input.matchQuery })
     }
     return { ...readerOrganization(store, match.recordId, enrichment ? {} : input, this.now(), changed, type), ...(enrichment ? { enrichment } : {}) }
   }
@@ -224,7 +245,7 @@ export class ArticleCapture {
     const existing = key ? this.profileMatches(type, new Set([key])).get(key) ?? null : null
     return { ...(key ? { existing, workspaceFingerprint: store.workspaceFingerprint() } : {}), groups: store.rows('groups', false).filter(group => store.groupSupports(group, type)).map(({ id, name, emoji, icon }) => ({ id, name, emoji: emoji ?? '', ...(icon ? { icon } : {}) })).sort((a, b) => a.name.localeCompare(b.name)) }
   }
-  private profileMatches(type: 'person' | 'company', keys: Set<string>) {
+  private profileMatches(type: 'person' | 'company', keys: Set<string>, includeArchived = false) {
     const store = this.options.db.crm
     const matches = new Map<string, {recordId: string; groupIds: string[]} | null>()
     const assigned = new Map<string, string[]>()
@@ -234,7 +255,7 @@ export class ArticleCapture {
       list.push(membership.groupId)
       assigned.set(membership.entityId, list)
     }
-    for (const record of store.rows(type === 'person' ? 'people' : 'companies', false)) {
+    for (const record of store.rows(type === 'person' ? 'people' : 'companies', includeArchived ? undefined : false)) {
       if (record.mergedIntoId) continue
       const links = [...record.urls, ...record.sourceRefs.filter(ref => ref.provider === 'profile-capture').map(ref => ref.url ?? ref.externalId)]
       const unique = new Set(links.map(link => entityUrl(link, type)).filter(Boolean))
@@ -294,7 +315,7 @@ export class ArticleCapture {
     try {
       const profileDraft = await this.options.saveProfileData({ ...input, requestId: `reader-profile:${client.id}:${sequence}`, current }); current()
       const result: ProfileDataCaptureResult = { sequence, profileDraft, reviewUrl: `http://127.0.0.1:5173/#/people?capture=${encodeURIComponent(profileDraft.id)}` }
-      if (input.quickAdd === true) result.quickAdd = await this.options.quickAddProfile!(profileDraft, `reader-add:${key}`, input.groupId as string | undefined, current)
+      if (input.quickAdd === true) result.quickAdd = await this.options.quickAddProfile!(profileDraft, `reader-add:${key}`, input.groupId as string | undefined, current, input.companyChoice)
       current()
       result.workspaceFingerprint = db.crm.workspaceFingerprint()
       const saved = result.quickAdd

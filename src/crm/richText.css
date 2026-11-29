@@ -1,0 +1,11 @@
+.crm-rich-editor{border:1px solid #c7d1c9;border-radius:10px;background:var(--crm-surface,#fff);color:inherit;overflow:hidden;width:100%;font:inherit}
+.crm-rich-tools{display:flex;flex-wrap:wrap;gap:3px;padding:6px;border-bottom:1px solid #dce2dc;background:#f4f6f2}
+.crm-rich-tools button,.crm-rich-link button{font:600 12px/1.4 system-ui,sans-serif!important;padding:5px 8px!important;min-height:28px;border:0!important;border-radius:5px!important;background:transparent!important;color:#305c46!important;cursor:pointer}
+.crm-rich-tools button[aria-pressed=true]{background:#dce9df!important}.crm-rich-tools button:hover,.crm-rich-link button:hover{background:#e6ece6!important}.crm-rich-tools button:disabled{opacity:.4;cursor:default}
+.crm-rich-body .tiptap{min-height:110px;max-height:400px;overflow:auto;padding:12px;outline:none;font:inherit;line-height:1.65;white-space:pre-wrap}.crm-rich-editor:focus-within{border-color:#416d53;box-shadow:0 0 0 2px #416d5315}
+.crm-rich-body p,.crm-rich-view p{margin:0 0 .65em!important;white-space:pre-wrap}.crm-rich-body p:last-child,.crm-rich-view p:last-child{margin-bottom:0!important}
+.crm-rich-body ul,.crm-rich-body ol,.crm-rich-view ul,.crm-rich-view ol{margin:.4em 0!important;padding-left:1.6em!important;list-style:revert!important}.crm-rich-body li,.crm-rich-view li{margin:.25em 0;display:list-item}.crm-rich-body li p,.crm-rich-view li p{margin:0!important}
+.crm-rich-body blockquote,.crm-rich-view blockquote{border-left:3px solid #8eaa95;margin:.6em 0;padding-left:12px;color:#55695b}.crm-rich-body a,.crm-rich-view a{color:#265d46;text-decoration:underline}.crm-rich-body pre,.crm-rich-view pre{white-space:pre-wrap;background:#edf1ed;padding:9px;border-radius:6px}
+.crm-rich-link:not([hidden]){display:flex;gap:4px;padding:7px;flex-wrap:wrap}.crm-rich-link input{flex:1;min-width:140px;font:inherit}.crm-rich-editor>small:not(:empty){display:block;padding:5px 10px;color:#a13024}.crm-rich-editor>small:empty{display:none}.crm-rich-view{line-height:1.65;overflow-wrap:anywhere}
+
+.crm-person-manual-form>.crm-rich-editor{display:block}.crm-person-composer>.crm-rich-editor{border-radius:0;border-left:0;border-right:0}.crm-rich-editor [contenteditable=false]{opacity:.65}

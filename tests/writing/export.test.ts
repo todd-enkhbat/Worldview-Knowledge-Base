@@ -8,7 +8,7 @@ import { closeRepo, completeFirstRun, getStore, initRepo, wipeWorld } from '../.
 import { readWorldSnapshot, referencedWorldAssets, writingOriginalReferences, PORTABLE_WORLD_KEYS } from '../../src/data/worldSnapshot.ts'
 import { defaultWritingAppearance, validateWritingDocument } from '../../src/writing/model.ts'
 import type { WritingDocument } from '../../src/writing/types.ts'
-import { uploadWritingMedia, writingMediaHash } from '../../src/writing/media.ts'
+import { uploadWritingMedia, uploadWritingFile, readWritingFile, writingMediaHash } from '../../src/writing/media.ts'
 import { exportWritingDocument, MAX_WRITING_EXPORT_MEDIA_BYTES } from '../../src/writing/export.ts'
 import { blobSink, exportArchive, importArchive, readArchive } from '../../src/data/archive.ts'
 import { exportDirectoryBundle, readDirectoryBundle, restoreDirectoryBundle, type BundleReader, type BundleWriter } from '../../src/data/directoryBundle.ts'
@@ -218,4 +218,20 @@ it('round-trips editable freehand geometry and exports its colors, points and de
   const invalid = structuredClone(doc)
   invalid.content.content!.at(-1)!.attrs!.strokes = [{ ink: 'red', width: 4, points: [[-1, 0]] }]
   expect(() => validateWritingDocument(invalid)).toThrow()
+})
+
+it('retains non-media attachments, includes them in backups and exports download-only originals with CRM mentions', async () => {
+  const bytes = new TextEncoder().encode('An exact PDF-ish research original')
+  const file = new NodeFile([bytes], 'research.txt', { type: 'text/plain' }) as unknown as File
+  const attrs = await uploadWritingFile(file), doc = document()
+  doc.content.content!.push({ type: 'writingFile', attrs }, { type: 'paragraph', content: [{ type: 'crmMention', attrs: { personId: 'contact-one', label: 'Todd <test>' } }] })
+  validateWritingDocument(doc)
+  expect([...writingOriginalReferences({ 'writing.v1': { schemaVersion: 1, revision: 1, docs: [doc] } })]).toContain(attrs.assetId)
+  expect(Array.from((await readWritingFile(attrs.assetId)).bytes)).toEqual(Array.from(bytes))
+  const exported = await exportWritingDocument(doc, 'html'), text = await exported.blob.text(), html = new DOMParser().parseFromString(text, 'text/html')
+  expect(html.querySelector('a[download]')?.getAttribute('download')).toBe('research.txt')
+  expect(html.querySelector('a[download]')?.getAttribute('href')).toContain('data:application/octet-stream;base64,')
+  expect(html.querySelector('.writing-crm-mention')?.textContent).toBe('@Todd <test>')
+  expect(html.querySelector('.writing-crm-mention')?.getAttribute('href')).toBe('#/people?person=contact-one')
+  expect(html.querySelector('script,iframe')).toBeNull()
 })

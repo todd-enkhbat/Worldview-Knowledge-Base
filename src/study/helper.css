@@ -297,3 +297,19 @@ input, textarea { caret-color: var(--accent); }
   .enki-nav button { min-height: 36px; padding: 5px 4px; font-size: 11px; flex-direction: row; }
   .enki-nav button svg { display: none; }
 }
+
+/* One consistent action rail shared with the browser Reader. */
+.enki-record-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.enki-record-actions>.reader-record-tools{display:contents}
+.enki-record-actions>button,.enki-record-actions .reader-record-tools>button{display:inline-flex;align-items:center;justify-content:center;width:auto;height:32px;min-height:32px;padding:5px 10px;border-radius:6px;font-size:12px;line-height:1.4;white-space:nowrap;margin:0}
+.enki-record-actions .enki-primary{font-weight:600}
+.enki-record-actions>.enki-text-action{border:1px solid transparent;background:transparent}
+.enki-record-actions .reader-record-tools>button.wv-action-trigger{display:inline-grid;width:30px;height:30px;min-height:30px;padding:0;border:0;background:transparent;margin-inline-start:auto}
+.enki-record-actions .reader-record-tools>button.wv-action-trigger:hover{background:var(--wash,#eef1eb)}
+.enki-membership{min-height:32px;align-items:center;margin-bottom:12px;padding:4px 0 9px}
+.enki-membership>button{min-height:28px;padding:4px 6px;font-size:12px;line-height:1.4}
+.enki-profile .wv-profile-identity{align-items:center;margin-bottom:12px}
+.enki-saved-record .reader-record-status{max-width:65ch}
+@media(max-width:420px){.enki-record-actions{gap:6px}.enki-record-actions>button,.enki-record-actions .reader-record-tools>button:not(.wv-action-trigger){padding-inline:8px}.enki-record-actions>.enki-text-action{order:2;flex-basis:auto}}
+
+@media(max-width:420px){.enki-record-actions>.reader-profile-update{display:none}}

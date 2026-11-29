@@ -5,11 +5,14 @@ import { TextEncoder as NodeTextEncoder } from 'node:util'
 import { Activity, act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
+import { strFromU8, unzipSync } from 'fflate'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryStore } from '../../src/data/memoryStore.ts'
 import { closeRepo, completeFirstRun, getStore, initRepo, wipeWorld } from '../../src/data/repo.ts'
 import { initializeKnowledge, resetKnowledge, useKnowledge } from '../../src/knowledge/index.ts'
 import { captureArticle } from '../../src/reading/captureArticle.ts'
+import TopicHome from '../../src/reading/TopicHome.tsx'
+import { topicHref } from '../../src/reading/topics.ts'
 import * as readingStore from '../../src/reading/store.ts'
 import * as writingStore from '../../src/writing/store.ts'
 import { normalizedWritingJSON, writingExtensions } from '../../src/writing/extensions.ts'
@@ -190,6 +193,54 @@ it('ignores an older history refresh after a newer retained snapshot has become 
   await until(() => host.textContent?.includes('The newer visible snapshot') === true)
   await act(async () => pending.resolve(undefined))
   expect(host.textContent).toContain('The newer visible snapshot')
+})
+
+it('exports a customized document and reopens the exact marked occurrence from its topic', async () => {
+  const topic = await readingStore.createTopic('Measured time')
+  const words = 'Хоёр дахь мөр.'
+  const mark = { type: 'writingConcept', attrs: { id: 'second-occurrence', topicId: topic.id, relation: 'concept', createdAt: 1, updatedAt: 1 } }
+  const saved = await writingStore.updateWritingDocument(doc.id, {
+    appearance: { fontFamily: 'mono', fontSize: 20, lineHeight: 1.65, pageWidth: 680, pageColor: '#faf1dc', textColor: '#352c24' },
+    content: { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: words }] },
+      { type: 'paragraph', content: [{ type: 'text', text: words, marks: [mark] }] },
+    ] },
+  })
+  const download = deferred<Blob>(), revoked = deferred<void>()
+  vi.stubGlobal('URL', class extends URL {
+    static override createObjectURL(blob: Blob) { download.resolve(blob); return 'blob:writing-fixture' }
+    static override revokeObjectURL() { revoked.resolve() }
+  })
+  let filename = ''
+  const downloadClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    filename = this.download
+  })
+  await act(async () => root.render(<WritingStudio hash={'#/write?doc=' + saved.id} />))
+  await act(async () => byLabel('Document tools').click())
+  await click('Document + original media (ZIP)')
+  await until(() => downloadClick.mock.calls.length === 1)
+  expect(filename).toMatch(/\.zip$/)
+  const files = unzipSync(new Uint8Array(await (await download.promise).arrayBuffer()))
+  const portable = JSON.parse(strFromU8(files['writing.json'])).document
+  expect(portable.appearance).toEqual(saved.appearance)
+  expect(portable.content).toEqual(saved.content)
+  const html = new DOMParser().parseFromString(strFromU8(files['document.html']), 'text/html')
+  expect(html.querySelector('.writing-topic-link')?.textContent).toBe(words)
+  const css = html.querySelector('style')?.textContent
+  for (const setting of ['20px/1.65', 'monospace', '680px', '#faf1dc', '#352c24']) expect(css).toContain(setting)
+  expect(strFromU8(files['document.md'])).toContain(words)
+  downloadClick.mockRestore()
+
+  await act(async () => root.render(<TopicHome hash={topicHref(topic.id)} />))
+  const link = host.querySelector<HTMLAnchorElement>('.concept-reference a[href*="passage=second-occurrence"]')
+  expect(link?.textContent).toContain(words)
+  await act(async () => root.render(<WritingStudio hash={link!.hash} />))
+  const reopenedEditor = () => host.querySelector<HTMLElement & { editor?: Editor }>('.tiptap')?.editor
+  await until(() => !!reopenedEditor() && !reopenedEditor()!.state.selection.empty)
+  const { doc: reopened, selection } = reopenedEditor()!.state
+  expect(reopened.textBetween(selection.from, selection.to)).toBe(words)
+  expect(selection.$from.index(0)).toBe(1)
+  await revoked.promise
 })
 
 it('resumes the latest writing and creates a blank draft directly while keeping templates available', async () => {

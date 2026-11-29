@@ -1,9 +1,12 @@
-import { ArrowUp, ArrowUpRight, CheckCircle, Notebook, Paperclip, Sparkle, X } from '@phosphor-icons/react'
+import { CaptureActions } from '../ui/CaptureActions.tsx'
+import { finishCapturedDraft, openDraftInWriting, savedDraftRecord } from '../workspace/captureHandoff.ts'
+import { writingForCapturedNote } from '../writing/capture.ts'
+import { ArrowsOutSimple, ArrowUp, ArrowUpRight, CheckCircle, Notebook, Paperclip, Sparkle, X } from '@phosphor-icons/react'
 import './Chat.css'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import type Anthropic from '@anthropic-ai/sdk'
 import { useApp, useWorld } from '../app/store.ts'
-import { getStore, useRepoStatus } from '../data/repo.ts'
+import { getStore, getWorldGeneration, isRepoReady, useRepoStatus } from '../data/repo.ts'
 import { exportVault, vaultAttachments, zipVault } from '../data/obsidian.ts'
 import {
   answerAsk,
@@ -309,6 +312,7 @@ async function downloadVault(): Promise<void> {
 }
 
 function CapturedNote({ id, embedded }: { id: string; embedded: boolean }) {
+  const [opening, setOpening] = useState(false), [openError, setOpenError] = useState('')
   const note = useWorld((s) => s.nodes.get(id))
   if (!note || note.deletedAt) return null
   const date = new Date(note.temporalOrigin).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -325,17 +329,17 @@ function CapturedNote({ id, embedded }: { id: string; embedded: boolean }) {
       {note.contentMd && <p>{note.contentMd.replace(/^#+\s*/gm, '').slice(0, 180)}</p>}
       {note.attachments.length > 0 && <div className="chat-captured-files"><Paperclip size={13} /><span>{note.attachments.map((a) => a.name).join(', ')}</span></div>}
       {note.tags.length > 0 && <div className="chat-captured-tags">{note.tags.slice(0, 4).map((t) => <span key={t}>#{t}</span>)}</div>}
-      <button type="button" className="chat-captured-open" onClick={open}>{embedded ? 'Read note' : 'Find in world'} <ArrowUpRight size={13} /></button>
+      <div className="chat-captured-actions"><button type="button" className="chat-captured-open" onClick={open}>{embedded ? 'Read note' : 'Find in world'} <ArrowUpRight size={13} /></button><button type="button" className="chat-captured-open" disabled={opening} onClick={() => { const store = getStore(), generation = getWorldGeneration(); setOpening(true); setOpenError(''); void writingForCapturedNote(id).then(doc => { if (!isRepoReady() || getStore() !== store || getWorldGeneration() !== generation) return; location.hash = '#/write?doc=' + encodeURIComponent(doc.id); useApp.getState().togglePanel('chat', false) }).catch(cause => setOpenError(cause instanceof Error ? cause.message : String(cause))).finally(() => setOpening(false)) }}>{opening ? 'Opening…' : 'Continue writing'}<ArrowsOutSimple size={13} /></button></div>{openError && <p role="alert">{openError}</p>}
     </article>
   )
 }
 
-export function Chat({ embedded = false }: { embedded?: boolean }) {
+export function Chat({ embedded = false, localOnly = false }: { embedded?: boolean; localOnly?: boolean }) {
   const open = useApp((s) => s.panels.chat)
   const writer = useRepoStatus((s) => s.writer)
   const ready = useRepoStatus((s) => s.ready)
   const { history, live, busy, toolHint, error, staged, intakeBusy, cloudAi } = useChat()
-  const cloudEnabled = cloudAi === 'enabled'
+  const cloudEnabled = !localOnly && cloudAi === 'enabled'
   const text = useWorkspace((s) => s.quickCaptureDraft)
   const [full, setFull] = useState(false)
   const [reflection, setReflection] = useState(false)
@@ -345,7 +349,7 @@ export function Chat({ embedded = false }: { embedded?: boolean }) {
   const listRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const dirRef = useRef<HTMLInputElement>(null)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null), expanding = useRef(false)
 
   useEffect(() => {
     if (ready) {
@@ -403,15 +407,33 @@ export function Chat({ embedded = false }: { embedded?: boolean }) {
     setSaving(true)
     const draft = text
     try {
-      const id = await saveThought(draft, { reflection })
+      const id = (!staged.length && savedDraftRecord('quickCaptureDraft', draft)) || await saveThought(draft, { reflection })
       if (id) {
-        setText((current) => current === draft ? '' : current)
+        finishCapturedDraft('quickCaptureDraft', draft, id)
         setReflection(false)
         setCaptureIds((ids) => [...ids, id].slice(-8))
       }
     } finally {
       setSaving(false)
     }
+  }
+
+  const expandNote = async () => {
+    if (working || !writer || expanding.current) return
+    expanding.current = true; setSaving(true)
+    const draft = text
+    try {
+      const hasFiles = staged.some(item => item.file || item.url)
+      const doc = await openDraftInWriting('quickCaptureDraft', draft,
+        () => saveThought(draft.trim() ? draft : 'Untitled note', { reflection }),
+        Boolean(draft.trim() || hasFiles), !hasFiles,
+      )
+      if (!doc) return
+      setReflection(false)
+      location.hash = '#/write?doc=' + encodeURIComponent(doc.id)
+      useApp.getState().togglePanel('chat', false)
+    } catch (cause) { useChat.setState({ error: 'Could not open the editor: ' + (cause instanceof Error ? cause.message : String(cause)) }) }
+    finally { expanding.current = false; setSaving(false) }
   }
 
   const shell = embedded
@@ -424,6 +446,7 @@ export function Chat({ embedded = false }: { embedded?: boolean }) {
     <section
       aria-label={cloudEnabled ? 'Companion' : 'Quick capture'}
       data-label-avoid={full ? undefined : ''}
+      data-local={!cloudEnabled || undefined}
       className={`${shell} ${dropOver ? 'is-dragging' : ''}`}
       onDragOver={(e) => {
         if (!Array.from(e.dataTransfer.types).includes('Files') || !writer) return
@@ -451,22 +474,20 @@ export function Chat({ embedded = false }: { embedded?: boolean }) {
       <div className={`chat-body flex min-h-0 w-full flex-1 flex-col ${full ? 'my-6 max-w-2xl' : ''}`}>
         <header className="chat-header">
           {cloudEnabled ? <Sparkle size={21} weight="light" aria-hidden="true" /> : <Notebook size={21} weight="light" aria-hidden="true" />}
-          <div className="chat-header-title"><h2>{cloudEnabled ? 'Companion' : 'Quick capture'}</h2><p>{cloudEnabled ? 'Explore your thinking' : 'Keep a thought. Bring a file.'}</p></div>
+          <div className="chat-header-title"><h2>{cloudEnabled ? 'Companion' : 'Quick capture'}</h2></div>
           <button type="button" className="chat-icon-button" aria-label="Close capture panel" onClick={() => useApp.getState().togglePanel('chat', false)}><X size={16} /></button>
         </header>
 
         <div ref={listRef} className="chat-messages flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-          {!history.length && !captureIds.length && !busy && (
+          {cloudEnabled && !history.length && !captureIds.length && !busy && (
             <div className="chat-welcome">
-              <h3>{cloudEnabled ? 'Where shall we explore?' : 'A place to catch your thoughts.'}</h3>
-              <p>{cloudEnabled ? <>Follow an idea. Remember a moment.<br />Make room for something new.</> : 'Write a note, drop a file, or save a moment. Your words and originals stay in your world.'}</p>
+              <h3>Where shall we explore?</h3>
               <div className="chat-starters">
-                {cloudEnabled && <button type="button" onClick={() => { setText((draft) => draft || 'What connections do you see between my recent thoughts?'); inputRef.current?.focus() }}>Find connections <ArrowUpRight size={15} /></button>}
-                {!cloudEnabled && <button type="button" onClick={() => inputRef.current?.focus()}>Write a thought <ArrowUpRight size={15} /></button>}
-                <button type="button" onClick={() => { setReflection(true); setText((draft) => draft || 'Today I’ve been thinking about '); inputRef.current?.focus() }}>Reflect on today <ArrowUpRight size={15} /></button>
-                {cloudEnabled ? <button type="button" onClick={() => inputRef.current?.focus()}>Add a thought <ArrowUpRight size={15} /></button> : <button type="button" disabled={!writer} onClick={() => fileRef.current?.click()}>Bring a file <Paperclip size={15} /></button>}
+                <button type="button" onClick={() => { setText(draft => draft || 'What connections do you see between my recent thoughts?'); inputRef.current?.focus() }}>Find connections <ArrowUpRight size={15} /></button>
+                <button type="button" onClick={() => { setReflection(true); inputRef.current?.focus() }}>Reflect on today <ArrowUpRight size={15} /></button>
+                <button type="button" onClick={() => inputRef.current?.focus()}>Add a thought <ArrowUpRight size={15} /></button>
               </div>
-              {cloudEnabled && <button type="button" className="chat-meet-agents" onClick={openAgentsPanel}>Meet your agents <ArrowUpRight size={13} /></button>}
+              <button type="button" className="chat-meet-agents" onClick={openAgentsPanel}>Meet your agents <ArrowUpRight size={13} /></button>
             </div>
           )}
           {!cloudEnabled && history.length > 0 && <p className="chat-history-label">Saved conversations</p>}
@@ -524,18 +545,18 @@ export function Chat({ embedded = false }: { embedded?: boolean }) {
               }}
             />
             <div className="chat-composer-tools">
-              <button type="button" className="chat-icon-button chat-attach" aria-label="Attach files" disabled={!writer || intakeBusy} title="Add photos, videos, PDFs, or other files" onClick={() => fileRef.current?.click()}><Paperclip size={18} /></button>
+              <div className="chat-composer-utilities"><button type="button" className="chat-icon-button chat-attach" aria-label="Attach files" disabled={!writer || intakeBusy} title="Add photos, videos, PDFs, or other files" onClick={() => fileRef.current?.click()}><Paperclip size={18} /></button>
               <button type="button" className="chat-folder-button" disabled={!writer || intakeBusy} onClick={() => dirRef.current?.click()}>Folder</button>
-              <span className="chat-composer-spacer" />
-              <button type="button" className={cloudEnabled ? 'chat-local-save' : 'chat-local-save is-primary'} disabled={working || !writer || !canSave} onClick={() => void saveLocal()} title="Save your words and original files to your world">{saving ? 'Saving…' : 'Save to world'}</button>
+              </div><CaptureActions surface="panel" disabled={working || !writer} canSave={canSave} saving={saving} onExpand={() => void expandNote()} onSave={() => void saveLocal()} secondarySave={cloudEnabled} />
               {cloudEnabled && <button type="button" className="chat-send" aria-label="Send to AI" disabled={working || !writer || (!text.trim() && !staged.length)} onClick={() => void submit()} title="Send to the AI assistant"><ArrowUp size={18} /></button>}
             </div>
           </div>
           <p className="chat-privacy">{cloudEnabled ? 'Save to your world, or send to AI.' : <>Local capture · <kbd>⌘ / Ctrl</kbd> + <kbd>Enter</kbd> to save</>}</p>
           <div className="chat-bottom-tools">
+            {!cloudEnabled && !reflection && <button type="button" onClick={() => { setReflection(true); inputRef.current?.focus() }}>Reflect on today</button>}
             <button type="button" onClick={() => void downloadVault()} title="Export all your notes and original files as an Obsidian vault">Export notes</button>
             {!embedded && <button type="button" onClick={() => setFull((f) => !f)}>{full ? 'Dock panel' : 'Expand panel'}</button>}
-            <a className="chat-cloud-setting" href="#/sources?connection=cloud" title={cloudEnabled ? 'Manage optional cloud AI' : 'Cloud AI is off. Manage optional connections.'}>{cloudEnabled ? 'Cloud AI on' : 'Cloud AI off'}</a>
+            <a className="chat-cloud-setting" href="#/sources?connection=cloud" title={cloudAi === 'enabled' ? 'Manage optional cloud AI' : 'Cloud AI is off. Manage optional connections.'}>{cloudAi === 'enabled' ? 'Cloud AI on' : 'Cloud AI off'}</a>
           </div>
           <input ref={fileRef} type="file" multiple hidden onChange={(e) => {
             const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) void intake(files)

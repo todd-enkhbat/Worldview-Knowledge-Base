@@ -11,7 +11,7 @@ import { captureThought, getSourceOriginal, importKnowledgeFiles, initializeKnow
 import ReadingArchive, { articleUrl } from '../../src/reading/ReadingArchive.tsx'
 import { captureArticle } from '../../src/reading/captureArticle.ts'
 import { addHighlight, assignTopics, createTopic, initializeReading, resetReading, updateReadingItem, useReading } from '../../src/reading/store.ts'
-import { createWritingDocument, initializeWriting, resetWriting } from '../../src/writing/store.ts'
+import { createWritingDocument, initializeWriting, resetWriting, useWriting } from '../../src/writing/store.ts'
 import { useAuth } from '../../src/data/auth.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -74,14 +74,13 @@ it('persists favorites and topic membership while filtering the same retained so
   expect(useKnowledge.getState().sources.some((entry) => entry.id === note.id)).toBe(true)
 })
 
-it('creates and renames a folder through the dialog, then removes only its organization while retaining original bytes', async () => {
+it('creates a folder immediately and renames it afterward, then removes only its organization while retaining original bytes', async () => {
   const { article } = await seed(), original = await getSourceOriginal(article.sourceId)
   const originalBytes = Array.from(new Uint8Array(await original!.blob.arrayBuffer()))
   await render(); await act(async () => host.querySelector<HTMLElement>('.personal-library-add summary')!.click())
   await act(async () => button('New folder').click())
-  await input(host.querySelector('dialog input')!, 'Research shelf')
-  await act(async () => button('Create page').click())
-  const folder = useReading.getState().folders.find((entry) => entry.name === 'Research shelf')!
+  expect(host.querySelector('dialog')).toBeNull()
+  const folder = useReading.getState().folders.find((entry) => entry.name === 'New folder')!
   await act(async () => updateReadingItem(article.sourceId, { folderId: folder.id }))
   await render()
   expect(titles()).toEqual(['Copper orchard article'])
@@ -231,12 +230,31 @@ it('keeps a book and its attached Library source together and preserves the orig
   shelf.resetBookshelf()
 })
 
-it('keeps blank and template-only drafts out of the Library while retaining personally titled and written notes', async () => {
+it('keeps immediately created nameless files visible alongside named notes', async () => {
   const { writingTemplate } = await import('../../src/writing/templates.ts')
   await initializeWriting()
   await createWritingDocument({})
   await createWritingDocument({format:'essay',content:writingTemplate('essay')})
   await createWritingDocument({title:'A page I named'})
   await render()
-  expect(titles()).toEqual(['A page I named'])
+  expect(titles()).toEqual(['A page I named', 'Nameless file', 'Nameless file'])
+})
+
+it('exposes file editing and Trash directly, with rename and move in the same row', async () => {
+  await initializeWriting()
+  const doc = await createWritingDocument({ title: 'An editable idea' })
+  await render()
+  const edit = host.querySelector<HTMLButtonElement>('[aria-label="Edit An editable idea"]')!
+  expect(edit).not.toBeNull()
+  expect(host.querySelector('[aria-label="Actions for An editable idea"]')).not.toBeNull()
+  await act(async () => host.querySelector<HTMLElement>('[aria-label="Actions for An editable idea"]')!.click())
+  await act(async () => button('Rename').click())
+  await input(host.querySelector<HTMLDialogElement>('dialog')!.querySelector('input')!, 'A better title')
+  await act(async () => button('Save name').click())
+  expect(useWriting.getState().docs.find(entry => entry.id === doc.id)?.title).toBe('A better title')
+  expect(titles()).toContain('A better title')
+  await act(async () => host.querySelector<HTMLElement>('[aria-label="Actions for A better title"]')!.click())
+  expect(button('Move to folder…')).toBeDefined()
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit A better title"]')!.click())
+  expect(location.hash).toBe('#/write?doc=' + encodeURIComponent(doc.id))
 })

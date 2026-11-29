@@ -4,7 +4,7 @@ import { canonicalJson, hashText } from '../data/hash.ts'
 import type { CrmBase, CrmCollection, CrmCollectionMap, CrmCommand, CrmCommandResult, CrmCompany, CrmField, CrmFieldValue, CrmGroup, CrmHistory, CrmInteraction, CrmMembership, CrmNote, CrmPerson, CrmRelationship, CrmTask } from './types.ts'
 
 export interface CrmListResult<T = CrmBase> { revision: number; collection: CrmCollection; rows: T[]; total: number; nextOffset: number | null; lastInteractionAt?: Record<string, number> }
-export interface CrmDetail<T = CrmPerson> { revision: number; collection: CrmCollection; record: T; canonicalId?: string; related: { companies: CrmCompany[]; affiliationOrganizations?: CrmCompany[]; companyRoster?: import('./types.ts').CrmCompanyRoster; introductionPaths?: import('./types.ts').CrmIntroductionPath[]; memberships: CrmMembership[]; groups: CrmGroup[]; fields: CrmField[]; fieldValues: CrmFieldValue[]; notes: CrmNote[]; interactions: CrmInteraction[]; tasks: CrmTask[]; relationships: CrmRelationship[]; history: CrmHistory[] } }
+export interface CrmDetail<T = CrmPerson> { revision: number; collection: CrmCollection; record: T; canonicalId?: string; related: { educationSuggestions?: import('./types.ts').CrmEducationSuggestion[]; documents?: { id: string; title: string; updatedAt: number }[]; companies: CrmCompany[]; affiliationOrganizations?: CrmCompany[]; companyRoster?: import('./types.ts').CrmCompanyRoster; introductionPaths?: import('./types.ts').CrmIntroductionPath[]; memberships: CrmMembership[]; groups: CrmGroup[]; fields: CrmField[]; fieldValues: CrmFieldValue[]; notes: CrmNote[]; interactions: CrmInteraction[]; tasks: CrmTask[]; relationships: CrmRelationship[]; history: CrmHistory[] } }
 export interface CrmStatus { available: boolean; workspaceFingerprint?: string; lastBrowserSave?: { id: string; kind: 'person' | 'company'; name: string } | null; revision: number; counts: Record<CrmCollection, { active: number; total: number }>; pendingCandidates: number; pendingProposals: number; dueTasks: number; cloudEnrichment: false; sendingEnabled: false }
 export const crmMessage = (cause: unknown) => cause instanceof Error ? cause.message : String(cause)
 const CHANGED = 'worldview:crm-changed'
@@ -16,6 +16,14 @@ export async function crmGet<T>(path: string, options: { signal?: AbortSignal } 
   const response = await fetch(path.startsWith('/api/') ? path : `/api/crm/${path.replace(/^\//, '')}`, { credentials: 'same-origin', signal: options.signal, headers: { 'x-wv-client': 'people-workspace' } })
   const value = await response.json() as T & { error?: string }; assertScope(scope)
   if (!response.ok) throw new Error(value.error ?? 'People could not load. Your saved records are unchanged.')
+  return value
+}
+export async function crmPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  const scope = workspaceScope(); assertScope(scope)
+  if (!useRepoStatus.getState().writer) throw new Error('Open the writer window to update this record.')
+  const response = await fetch(`/api/crm/${path.replace(/^\//, '')}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-wv-client': 'people-workspace' }, body: JSON.stringify(body) })
+  const value = await response.json() as T & { error?: string }; assertScope(scope)
+  if (!response.ok) throw new Error(value.error || 'The company lookup could not finish. Try again.')
   return value
 }
 export interface OrganizationEnrichmentResult { id: string; name: string; status: 'updated' | 'unchanged' | 'unresolved' }
@@ -66,26 +74,45 @@ export async function crmCommand(input: Omit<CrmCommand, 'requestId'> & { reques
   selected.pending = pending
   return pending
 }
-export function useCrmQuery<T>(path: string | null, initial: T) {
+export function useCrmQuery<T>(path: string | null, initial: T, load: (path: string, options: { signal?: AbortSignal }) => Promise<T> = crmGet) {
   const scope = workspaceScope()
   const [state, setState] = useState({ path, scope, data: initial, loading: !!path, error: '' }), [epoch, setEpoch] = useState(0)
   const serial = useRef(0), initialRef = useRef(initial); initialRef.current = initial
-  useEffect(() => { const changed = () => setEpoch((value) => value + 1); window.addEventListener(CHANGED, changed); const unsubscribe = subscribeRepo((change) => { if (change.type === 'kv' && change.keys.includes('crm.v1') || change.type === 'import' || change.type === 'wipe') changed() }); return () => { window.removeEventListener(CHANGED, changed); unsubscribe() } }, [])
+  useEffect(() => { const changed = () => setEpoch((value) => value + 1); window.addEventListener(CHANGED, changed); const unsubscribe = subscribeRepo((change) => { if (change.type === 'kv' && (change.keys.includes('crm.v1') || change.keys.includes('writing.v1')) || change.type === 'import' || change.type === 'wipe') changed() }); return () => { window.removeEventListener(CHANGED, changed); unsubscribe() } }, [])
   useEffect(() => {
     if (!path) return
     const id = ++serial.current, controller = new AbortController(), queryScope = workspaceScope()
     setState((old) => ({ path, scope: queryScope, data: old.path === path && old.scope?.store === queryScope?.store && old.scope?.generation === queryScope?.generation ? old.data : initialRef.current, loading: true, error: '' }))
-    void crmGet<T>(path, { signal: controller.signal }).then((data) => { if (!controller.signal.aborted && serial.current === id) setState({ path, scope: queryScope, data, loading: false, error: '' }) }).catch((cause) => { if (!controller.signal.aborted && serial.current === id) setState({ path, scope: queryScope, data: initialRef.current, loading: false, error: crmMessage(cause) }) })
+    void load(path, { signal: controller.signal }).then((data) => { if (!controller.signal.aborted && serial.current === id) setState({ path, scope: queryScope, data, loading: false, error: '' }) }).catch((cause) => { if (!controller.signal.aborted && serial.current === id) setState({ path, scope: queryScope, data: initialRef.current, loading: false, error: crmMessage(cause) }) })
     return () => { controller.abort() }
-  }, [path, epoch])
+  }, [path, epoch, load])
   const valid = state.path === path && state.scope?.store === scope?.store && state.scope?.generation === scope?.generation
   return { data: valid ? state.data : initial, loading: valid ? state.loading : !!path, error: valid ? state.error : '', refresh: () => setEpoch((value) => value + 1) }
 }
 export const emptyCrmPage = <T,>(collection: CrmCollection): CrmListResult<T> => ({ revision: 0, collection, rows: [], total: 0, nextOffset: null })
-export function useCrmList<K extends CrmCollection>(collection: K, params: Record<string, string | number | undefined> = {}) {
+export function useCrmList<K extends CrmCollection>(collection: K, params: Record<string, string | number | undefined> = {}, continuous = false) {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]))
-  return useCrmQuery<CrmListResult<CrmCollectionMap[K]>>(`${collection}?${query}`, emptyCrmPage<CrmCollectionMap[K]>(collection))
+  return useCrmQuery<CrmListResult<CrmCollectionMap[K]>>(`${collection}?${query}`, emptyCrmPage<CrmCollectionMap[K]>(collection), continuous ? crmScrollableList : crmGet)
 }
+/** Read every matching page for a continuous, virtualized table, retaining activity metadata. */
+export async function crmScrollableList<T>(path: string, options: { signal?: AbortSignal } = {}): Promise<CrmListResult<T>> {
+  const [collection, search = ''] = path.split('?'), query = new URLSearchParams(search)
+  query.set('limit', '500'); query.set('offset', '0')
+  let result: CrmListResult<T> | null = null
+  const offsets = new Set<number>()
+  for (;;) {
+    const page = await crmGet<CrmListResult<T>>(`${collection}?${query}`, options)
+    if (!result) result = { ...page, rows: [...page.rows], lastInteractionAt: { ...page.lastInteractionAt } }
+    else {
+      if (page.revision !== result.revision) throw new Error('Contacts changed while loading. Refresh this view to load the latest list.')
+      result.rows.push(...page.rows); Object.assign(result.lastInteractionAt!, page.lastInteractionAt)
+    }
+    if (page.nextOffset === null) return { ...result, nextOffset: null }
+    if (offsets.has(page.nextOffset) || page.nextOffset <= Number(query.get('offset'))) throw new Error('Could not load the next contacts. Refresh this view to retry.')
+    offsets.add(page.nextOffset); query.set('offset', String(page.nextOffset))
+  }
+}
+
 /** Paged metadata only; originals and raw provider payloads stay on the server. */
 export async function crmAll<K extends CrmCollection>(collection: K, signal?: AbortSignal, params: Record<string, string> = {}): Promise<CrmCollectionMap[K][]> {
   const rows: CrmCollectionMap[K][] = []; let offset: number | null = 0

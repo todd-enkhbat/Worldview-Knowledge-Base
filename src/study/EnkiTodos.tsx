@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { PencilSimple, Trash } from '@phosphor-icons/react'
+import { Trash } from '@phosphor-icons/react'
 import type { TodoChange, TodoWorkspace } from '../data/todos.ts'
 import './enki-todos.css'
 
@@ -295,18 +295,17 @@ export function EnkiTodos({ onSummon, onCelebrate, requestTodos = localTodos, sh
         </form>
       ) : (
         <>
-          <label className={task.done ? 'is-complete' : undefined}>
-            <input type="checkbox" checked={task.done} disabled={busy} onChange={async event => {
+          <label className="enki-task-check">
+            <input type="checkbox" aria-label={`Mark ${task.text} ${task.done ? 'incomplete' : 'complete'}`} checked={task.done} disabled={busy} onChange={async event => {
               const done = event.target.checked
               if (await save({ action: 'edit-task', id: task.id, done })) {
                 if (done && !task.done) onCelebrate?.()
                 entry.current?.focus()
               }
             }} />
-            <span>{task.text}</span>
           </label>
-          <button className="enki-icon-button" title="Edit task" aria-label={'Edit ' + task.text} disabled={busy}
-            onClick={() => setEdit({ id: task.id, text: task.text, original: task.text })}><PencilSimple aria-hidden="true" size={16} /></button>
+          <button type="button" className={'enki-task-title' + (task.done ? ' is-complete' : '')} title="Edit task" aria-label={'Edit ' + task.text} disabled={busy}
+            onClick={() => setEdit({ id: task.id, text: task.text, original: task.text })}>{task.text}</button>
           <button type="button" className="enki-icon-button enki-delete-task" data-delete
             aria-label={'Delete '+task.text} title="Delete task" disabled={busy}
             onClick={event => confirm(event.currentTarget,task)}><Trash aria-hidden="true" size={15}/></button>
@@ -348,7 +347,7 @@ export function EnkiTodos({ onSummon, onCelebrate, requestTodos = localTodos, sh
       {deletePrompt && deletePrompt.action !== 'delete-task' && confirmation(deletePrompt)}
       <form className="enki-compose" onSubmit={addTask}>
         <textarea ref={entry} name="task" aria-label="New task" rows={2} required maxLength={4000} readOnly={busy}
-          placeholder="Add a task…" value={text} onChange={event => { createId.current.task = ''; setText(event.target.value) }} onKeyDown={enterToSave} />
+          placeholder={selectedList ? `Add a task to ${selectedList.name}…` : 'Add a task…'} value={text} onChange={event => { createId.current.task = ''; setText(event.target.value) }} onKeyDown={enterToSave} />
         <button type="submit" className="enki-submit" disabled={!data || busy}>Add task</button>
       </form>
       {error && <div className="enki-error" role="alert">{error}</div>}

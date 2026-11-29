@@ -393,3 +393,137 @@ button.reader-company-identity { border-radius: 7px; padding: 7px; margin-left: 
 #organization-editor .reader-inline-form label { grid-template-columns: minmax(0, 1fr); }
 #organization-editor .reader-inline-form .reader-inline-actions { display: flex; }
 #organization-editor .reader-record-facts { grid-template-columns: minmax(85px, .6fr) minmax(0, 1.4fr); }
+
+#organization-editor .reader-company-suggestions { display:grid; gap:3px; max-height:240px; overflow:auto; }
+#organization-editor .reader-company-suggestions>button { width:100%; text-align:left; border:0; padding:8px; background:transparent; border-radius:6px; }
+#organization-editor .reader-company-suggestions>button:hover,#organization-editor .reader-company-suggestions>button[aria-selected="true"] { background:#dce9e0; }
+#organization-editor .reader-company-suggestions .reader-company-identity { width:100%; min-width:0; }
+#organization-editor .reader-company-suggestions small { display:block; overflow-wrap:anywhere; }
+
+
+/* Saved-record controls: one row, one overflow menu, no destructive controls in the reading path. */
+#organization-editor{--reader-control-height:32px;--reader-control-radius:6px}
+#organization-editor .reader-affiliation-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+#organization-editor .reader-affiliation-cards ul{gap:4px;padding:0;list-style:none}
+#organization-editor .reader-affiliation-cards li{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;min-height:44px;padding:2px 0}
+#organization-editor .reader-affiliation-cards li>.reader-inline-field{flex:1 1 0;min-width:0}
+#organization-editor .reader-company-identity{gap:10px;padding:0;min-height:36px}
+#organization-editor .reader-company-mark{flex-basis:30px;width:30px;height:30px;border-radius:6px}
+#organization-editor .reader-company-copy strong{font-size:13px;line-height:1.35;font-weight:600}
+#organization-editor .reader-company-copy small{font-size:11px;line-height:1.4}
+#organization-editor .reader-inline-value{padding:4px 0;min-height:32px;border-radius:6px}
+#organization-editor .reader-inline-empty{display:inline-flex;align-items:center;inline-size:auto;padding:3px 0;color:var(--green);font-size:12px;min-height:28px}
+#organization-editor .reader-inline-empty:hover{background:transparent;text-decoration:underline;text-underline-offset:3px;border-color:transparent}
+#organization-editor .reader-affiliation-cards article>h3{font-size:11px;line-height:1.4;margin:0 0 8px}
+#organization-editor button.wv-action-trigger,.reader-record-tools button.wv-action-trigger{inline-size:30px;block-size:30px;min-height:30px;padding:0;background:transparent;flex:0 0 30px;border:0;color:var(--muted);margin:0}
+#organization-editor button.wv-action-trigger:hover,.reader-record-tools button.wv-action-trigger:hover{background:var(--wash);color:var(--green)}
+#organization-editor .reader-record-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:0;margin:0 0 10px;font-size:12px;line-height:1.5;color:var(--muted)}
+#organization-editor .reader-record-status:empty{display:none}
+#organization-editor .reader-record-status button{display:inline-flex;width:auto;min-height:24px;padding:2px 6px;margin:0;border:0;background:transparent;color:var(--green);font-size:12px;line-height:1.4;text-decoration:underline;text-underline-offset:3px}
+#organization-editor .reader-removable-value{display:flex;align-items:center;gap:4px;min-height:34px}
+#organization-editor .organization-row{position:relative;padding:12px 36px 12px 0;gap:5px;min-height:44px}
+#organization-editor .organization-row>button.wv-action-trigger{position:absolute;right:0;top:8px}
+#organization-editor .reader-inline-actions button{height:32px;min-height:32px;padding:5px 10px;font-size:12px;border-radius:6px}
+#organization-editor .organization-tabs{gap:18px;margin-bottom:14px;align-items:stretch}
+#organization-editor .organization-tabs button{min-height:36px;padding:8px 0;font-size:12px;line-height:1.4;width:auto}
+.reader-record-tools{gap:6px;align-items:center;margin:0}
+.reader-record-tools>.reader-edit-details,.reader-record-tools>button:not(.wv-action-trigger){height:32px;min-height:32px;padding:5px 10px;border-radius:6px;font-size:12px;line-height:1.4;white-space:nowrap}
+@media(max-width:360px){#organization-editor .reader-affiliation-cards{grid-template-columns:minmax(0,1fr);gap:16px}}
+
+@media(max-width:420px){#record-actions>.reader-profile-update{display:none}}
+
+#organization-editor .reader-channel-fields{display:grid;gap:6px}#organization-editor .reader-channel-row{display:flex;align-items:center;gap:6px}#organization-editor .reader-channel-row input{flex:1;height:32px;min-width:0}#organization-editor .reader-channel-row button{width:auto;min-height:28px;font-size:11px;padding:3px 6px}
+.reader-company-matches{display:grid;gap:12px;margin:12px 0 20px}.reader-company-matches>article{display:grid;justify-items:start;gap:6px;padding:12px;border:1px solid var(--reader-line,#d7dfd8);border-radius:8px}.reader-company-matches p{margin:0;font-size:13px;line-height:1.5}.reader-company-matches small,.reader-company-matches a{font-size:12px;color:#536c5d}.reader-company-matches button{min-height:32px;padding:5px 10px}
+
+#company-destinations:not(:empty), .enki-company-destinations { display: grid; gap: 6px; }
+#company-destinations button, .enki-company-destinations button { text-align: left; overflow-wrap: anywhere; }
+.reader-event-picker .reader-event-results { max-height: 240px; overflow-y: auto; overscroll-behavior: contain; }
+.reader-event-picker .reader-event-result { padding: 7px 9px; }
+.reader-event-picker .reader-event-text { gap: 2px; }
+.reader-event-provenance { flex-wrap: wrap; }
+.reader-event-match { color: var(--green); }
+.reader-event-browse > .reader-event-refresh { justify-self: start; }
+
+#organization-editor .reader-roster-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+#organization-editor .reader-roster-heading h3 { margin: 0; font-size: 13px; line-height: 1.4; }
+#organization-editor .reader-roster-heading button {
+  width: auto; min-height: 30px; margin: 0; padding: 4px 8px;
+  border: 0; background: transparent; color: var(--green); font-size: 12px;
+}
+#organization-editor .reader-roster-heading button::before { content: '+'; margin-right: 5px; }
+#organization-editor .reader-roster {
+  display: grid; gap: 0; margin: 4px 0 0; padding: 0; list-style: none;
+}
+#organization-editor .reader-roster li { padding: 0; margin: 0; }
+#organization-editor .reader-roster li + li { border-top: 1px solid var(--line, #d9dfd7); }
+#organization-editor button.reader-roster-person {
+  width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) 16px;
+  align-items: center; gap: 10px; min-height: 52px; margin: 0; padding: 6px;
+  text-align: left; background: transparent; color: inherit; border: 0; border-radius: 6px;
+}
+#organization-editor button.reader-roster-person:hover,
+#organization-editor .reader-roster-heading button:hover { background: var(--wash, #eef1eb); }
+#organization-editor .reader-roster-person:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.reader-roster-portrait {
+  display: grid; place-items: center; overflow: hidden; width: 36px; height: 36px;
+  border-radius: 50%; background: #e6ebe4; color: #3e5a49; font-size: 12px; font-weight: 600;
+}
+.reader-roster-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#organization-editor .reader-roster-copy { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+#organization-editor .reader-roster-copy strong { font-size: 13px; line-height: 1.35; font-weight: 600; }
+#organization-editor .reader-roster-copy small { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); font-weight: 400; }
+.reader-roster-cue { justify-self: center; color: var(--muted); font-size: 17px; font-weight: 400; }
+#organization-editor .reader-roster-finder { display: grid; gap: 5px; margin: 6px 0; }
+#organization-editor .reader-roster-finder small:empty { display: none; }
+
+:is(#record-actions, .reader-record-tools, .enki-record-actions) > button.reader-enrich-contact {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: auto; min-height: 32px; margin: 0; padding: 5px 12px;
+  border: 1px solid transparent; border-radius: 6px;
+  color: white; background: var(--green, #24583e); font-size: 12px; font-weight: 600;
+}
+:is(#record-actions, .reader-record-tools, .enki-record-actions) > button.reader-enrich-contact:hover:enabled { background: #193e2d; }
+#record-actions:has(> .reader-enrich-contact) .record-primary,
+.enki-record-actions:has(> .reader-enrich-contact) > .enki-primary {
+  background: transparent; border: 1px solid var(--line, #d9dfd7); color: var(--green, #24583e);
+}
+
+/* The same contact toolbar appears in the Reader popup and the Mac helper. */
+#quick-panel, .enki-profile { container: contact-profile / inline-size; }
+:is(#record-actions, .enki-record-actions):has(.reader-enrich-contact) {
+  align-items: center;
+  gap: 8px;
+}
+:is(#record-actions, .enki-record-actions):has(.reader-enrich-contact) :is(.reader-enrich-contact, .record-primary, .enki-primary, .reader-edit-details, .wv-action-trigger) {
+  box-sizing: border-box;
+  min-height: 32px;
+  height: 32px;
+  margin-block: 0;
+}
+:is(#record-actions, .enki-record-actions) .wv-action-trigger { margin-inline-start: auto; }
+@container contact-profile (max-width: 32rem) {
+  :is(#record-actions, .enki-record-actions):has(.reader-enrich-contact) > .reader-profile-update { display: none; }
+}
+@container contact-profile (max-width: 23rem) {
+  :is(#record-actions, .enki-record-actions):has(.reader-enrich-contact) .reader-edit-details { display: none; }
+}
+@media (pointer: coarse) {
+  :is(#record-actions, .enki-record-actions):has(.reader-enrich-contact) :is(button, .record-primary) { min-height: 44px; }
+  :is(#record-actions, .enki-record-actions) .wv-action-trigger { min-width: 44px; }
+}
+
+#organization-editor .crm-school-review {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin-block-start: 10px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+#organization-editor .crm-school-review summary { cursor: pointer; }
+#organization-editor .crm-school-review blockquote { margin: 6px 0; }
+#organization-editor .crm-school-review > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#organization-editor .crm-school-review button { width: auto; min-height: 32px; padding: 4px 10px; }

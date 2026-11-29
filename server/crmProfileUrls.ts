@@ -17,3 +17,9 @@ export function organizationHomepageHost(raw: unknown) {
   const url = new URL(value)
   return !url.search && /^\/(?:[a-z]{2}(?:[-_][a-z]{2,4})?\/?)?$/i.test(url.pathname) ? url.hostname.replace(/^www\./, '') : ''
 }
+
+/** Imported CRM links may omit their scheme. Only normalize them for identity comparisons. */
+export function savedProfileUrl(value: string) {
+  const text = value.trim()
+  return publicProfileUrl(text) ?? (/^[\w.-]+\.[a-z]{2,}(?:[/?#]|$)/i.test(text) ? publicProfileUrl('https://' + text) : null)
+}

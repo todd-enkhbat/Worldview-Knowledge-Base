@@ -76,3 +76,20 @@
 .knowledge-workbench .library-files-layout > .reading-library { min-width: 0; min-height: 0; overflow-y: auto; }
 @media (min-width: 761px) { .knowledge-workbench .library-files-explorer:not([open]) > .hierarchy-explorer { display: flex; } }
 @media (max-width: 760px) { .knowledge-workbench .library-files-layout { display: flex; flex-direction: column; height: auto; min-height: 100%; } .knowledge-workbench .library-files-explorer { display: block; padding: 12px 16px; border-right: 0; border-bottom: 1px solid var(--kb-line); } .knowledge-workbench .library-files-explorer > summary { display: list-item; cursor: pointer; font-size: 13px; } .knowledge-workbench .library-files-explorer > .hierarchy-explorer { height: auto; max-height: 45dvh; margin: 16px 0 0; } }
+
+/* Keep creation focused on the idea; appearance is optional. */
+.knowledge-workbench .hierarchy-editor{display:grid;gap:16px}
+.knowledge-workbench .hierarchy-editor>label,.knowledge-workbench .hierarchy-form-pair>label{display:grid;gap:6px;margin:0;align-content:start}
+.knowledge-workbench .hierarchy-editor :is(input:not([type=file]):not([type=range]),select){box-sizing:border-box;width:100%;height:42px;margin:0;padding:9px 12px;font:inherit;line-height:22px;border:1px solid var(--kb-line);border-radius:7px;background:var(--kb-panel);color:var(--kb-text)}
+.knowledge-workbench .hierarchy-options{border:1px solid var(--kb-line);border-radius:8px;padding:12px}
+.knowledge-workbench .hierarchy-options>summary{cursor:pointer;font-size:12px;font-weight:550;color:var(--kb-muted)}
+.knowledge-workbench .hierarchy-options[open]>summary{margin-bottom:14px}
+.knowledge-workbench .hierarchy-page-composer>span{display:flex;justify-content:space-between;margin-bottom:7px;font-size:12px}.hierarchy-page-composer>span>small{color:var(--kb-muted);font-weight:400}
+.knowledge-workbench .hierarchy-editor .hierarchy-icon-picker>div{display:grid;grid-template-columns:repeat(8,34px);gap:7px}.knowledge-workbench .hierarchy-editor .hierarchy-icon-picker button{width:34px;height:34px;padding:0;min-height:0}
+.knowledge-workbench .hierarchy-editor .hierarchy-icon-picker,.knowledge-workbench .hierarchy-editor .hierarchy-cover-picker{margin:14px 0}
+.knowledge-workbench .hierarchy-editor>.hierarchy-form-note{margin:0;font-size:11px;line-height:1.6}
+.knowledge-workbench .hierarchy-editor>footer{position:sticky;bottom:-24px;z-index:2;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:14px 0;margin:0;background:var(--kb-bg);border-top:1px solid var(--kb-line)}
+.knowledge-workbench .hierarchy-editor>footer .knowledge-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;margin:0;font-size:12px;line-height:1.2}
+.knowledge-workbench .hierarchy-editor>footer .hierarchy-start-note{margin-right:auto}
+@media(max-width:480px){.knowledge-workbench .hierarchy-editor .hierarchy-icon-picker>div{grid-template-columns:repeat(8,minmax(0,1fr))}.knowledge-workbench .hierarchy-editor .hierarchy-icon-picker button{width:100%}.knowledge-workbench .hierarchy-editor>footer .hierarchy-start-note{width:100%;margin:0}}
+.hierarchy-tree-row[draggable=true]{cursor:grab}.hierarchy-tree-row[data-drop-active=true],.hierarchy-all-files[data-drop-active=true]{background:var(--kb-hover);outline:1px solid var(--kb-accent);border-radius:5px}.hierarchy-tree-row:has([data-untitled=true]) [data-untitled=true],.reading-file-title[data-untitled=true]{opacity:.5;font-weight:400!important}.hierarchy-explorer>header>.knowledge-icon-button{margin-left:auto;width:27px;height:27px;display:grid;place-items:center}

@@ -6,14 +6,16 @@ export type CrmEntityType = 'person' | 'company' | 'object'
 export interface CrmEntityRef { type: CrmEntityType; id: string }
 export interface CrmSourceRef { provider: string; accountId: string; externalId: string; observedAt?: number; version?: string; originalAssetId?: string; url?: string }
 export interface CrmEvidence { label: string; sourceRef?: CrmSourceRef; sourceId?: string; url?: string; excerpt?: string }
+export interface CrmEducationSuggestion { id: string; organization: string; excerpt: string; sourceLabel: string; url?: string; sourceRef?: CrmSourceRef }
 export interface CrmAffiliation {
   id: string; kind: 'education' | 'employment' | 'membership' | 'advisory'; organization: string;
+  sourceSection?: 'Education' | 'Profile introduction' | 'Highlights';
   role?: string; description?: string; degree?: string; field?: string; startDate?: string; endDate?: string; current?: boolean;
   organizationUrl?: string; organizationLogoUrl?: string; organizationId?: string; excerpt?: string; evidence: CrmEvidence[];
 }
 /** Unknown imported fields remain in raw/extra; source payloads are never coerced away. */
 export interface CrmBase { id: string; revision: number; createdAt: number; updatedAt: number; archivedAt: number | null; sourceRefs: CrmSourceRef[]; raw?: CrmJson; extra?: Record<string, CrmJson>; [key: string]: unknown }
-export interface CrmPerson extends CrmBase { firstName: string; lastName: string; fullName: string; emails: string[]; phones: string[]; urls: string[]; jobTitle: string; description: string; location: string; companyIds: string[]; tags: string[]; avatarAssetId: string | null; mergedIntoId: string | null; affiliations?: CrmAffiliation[]; profileCaptureIds?: string[] }
+export interface CrmPerson extends CrmBase { firstName: string; lastName: string; fullName: string; emails: string[]; phones: string[]; urls: string[]; jobTitle: string; description: string; location: string; companyIds: string[]; tags: string[]; avatarAssetId: string | null; mergedIntoId: string | null; affiliations?: CrmAffiliation[]; dismissedEducationSuggestions?: string[]; profileCaptureIds?: string[] }
 export interface CrmCompany extends CrmBase { name: string; description: string; domain: string; emails: string[]; phones: string[]; urls: string[]; industry: string; tags: string[]; logoAssetId: string | null; logoUrl?: string; organizationType?: 'company' | 'school' | 'university' | 'nonprofit' | 'community' | 'other'; tagline?: string; location?: string; profileCaptureIds?: string[] }
 export interface CrmIntroductionPath {
   id: string; via: { id: string; name: string }; employee: { id: string; name: string }

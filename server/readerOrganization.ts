@@ -1,6 +1,8 @@
+import { normalizeChannels } from '../src/crm/contactChannels.ts'
+import { companyDomain, savedCompanyDomain } from './crmCompanySuggestions.ts'
 import { readerEnrichmentEvidence } from './readerEnrichment.ts'
 import type { SqliteCrmStore } from './crmStore.ts'
-import type { CrmCommand, CrmPerson, CrmAffiliation } from '../src/crm/types.ts'
+import type { CrmCommand, CrmPerson, CrmAffiliation, CrmInteraction, CrmNote, CrmTask } from '../src/crm/types.ts'
 import { normalizeProfileUrl } from '../src/crm/model.ts'
 
 const textFields = new Set(['name', 'fullName', 'firstName', 'lastName', 'jobTitle', 'description', 'domain', 'industry', 'tagline', 'location', 'organizationType', 'status', 'employeeRange', 'lastFundingDate'])
@@ -13,17 +15,14 @@ function valid(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message)
 }
 
-export function readerOrganization(store: SqliteCrmStore, id: string, input: Record<string, unknown>, now: number, changed: () => void, type: 'person' | 'company' = 'company') {
+export function readerOrganization(store: SqliteCrmStore, id: string, input: Record<string, unknown>, now: number, changed: () => void, type: 'person' | 'company' = 'company'): Record<string, unknown> {
   const collection = type === 'company' ? 'companies' : 'people'
   const editable = type === 'company' ? companyFields : personFields
-  const detail = store.detail(collection, id)
-  const { related } = detail
   const record = store.get(collection, id)
-  valid(record && record.archivedAt === null && !record.mergedIntoId, 'Choose an active record.')
+  valid(record && !record.mergedIntoId && (record.archivedAt === null || input.action === undefined || input.action === 'restore-record' || input.action === 'trash-record'), 'Restore this record from CRM Trash before editing it.')
   const entity = { type, id }
-  const membershipFields = related.fields.filter(field => field.entityType === type && !field.archivedAt)
-  const personSummary = (person: {id: string; fullName: string; firstName: string; lastName: string; jobTitle: string}) =>
-    ({ id: person.id, name: person.fullName || [person.firstName, person.lastName].filter(Boolean).join(' '), jobTitle: person.jobTitle })
+  const personSummary = (person: {id: string; fullName: string; firstName: string; lastName: string; jobTitle: string; avatarAssetId?: string | null}) =>
+    ({ id: person.id, name: person.fullName || [person.firstName, person.lastName].filter(Boolean).join(' '), jobTitle: person.jobTitle, ...(person.avatarAssetId ? { avatarAssetId: person.avatarAssetId } : {}) })
 
   if (input.action === 'find-people') {
     valid(type === 'company', 'Choose an organization to link people.')
@@ -32,12 +31,49 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
     return { people: store.list('people', { q, limit: 12 }).rows.filter(person => !person.mergedIntoId).map(personSummary) }
   }
 
+  const { related } = store.detail(collection, id)
+  const membershipFields = related.fields.filter(field => field.entityType === type && !field.archivedAt)
   if (input.action !== undefined) {
     const requestId = input.requestId
     valid(typeof requestId === 'string' && /^[a-f0-9-]{36}$/i.test(requestId), 'The editor needs a new request.')
     const title = typeof input.title === 'string' ? input.title.trim() : ''
     let command: CrmCommand
     switch (input.action) {
+      case 'review-education':
+        valid(type === 'person' && Number.isInteger(input.revision), 'Refresh the contact before reviewing a school.')
+        command = { requestId, operation: 'review_education', id, expectedRecordRevision: Number(input.revision), suggestionId: input.suggestionId, decision: input.decision }
+        break
+      case 'remove-affiliation': {
+        valid(type === 'person' && Number.isInteger(input.revision), 'Reload this contact before removing a company or school.')
+        const retained = store.detail('people', id).related.history.find(entry => entry.operation === 'update' && entry.before?.revision === input.revision && (entry.before as CrmPerson).affiliations?.some(role => role.id === input.affiliationId))
+        const person = ((record as CrmPerson).affiliations?.some(role => role.id === input.affiliationId) ? record : retained?.before ?? record) as CrmPerson
+        const roles = person.affiliations ?? [], role = roles.find(value => value.id === input.affiliationId)
+        valid(role, 'This company or school entry is no longer on the contact.')
+        const affiliations = roles.filter(value => value.id !== role.id)
+        const companyIds = person.companyIds.filter(id => id !== role.organizationId || affiliations.some(value => value.organizationId === id && value.kind === 'employment' && value.current))
+        command = { requestId, operation: 'update', collection: 'people', id, expectedRecordRevision: Number(input.revision), patch: { affiliations, companyIds } }
+        break
+      }
+      case 'undo-affiliation-removal': {
+        const history = typeof input.historyId === 'string' ? store.get('history', input.historyId) : undefined
+        valid(type === 'person' && history && history.collection === 'people' && history.recordId === id && history.operation === 'update' && history.before, 'Choose a removed entry from this contact.')
+        command = { requestId, operation: 'restore_version', historyId: history.id, expectedRecordRevision: Number(input.revision) }
+        break
+      }
+      case 'trash-record':
+      case 'restore-record':
+        valid(Number.isInteger(input.revision), 'Reload the record before deleting or restoring it.')
+        command = { requestId, operation: input.action === 'trash-record' ? 'archive' : 'restore', collection, id, expectedRecordRevision: Number(input.revision) }
+        break
+      case 'delete-activity':
+      case 'restore-activity': {
+        valid(input.collection === 'notes' || input.collection === 'tasks' || input.collection === 'interactions', 'Choose a note, interaction or task.')
+        const row = typeof input.activityId === 'string' ? store.get(input.collection, input.activityId) : undefined
+        valid(row && (input.collection !== 'interactions' ? (row as CrmNote | CrmTask).entityRefs.some(ref => ref.type === type && ref.id === id) : type === 'person' ? (row as CrmInteraction).personIds.includes(id) : (row as CrmInteraction).companyIds.includes(id)), 'This activity does not belong to this record.')
+        valid(Number.isInteger(input.revision), 'Reload the activity before deleting or restoring it.')
+        command = { requestId, operation: input.action === 'delete-activity' ? 'archive' : 'restore', collection: input.collection, id: row.id, expectedRecordRevision: Number(input.revision) }
+        break
+      }
       case 'affiliation': {
         valid(type === 'person' && Number.isInteger(input.revision), 'Choose a contact and reload its latest details.')
         valid(input.kind === 'education' || input.kind === 'employment', 'Choose a company or school.')
@@ -46,10 +82,24 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
         const roles = person.affiliations ?? []
         const existing = roles.find(role => role.id === (input.affiliationId ?? requestId))
         valid(input.affiliationId === undefined || existing && existing.kind === input.kind, 'This affiliation changed. Reopen the contact before editing it.')
-        const name = input.organization.trim()
+        let name = input.organization.trim()
+        const domain = companyDomain(input.organizationUrl)
+        const selected = typeof input.organizationId === 'string' ? store.get('companies', input.organizationId) : undefined
+        valid(input.organizationId === undefined || selected && !selected.archivedAt && !selected.mergedIntoId, 'Choose an active company.')
+        if (selected) name = selected.name
         const same = existing?.organization === name
         const matches = store.rows('companies', false).filter(company => !company.mergedIntoId && company.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())
-        const organizationId = same ? existing.organizationId : matches.length === 1 ? matches[0].id : undefined
+        let organizationId = selected?.id ?? (same ? existing.organizationId : matches.length === 1 ? matches[0].id : undefined)
+        if (!organizationId && domain) {
+          const byDomain = store.rows('companies', false).filter(company => !company.mergedIntoId && savedCompanyDomain(company) === domain)
+          valid(byDomain.length <= 1, 'Several saved companies share this website. Choose one from the suggestions.')
+          organizationId = byDomain[0]?.id
+          if (!organizationId) {
+            valid(person.revision === input.revision || existing?.id === requestId, 'This contact changed. Reopen its details before saving.')
+            organizationId = 'reader-company:' + requestId
+            if (!store.get('companies', organizationId)) store.command({ requestId: requestId + ':company', operation: 'create', collection: 'companies', record: { id: organizationId, name, domain, urls: ['https://' + domain], logoUrl: 'https://' + domain + '/favicon.ico' } }, 'reader-organization')
+          }
+        }
         const role: CrmAffiliation = { ...existing, id: existing?.id ?? requestId, kind: input.kind,
           organization: name, evidence: same ? existing.evidence : [],
           ...(input.kind === 'employment' && !existing ? { current: true } : {}),
@@ -60,6 +110,12 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
           delete role.organizationUrl
           delete role.organizationLogoUrl
           delete role.excerpt
+        }
+        if (selected || domain) {
+          const company = organizationId ? store.get('companies', organizationId) : undefined
+          const website = companyDomain(company?.domain) || domain
+          if (website) role.organizationUrl = 'https://' + website
+          if (company?.logoUrl) role.organizationLogoUrl = company.logoUrl
         }
         const affiliations = existing ? roles.map(value => value.id === existing.id ? role : value) : [...roles, role]
         const companyIds = person.companyIds.filter(id => id !== existing?.organizationId || affiliations.some(value => value.organizationId === id && value.kind === 'employment' && value.current))
@@ -79,7 +135,7 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
           }
           if (listFields.has(key)) valid(Array.isArray(value) && value.length <= 64 && value.every(item => typeof item === 'string' && item.length <= 2048 && (key !== 'urls' || !!normalizeProfileUrl(item))), 'Enter one valid value per line. Websites need https:// or http://.')
           if (numericFields.has(key)) valid(value === null || typeof value === 'number' && Number.isFinite(value) && (key === 'foundationYear' ? Number.isInteger(value) && value >= 1 && value <= 9999 : value >= 0), 'Enter a valid number.')
-          return [key, value]
+          return [key, ['emails', 'phones', 'urls'].includes(key) && Array.isArray(value) ? normalizeChannels(key as 'emails' | 'phones' | 'urls', value as string[]) : value]
         }))
         command = { requestId, operation: 'update', collection, id, expectedRecordRevision: Number(input.revision), patch }
         break
@@ -99,18 +155,20 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
       }
       case 'note':
         valid(typeof input.body === 'string' && input.body.trim() && input.body.length <= 12000, 'Enter a note of up to 12,000 characters.')
-        command = { requestId, operation: 'comment', record: { body: input.body.trim(), entityRefs: [entity] } }
+        command = { requestId, operation: 'comment', record: { body: input.body.trim(), ...(input.bodyFormat === 'markdown' ? { bodyFormat: 'markdown' } : {}), entityRefs: [entity] } }
         break
       case 'task':
       case 'interaction': {
         valid(title && title.length <= 300, 'Enter a title of up to 300 characters.')
         const date = input.date === null ? null : Number(input.date)
         valid(date === null || typeof input.date === 'number' && Number.isFinite(date) && Math.abs(date) <= 8.64e15, 'Choose a valid date.')
-        const body = typeof input.body === 'string' ? input.body.trim().slice(0, 12000) : ''
-        if (input.action === 'task') command = { requestId, operation: 'create', collection: 'tasks', record: { title, body, dueAt: date, entityRefs: [entity] } }
+        const bodyFormat = input.bodyFormat === 'markdown' ? { bodyFormat: 'markdown' } : {}
+        valid(input.body === undefined || typeof input.body === 'string' && input.body.length <= 12000, 'Enter context of up to 12,000 characters.')
+        const body = typeof input.body === 'string' ? input.body.trim() : ''
+        if (input.action === 'task') command = { requestId, operation: 'create', collection: 'tasks', record: { title, body, ...bodyFormat, dueAt: date, entityRefs: [entity] } }
         else {
           const kind = typeof input.kind === 'string' && ['event', 'meeting', 'call', 'email', 'message', 'introduction'].includes(input.kind) ? input.kind : 'meeting'
-          command = { requestId, operation: 'log_reader_interaction', record: { title, body, type: kind, companyIds: type === 'company' ? [id] : [], personIds: type === 'person' ? [id] : [], startAt: date } }
+          command = { requestId, operation: 'log_reader_interaction', record: { title, body, ...bodyFormat, type: kind, companyIds: type === 'company' ? [id] : [], personIds: type === 'person' ? [id] : [], startAt: date } }
         }
         break
       }
@@ -132,14 +190,22 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
     }
     const result = store.command(command, 'reader-organization')
     if (!result.replayed) changed()
-    return readerOrganization(store, id, {}, now, changed, type)
+    const updated = readerOrganization(store, id, {}, now, changed, type)
+    if (input.action === 'remove-affiliation') {
+      const history = store.detail('people', id).related.history.find(entry => entry.operation === 'update' && entry.after?.revision === result.record?.revision)
+      return { ...updated, ...(history ? { undo: { action: 'undo-affiliation-removal', historyId: history.id, revision: result.record!.revision } } : {}) }
+    }
+    if (input.action === 'delete-activity') return { ...updated, undo: { action: 'restore-activity', collection: input.collection, activityId: input.activityId, revision: result.record!.revision } }
+    return updated
   }
 
   const roster = related.companyRoster
   const people = new Map((roster ? [...roster.current, ...roster.former, ...roster.education, ...roster.other] : []).map(person => [person.id, personSummary(person)]))
   return {
-    record: Object.fromEntries(Object.entries(record).filter(([key]) => editable.has(key) || ['id','revision','createdAt','updatedAt','createdBy'].includes(key))),
+    deleted: record.archivedAt !== null,
+    record: Object.fromEntries(Object.entries(record).filter(([key]) => editable.has(key) || ['id','revision','createdAt','updatedAt','createdBy','archivedAt'].includes(key))),
     evidence: readerEnrichmentEvidence(record),
+    educationSuggestions: related.educationSuggestions,
     memberships: related.memberships.map(member => ({ id: member.groupId, createdAt: member.createdAt, createdBy: member.createdBy })),
     groups: store.rows('groups', false).filter(group => store.groupSupports(group, type)).map(group => ({ id: group.id, name: group.name, emoji: group.emoji })),
     people: [...people.values()],
@@ -150,8 +216,8 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
       const saved = related.fieldValues.find(value => value.fieldId === field.id)
       return { id: field.id, name: field.name, type: field.type, options: field.options, value: saved?.value, revision: saved?.revision ?? 0 }
     }),
-    notes: related.notes.map(({ id, body, authorName, createdAt }) => ({ id, body, authorName, createdAt })),
+    notes: related.notes.map(({ id, body, authorName, createdAt, revision }) => ({ id, body, authorName, createdAt, revision })),
     tasks: related.tasks.map(({ id, title, body, dueAt, completedAt, revision }) => ({ id, title, body, dueAt, completedAt, revision })),
-    interactions: related.interactions.map(({ id, title, body, type, startAt, status }) => ({ id, title, body, type, startAt, status })),
+    interactions: related.interactions.map(({ id, title, body, type, startAt, status, revision }) => ({ id, title, body, type, startAt, status, revision })),
   }
 }

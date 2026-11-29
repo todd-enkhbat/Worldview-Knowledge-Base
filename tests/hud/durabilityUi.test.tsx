@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useApp, useWorld } from '../../src/app/store.ts'
 import { createMemoryStore } from '../../src/data/memoryStore.ts'
 import { MS_PER_YEAR } from '../../src/domain/constants.ts'
-import { closeRepo, completeFirstRun, createNode, getStore, initRepo, softDelete, useRepoStatus } from '../../src/data/repo.ts'
-import { Banners } from '../../src/hud/Banners.tsx'
+import { closeRepo, completeFirstRun, createNode, initRepo, softDelete, useRepoStatus } from '../../src/data/repo.ts'
+import { Banners, backupReminderSnoozed, snoozeBackupReminder } from '../../src/hud/Banners.tsx'
 import { FirstRun } from '../../src/hud/FirstRun.tsx'
 import { Settings } from '../../src/hud/Settings.tsx'
 import { StorageBadge } from '../../src/hud/StorageBadge.tsx'
@@ -110,22 +110,23 @@ describe('with a world', () => {
     await completeFirstRun({ T0: Date.UTC(1990, 0, 1), start: 'empty' })
   })
 
-  it.each([
-    ['sqlite', 'in the Worldview service’s workspace folder'],
-    ['idb', 'in browser storage'],
-    ['memory', 'in this session’s memory'],
-  ] as const)('describes the actual %s working-copy location without claiming it is the only copy', async (kind, location) => {
-    getStore().info.kind = kind
+  it('keeps backup reminders brief and preserves dismissal across remounts', async () => {
     const past = Date.now() - 40 * 86_400_000
     act(() => useWorld.setState((state) => ({ settings: { ...state.settings!, createdAt: past, lastBackupAt: null } })))
     render(<Banners />)
-    expect(text()).toContain(`Your working copy is saved ${location}.`)
-    expect(text()).toContain('Export a separate backup')
-    expect(text()).not.toMatch(/only copy|only in this browser/)
-    expect(button(/^Export now$/)).toBeTruthy()
-    act(() => useWorld.setState((state) => ({ settings: { ...state.settings!, lastBackupAt: past } })))
-    expect(text()).toContain('Last backup')
-    expect(text()).toContain(`Its working copy is stored ${location}.`)
+    expect(text()).toContain('Back up your workspace')
+    expect(button(/^Export backup$/)).toBeTruthy()
+    expect(text()).not.toContain('workspace folder')
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="Dismiss backup reminder for a week"]')!.click())
+    expect(text()).not.toContain('Back up your workspace')
+    render(<div />); render(<Banners />)
+    expect(text()).not.toContain('Back up your workspace')
+    // A snooze is bounded and does not hide another workspace's reminder.
+    const key = 'worldview.backup-reminder:test'
+    snoozeBackupReminder(key, 1000)
+    expect(backupReminderSnoozed(key, 1001)).toBe(true)
+    expect(backupReminderSnoozed(key, 1000 + 7 * 86_400_000)).toBe(false)
+    expect(backupReminderSnoozed(key + ':other', 1001)).toBe(false)
   })
 
   it('undo toast restores a soft delete', async () => {

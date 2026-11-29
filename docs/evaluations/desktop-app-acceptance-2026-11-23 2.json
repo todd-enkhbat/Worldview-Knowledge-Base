@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "result": "passed",
+  "zip": "/Users/kintekente-mac/Documents/GitHub/Worldview-Knowledge-Base/data/desktop/releases/Worldview-mac-arm64.zip",
+  "app": "/Users/kintekente-mac/Documents/GitHub/Worldview-Knowledge-Base/data/desktop/releases/Worldview-darwin-arm64/Worldview.app",
+  "bytes": 429097674,
+  "sha256": "757bd5937ea200b984b497af7dcfadf60b2af7167f93eab2b0fe7503020737aa",
+  "entries": 22100,
+  "versions": {
+    "electron": "45.4.1",
+    "node": "26.5.0"
+  },
+  "signing": {
+    "type": "ad-hoc",
+    "verified": true,
+    "notarized": false
+  },
+  "privacy": {
+    "forbiddenPrivatePaths": [],
+    "configuredSecretMatches": [],
+    "configuredSecretsChecked": 7,
+    "configuredSecretLabelsChecked": [
+      "ANTHROPIC_API_KEY",
+      "crm.account0.access",
+      "crm.account0.clientSecret",
+      "crm.account0.refresh",
+      "googleDrive.clientSecret",
+      "googleDrive.tokens.access",
+      "googleDrive.tokens.refresh"
+    ],
+    "privateCredentialReadErrors": [],
+    "textEntriesInspected": 14677
+  },
+  "links": {
+    "outsideBundle": []
+  },
+  "criticalSourceMatches": {
+    "electron/main.cjs": true,
+    "electron/preload.cjs": true,
+    "electron/policy.cjs": true,
+    "server/host.ts": true,
+    "server/memoryAccess.ts": true,
+    "server/memoryHttp.ts": true,
+    "server/connections/assistant.ts": true,
+    "server/connections/googleDrive.ts": true,
+    "server/connections/desktop.ts": true,
+    "scripts/desktop/server.mjs": true,
+    "src/bookshelf/model.ts": true,
+    "src/data/worldSnapshot.ts": true
+  },
+  "sourceTree": {
+    "matched": 992,
+    "missing": [],
+    "different": []
+  },
+  "executables": {
+    "Worldview.app/Contents/MacOS/Worldview": true,
+    "Worldview.app/Contents/Resources/app/runtime/node/bin/node": true
+  },
+  "officialNodeBinaryMatchesVerifiedRuntime": true,
+  "nativeWindow": {
+    "verified": false,
+    "note": "Separate direct computer-use acceptance is required; a package or HTTP check is not native-window proof."
+  }
+}

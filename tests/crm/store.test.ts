@@ -1,3 +1,4 @@
+import { newWritingDraft } from '../../src/writing/store.ts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openWorldDb, type WorldDb } from '../../server/worldDb.ts'
 import { SqliteCrmStore } from '../../server/crmStore.ts'
@@ -305,4 +306,95 @@ it('adds a contact to multiple groups atomically, preserving previous groups and
   const another = person('multi-bad-person')
   expect(() => cmd('memberships_add', { groupIds: [first.id, 'missing-group'], entity: { type: 'person', id: another.id } })).toThrow('compatible available')
   expect(store.rows('memberships', false).filter(row => row.entityId === another.id)).toEqual([])
+})
+
+
+describe('company merges', () => {
+  it('combines company details and links, deduplicates groups, and restores everything on undo', () => {
+    create('companies', { id: 'kepler', name: 'Kepler', domain: 'kepler.space', emails: ['a@kepler.space'] })
+    create('companies', { id: 'duplicate', name: 'Kepler Communications', domain: 'kepler.space', industry: 'Satellite communications', emails: ['b@kepler.space'] })
+    person('employee', { companyIds: ['kepler', 'duplicate'], affiliations: [{ id: 'role', kind: 'employment', organization: 'Kepler Communications', organizationId: 'duplicate', evidence: [] }] })
+    create('groups', { id: 'space', name: 'Space', entityType: 'company' })
+    cmd('membership', { groupId: 'space', entity: { type: 'company', id: 'kepler' } })
+    cmd('membership', { groupId: 'space', entity: { type: 'company', id: 'duplicate' } })
+    create('notes', { id: 'note', body: 'Meeting notes', entityRefs: [{ type: 'company', id: 'duplicate' }] })
+    create('interactions', { id: 'call', title: 'Call', companyIds: ['duplicate'] })
+    create('tasks', { id: 'task', title: 'Follow up', entityRefs: [{ type: 'company', id: 'duplicate' }] })
+    create('fields', { id: 'stage', groupId: 'space', entityType: 'company', name: 'Stage', type: 'text' })
+    cmd('set_field', { fieldId: 'stage', entity: { type: 'company', id: 'kepler' }, value: 'Partner' })
+    cmd('set_field', { fieldId: 'stage', entity: { type: 'company', id: 'duplicate' }, value: 'Prospect' })
+    create('relationships', { id: 'relationship', from: { type: 'company', id: 'duplicate' }, to: { type: 'person', id: 'employee' }, relation: 'employer' })
+    const beforePreview = store.revision()
+    expect(store.companyMergeImpact(['duplicate']).counts).toEqual({
+      people: 1, affiliations: 1, memberships: 1, notes: 1, interactions: 1, tasks: 1, fieldValues: 1, relationships: 1,
+    })
+    expect(store.revision()).toBe(beforePreview)
+    const merged = cmd('merge', { collection: 'companies', survivorId: 'kepler', duplicateIds: ['duplicate'], expectedRevisions: { kepler: 1, duplicate: 1 } })
+    expect(store.list('companies').total).toBe(1)
+    expect(store.get('companies', 'kepler')).toMatchObject({ name: 'Kepler', industry: 'Satellite communications', emails: ['a@kepler.space', 'b@kepler.space'] })
+    expect(store.get('people', 'employee')).toMatchObject({ companyIds: ['kepler'], affiliations: [{ organizationId: 'kepler' }] })
+    expect(store.rows('memberships', false)).toHaveLength(1)
+    expect(store.rows('fieldValues', false).map(value => [value.entityId, value.value])).toEqual([['kepler', 'Partner']])
+    expect(store.get('relationships', 'relationship')?.from.id).toBe('kepler')
+    expect(store.get('notes', 'note')?.entityRefs).toEqual([{ type: 'company', id: 'kepler' }])
+    expect(store.get('tasks', 'task')?.entityRefs).toEqual([{ type: 'company', id: 'kepler' }])
+    expect(store.get('interactions', 'call')?.companyIds).toEqual(['kepler'])
+    expect(() => cmd('restore', { collection: 'companies', id: 'duplicate', expectedRecordRevision: 2 })).toThrow('Undo the merge')
+    cmd('undo_merge', { historyId: merged.historyId })
+    expect(store.list('companies').total).toBe(2)
+    expect(store.get('people', 'employee')?.companyIds).toEqual(['kepler', 'duplicate'])
+    expect(store.get('people', 'employee')?.affiliations?.[0].organizationId).toBe('duplicate')
+    expect(store.get('notes', 'note')?.entityRefs[0].id).toBe('duplicate')
+    expect(store.rows('memberships', false)).toHaveLength(2)
+    expect(store.rows('fieldValues', false).map(value => [value.entityId, value.value])).toEqual([['kepler', 'Partner'], ['duplicate', 'Prospect']])
+    expect(store.get('relationships', 'relationship')?.from.id).toBe('duplicate')
+  })
+  it('rejects stale comparisons atomically and refuses undo after later linked edits', () => {
+    create('companies', { id: 'a', name: 'A' }); create('companies', { id: 'b', name: 'B' })
+    const input = { collection: 'companies', survivorId: 'a', duplicateIds: ['b'], expectedRevisions: { a: 1, b: 1 } }
+    cmd('update', { collection: 'companies', id: 'b', expectedRecordRevision: 1, patch: { industry: 'Space' } })
+    expect(() => cmd('merge', input)).toThrow('changed before merging')
+    expect(store.list('companies').total).toBe(2)
+    expect(() => cmd('merge', { ...input, expectedRevisions: { a: 1, b: 2 }, patch: { id: 'evil' } })).toThrow('Only the company name')
+    const merged = cmd('merge', { ...input, expectedRevisions: { a: 1, b: 2 } })
+    cmd('update', { collection: 'companies', id: 'a', expectedRecordRevision: 2, patch: { name: 'Updated' } })
+    expect(() => cmd('undo_merge', { historyId: merged.historyId })).toThrow('changed later')
+  })
+})
+
+it('derives CRM file backlinks from saved mentions, including merged identities and removed mentions', () => {
+  person('canonical'); person('duplicate')
+  const doc = newWritingDraft({ title: 'Meeting ideas', content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'crmMention', attrs: { personId: 'duplicate', label: 'Duplicate' } }] }] } }, 'doc-one')
+  db.putKv('writing.v1', { schemaVersion: 1, revision: 1, docs: [doc] })
+  expect(store.detail('people', 'duplicate').related.documents).toEqual([{ id: 'doc-one', title: 'Meeting ideas', updatedAt: doc.updatedAt }])
+  cmd('merge', { survivorId: 'canonical', duplicateIds: ['duplicate'], expectedRevisions: { canonical: 1, duplicate: 1 } })
+  expect(store.detail('people', 'canonical').related.documents).toHaveLength(1)
+  db.putKv('writing.v1', { schemaVersion: 1, revision: 2, docs: [{ ...doc, content: { type: 'doc', content: [{ type: 'paragraph' }] } }] })
+  expect(store.detail('people', 'canonical').related.documents).toEqual([])
+})
+
+it('provides a compact mention search index with company context and excludes archived or merged contacts', () => {
+  create('companies', { id: 'core', name: 'Core Automation' })
+  person('rohan', { fullName: 'Rohan Anil', companyIds: ['core'], raw: { original: 'retained private source' } })
+  person('old'); person('duplicate')
+  cmd('archive', { collection: 'people', id: 'old', expectedRecordRevision: 1 })
+  cmd('merge', { survivorId: 'rohan', duplicateIds: ['duplicate'], expectedRevisions: { rohan: 1, duplicate: 1 } })
+  const rows = store.mentionPeople().rows
+  expect(rows).toHaveLength(1)
+  expect(rows[0]).toMatchObject({ id: 'rohan', fullName: 'Rohan Anil', companyNames: ['Core Automation'] })
+  expect(rows[0]).not.toHaveProperty('raw')
+  expect(rows[0]).not.toHaveProperty('sourceRefs')
+})
+
+it('keeps linked contacts and activity editable after a company goes to Trash while rejecting new links', () => {
+  create('companies', { id: 'gone', name: 'Gone company' })
+  person('linked', { companyIds: ['gone'] })
+  create('tasks', { id: 'linked-task', title: 'Follow through', entityRefs: [{ type: 'company', id: 'gone' }] })
+  cmd('archive', { collection: 'companies', id: 'gone', expectedRecordRevision: 1 })
+  cmd('update', { collection: 'people', id: 'linked', expectedRecordRevision: 1, patch: { jobTitle: 'New title' } })
+  cmd('update', { collection: 'tasks', id: 'linked-task', expectedRecordRevision: 1, patch: { title: 'Updated reminder' } })
+  expect(store.get('people', 'linked')!.jobTitle).toBe('New title')
+  expect(() => person('unlinked', { companyIds: ['gone'] })).toThrow('unavailable')
+  cmd('restore', { collection: 'companies', id: 'gone', expectedRecordRevision: 2 })
+  expect(store.get('people', 'linked')!.companyIds).toEqual(['gone'])
 })

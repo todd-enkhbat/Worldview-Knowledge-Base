@@ -1,4 +1,5 @@
-import { ArrowSquareOut, PencilSimple, X } from '@phosphor-icons/react'
+import { ActionMenu } from '../ui/ActionMenu.tsx'
+import { ArrowSquareOut } from '@phosphor-icons/react'
 import { employmentStatus } from './affiliationStatus.ts'
 import { OrganizationMark } from './CompanyProfile.tsx'
 import { safeProfileUrl, socialProfile } from './socialProfiles.tsx'
@@ -141,8 +142,10 @@ export function AffiliationTimeline({ affiliations, organizations, linkedCompani
                   </div>
                 </div>
                 <div className="crm-career-actions">
-                  <button type="button" className="crm-person-icon" aria-label={`Edit ${actionLabel}`} title={`Edit ${title || row.organization}`} disabled={disabled} onClick={() => onEdit(row)}><PencilSimple size={14} /></button>
-                  <button type="button" className="crm-person-icon" aria-label={`Remove ${actionLabel}`} title={`Remove ${title || row.organization}`} disabled={disabled} onClick={() => onRemove(row)}><X size={14} /></button>
+                  <ActionMenu label={`Actions for ${actionLabel}`} scope="li" disabled={disabled} items={[
+                    { label: 'Edit entry', run: () => onEdit(row) },
+                    { label: 'Remove from contact', danger: true, run: () => onRemove(row) },
+                  ]} />
                 </div>
               </div>
               {description && <p className="crm-career-description">{description}</p>}

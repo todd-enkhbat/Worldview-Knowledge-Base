@@ -37,7 +37,9 @@ function readableHtml(source: string, url: string) {
 function readableText(html: string) { return decode(html.replace(/<\/(?:p|div|li|h[1-6]|section|dt|dd|tr|blockquote)>|<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')).split(/\n+/).map(line => clean(line, MAX_BYTES)).filter(Boolean).join('\n') }
 function affiliation(kind: CrmAffiliation['kind'], organization: unknown, row: Record<string, unknown> = {}): Omit<CrmAffiliation, 'id' | 'evidence'> | null {
   const name = textValue(organization); if (!name) return null
-  return { kind, organization: name.slice(0, 300), ...Object.fromEntries(['role', 'degree', 'field', 'startDate', 'endDate', 'organizationUrl', 'organizationLogoUrl', 'description', 'excerpt'].flatMap(key => clean(row[key], key === 'description' ? 12000 : key === 'excerpt' ? 4000 : 500) ? [[key, clean(row[key], key === 'description' ? 12000 : key === 'excerpt' ? 4000 : 500)]] : [])), ...(row.current === true ? { current: true } : {}) }
+  const section = row.sourceSection
+  const sourceSection: CrmAffiliation['sourceSection'] = kind === 'education' && (section === 'Education' || section === 'Profile introduction' || section === 'Highlights') ? section : undefined
+  return { kind, ...(sourceSection ? { sourceSection } : {}), organization: name.slice(0, 300), ...Object.fromEntries(['role', 'degree', 'field', 'startDate', 'endDate', 'organizationUrl', 'organizationLogoUrl', 'description', 'excerpt'].flatMap(key => clean(row[key], key === 'description' ? 12000 : key === 'excerpt' ? 4000 : 500) ? [[key, clean(row[key], key === 'description' ? 12000 : key === 'excerpt' ? 4000 : 500)]] : [])), ...(row.current === true ? { current: true } : {}) }
 }
 function schemaProfile(schema: Record<string, unknown>, entityType: 'person' | 'company', url: string): CapturedProfileData {
   const profile: CapturedProfileData = { entityType, name: clean(schema.name, 400), headline: textValue(schema.jobTitle || schema.slogan), description: clean(schema.description, 12_000), location: typeof schema.address === 'string' ? clean(schema.address) : object(schema.address) ? ['addressLocality', 'addressRegion', 'addressCountry'].map(key => textValue((schema.address as Record<string, unknown>)[key])).filter(Boolean).join(', ') : '', industry: textValue(schema.industry), emails: [], phones: [], urls: [url], affiliations: [], images: [] }
@@ -84,6 +86,12 @@ function homepageMetadata(source: string, url: string) {
   }
   const icon = publicUrl(icons.sort((a, b) => rank(a) - rank(b))[0]?.href, url)
   return { siteName: clean(meta('og:site_name'), 400), description: clean(meta('description') || meta('og:description'), 2000), icon }
+}
+
+/** First-party names used only to propose a company match for the user's review. */
+export function companyPageNames(source: string) {
+  const title = clean(decode(source.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || ''), 300)
+  return [...new Set([homepageMetadata(source, 'https://example.org/').siteName, title.split(/\s+[|–—-]\s+/)[0]].filter(value => value && value.length <= 160))]
 }
 
 /** A named official homepage can identify its organization even without JSON-LD. */
@@ -234,7 +242,7 @@ export function profileFromSavedText(text: string, metadata: Record<string, unkn
         const degreePattern = /\b(?:bachelor|master|doctor|phd|degree|diploma|certificate|BSc|MSc|BEng|MEng|B\.?A\.?|B\.?S\.?|M\.?A\.?|M\.?S\.?|MBA)\b/i
         if (range(first) || degreePattern.test(first) && !/\b(?:university|college|school|institute|academy)\b/i.test(first)) continue
         const degree = degreePattern.test(next) ? next : '', date = range(degree ? third : next)
-        if (degree || date || /\b(?:university|college|school|institute|academy)\b/i.test(first)) { const parts = degree.split(/,\s+/); value = affiliation(kind, first, { degree: parts[0], field: parts.slice(1).join(', '), ...(date ? { startDate: date[1], ...(/^present$/i.test(date[2]) ? { current: true } : { endDate: date[2] }) } : {}), excerpt: [first, degree, date?.[0]].filter(Boolean).join(' · ') }); consumed = Number(!!degree) + Number(!!date) }
+        if (degree || date || /\b(?:university|college|school|institute|academy)\b/i.test(first)) { const parts = degree.split(/,\s+/); value = affiliation(kind, first, { sourceSection: 'Education', degree: parts[0], field: parts.slice(1).join(', '), ...(date ? { startDate: date[1], ...(/^present$/i.test(date[2]) ? { current: true } : { endDate: date[2] }) } : {}), excerpt: [first, degree, date?.[0]].filter(Boolean).join(' · ') }); consumed = Number(!!degree) + Number(!!date) }
       } else if (kind === 'employment') {
         const date = range(third), explicit = first.match(/^(.+?)\s+(?:at|@)\s+(.+)$/)
         if (date || explicit) { value = affiliation(kind, explicit?.[2] || next, { role: explicit?.[1] || first, ...(date ? { startDate: date[1], ...(/^present$/i.test(date[2]) ? { current: true } : { endDate: date[2] }) } : {}), excerpt: [first, explicit ? '' : next, date?.[0]].filter(Boolean).join(' · ') }); consumed = explicit ? 0 : 2 }

@@ -195,3 +195,12 @@ it('returns physical calendar venues with source and pagination, keeping private
   expect(page.venues[0]).toMatchObject({title:'Reading group',location:'Cambridge, MA'})
   expect(JSON.stringify(page)).not.toContain('private@example.test')
 })
+
+it('reuses a configured client and resumes an unfinished additional account sign-in', async () => {
+  const first = await configure(['contacts'])
+  const options = { label: 'Google account', capabilities: ['calendar', 'contacts'], useSavedClient: true }
+  const second = await service.configure(options)
+  expect(second.accountId).not.toBe(first.accountId)
+  expect((await service.configure(options)).accountId).toBe(second.accountId)
+  expect(new URL((await service.connect(second.accountId,'http://127.0.0.1:5173')).authorizationUrl).hostname).toBe('accounts.google.com')
+})

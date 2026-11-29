@@ -48,6 +48,7 @@ function groupParts(group) {
   return preview?.entityType === 'company' ? { icon: '🏢', name: 'All companies' } : { icon: '👥', name: 'All contacts' }
 }
 function saveState(value) {
+  element('company-destinations')?.replaceChildren()
   element('quick-panel').dataset.saveState = value
   element('quick-status').dataset.state = value
   if (value !== 'saved') element('quick-status').classList.remove('quiet-receipt')
@@ -239,13 +240,23 @@ function showOrganizationEditor(refresh = false) {
       if (!canCapture()) throw Error('Reconnect Reader to the current workspace.')
       const config = (await chrome.storage.local.get('pairing')).pairing
       if (!config?.token) throw Error('Reconnect Reader to the current workspace.')
+      let visibleProfile
+      if (fields.action === 'enrich' && identity.entityType === 'person') {
+        const result = await send('reader-enrichment-source', { url: identity.url, name: sourceProfileName, entityType: 'person',
+          ...(selectedPerson ? { selectedUrl: selectedPerson, sourceUrl: pageUrl } : {}) })
+        if (!result?.source || organizationKey !== key) throw Error('Reopen this contact in Reader to enrich from its current profile.')
+        visibleProfile = result.source
+      }
       const response = await fetch(workspaceOrigin() + '/api/reading-capture/organization', {
         method: 'POST', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(fields.action === 'enrich' || fields.online ? 45000 : 8000),
         headers: { 'content-type':'application/json', authorization:'Bearer ' + config.token },
-        body: JSON.stringify({ ...fields, ...identity }),
+        body: JSON.stringify({ ...fields, ...identity, visibleProfile }),
       })
       const value = await response.json()
       if (!response.ok) throw Error(response.status === 405 ? 'Open the latest Worldview app to edit this organization.' : value.error || 'The organization could not be loaded.')
+      if (visibleProfile && !value.enrichment?.sources?.some(source => source.provider === 'Open profile')) {
+        throw Error('This Worldview service cannot read the open profile yet. Open the updated Mac app and retry.')
+      }
       return value
     },
     personLink(id) {
@@ -357,7 +368,7 @@ element('open-record').addEventListener('click', event => {
 })
 element('quick-add').addEventListener('click', () => void saveSelectedGroup())
 element('update-profile').addEventListener('click', () => void saveSelectedGroup(true))
-async function saveSelectedGroup(updating = false) {
+async function saveSelectedGroup(updating = false, companyChoice) {
   if (!preview || submitting.has('quick-add') || !updating && !selectedGroup()) return
   if (!updating && existing && (!selectedGroupId || existing.groupIds.includes(selectedGroupId))) return
   submitting.add('quick-add'); closePicker(); captureControls()
@@ -366,13 +377,25 @@ async function saveSelectedGroup(updating = false) {
   saveState('working')
   status.textContent = updating ? 'Updating from profile…' : 'Saving…'
   try {
-    const { result } = await send('reader-profile-add', { url: preview.url, name: sourceProfileName, entityType: preview.entityType, groupId: group.id, ...(selectedPerson ? {selectedUrl:selectedPerson,sourceUrl:pageUrl} : {}) })
+    const { result } = await send('reader-profile-add', { url: preview.url, name: sourceProfileName, entityType: preview.entityType, groupId: group.id, ...(companyChoice ? {companyChoice} : {}), ...(selectedPerson ? {selectedUrl:selectedPerson,sourceUrl:pageUrl} : {}) })
     if (result?.queued) {
       lastQueuedGroup = group
       saveState('pending'); status.textContent = `Queued on this browser. ${result.message || 'It will sync when your local workspace is available.'}`
     } else if (result?.quickAdd?.status === 'review' && result.profileDraft?.id) {
       saveState('review'); status.textContent = result.quickAdd.message || 'Review the matching records in Worldview.'
-      await openProfileReview(result.profileDraft.id)
+      if (preview.entityType === 'company') {
+        const choices = element('company-destinations')
+        const add = (label, handler) => {
+          const button = document.createElement('button')
+          button.type = 'button'; button.textContent = label; button.onclick = handler
+          choices.append(button)
+        }
+        if (result.quickAdd.companies) {
+          for (const row of result.quickAdd.companies) add('Add to ' + row.name + (row.detail ? ' · ' + row.detail : ''), () => void saveSelectedGroup(updating, JSON.stringify([row.id, row.revision])))
+          add('Create separate company', () => void saveSelectedGroup(updating, 'new'))
+        } else add('Review capture', () => void openProfileReview(result.profileDraft.id))
+        choices.querySelector('button')?.focus()
+      } else await openProfileReview(result.profileDraft.id)
     } else if (result?.quickAdd?.status === 'saved') await confirmSave(result, group, updating)
     else throw new Error('Worldview did not confirm this CRM save.')
     await refresh().catch(() => {})

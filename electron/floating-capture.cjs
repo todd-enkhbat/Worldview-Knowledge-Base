@@ -278,7 +278,7 @@ function createFloatingCapture({ electron, runtime, context, loadRecord, celebra
         if (data.profile.name !== person.name) throw new Error('This person changed. Scan the page again.')
       } else {
         data = await snapshot(adapter, ref, extractor)
-        await visibleEducation(adapter, ref, data)
+        await visibleEducation(adapter, ref, data, await extract())
       }
       const { previewNameDigest, previewUrlDigest } = await moduleAt('server/crmProfilePreviewIdentity.ts')
       const params = new URLSearchParams({ entityType: data.profile.entityType, sourceDigest: previewUrlDigest(data.url), nameDigest: previewNameDigest(data.profile.name) })
@@ -337,25 +337,38 @@ function createFloatingCapture({ electron, runtime, context, loadRecord, celebra
     await loadRecord('#/people?capture=' + encodeURIComponent(receipt.draftId))
     return { status:'review', message:'The captured fields are ready to review in People.' }
   })
-  guard('save', async (id, groupId) => {
+  guard('save', async (id, groupId, companyChoice) => {
     if (!current || id !== current.id || typeof groupId !== 'string' || groupId && !current.groups.includes(groupId)) throw new Error('Read the profile and select an available group.')
     const pending = await collectedPreview(id)
-    if (!pending.requests.has(groupId)) pending.requests.set(groupId, randomUUID())
+    const requestKey = JSON.stringify([groupId, companyChoice ?? null])
+    if (!pending.requests.has(requestKey)) pending.requests.set(requestKey, randomUUID())
     const { data, notice } = pending.collected
-    const receipt = await api(pending.state, 'quick-add', { requestId: pending.requests.get(groupId), workspaceToken: pending.workspaceToken, groupId: groupId || undefined, url: data.url, title: data.title, text: data.text, html: data.html, profile: data.profile })
+    const receipt = await api(pending.state, 'quick-add', { requestId: pending.requests.get(requestKey), companyChoice, workspaceToken: pending.workspaceToken, groupId: groupId || undefined, url: data.url, title: data.title, text: data.text, html: data.html, profile: data.profile })
     const saved = receipt.status === 'saved' && typeof receipt.recordId === 'string'
     if (!saved && !(receipt.status === 'review' && receipt.draftId)) throw new Error('The local workspace did not confirm the save. Retry to check the same capture.')
     destination = saved ? recordRoute(data.profile.entityType, receipt.recordId) : '#/people?capture=' + encodeURIComponent(receipt.draftId)
     if (saved) pending.existing = { recordId: receipt.recordId, groupIds: [...new Set([...(pending.existing?.groupIds || []), groupId].filter(Boolean))] }
-    return { status: receipt.status, existing: pending.existing, notice, message: receipt.message || '', profile: preview(data, (await moduleAt('src/crm/affiliationStatus.ts')).educationStatus, pending.savedAffiliations) }
+    return { status: receipt.status, companies: receipt.companies, existing: pending.existing, notice, message: receipt.message || '', profile: preview(data, (await moduleAt('src/crm/affiliationStatus.ts')).educationStatus, pending.savedAffiliations) }
   })
   guard('organization', async (id, fields = {}) => {
     const pending = current
     if (!pending || pending.id !== id) throw Error('Choose the current saved contact.')
     verify(pending.state)
     if (!pending.existing) throw Error('Save this contact before editing its record.')
+    let visibleProfile
+    if (fields.action === 'enrich' && pending.entityType === 'person') {
+      await requirePreview(id)
+      const extractor = await extract()
+      const data = pending.selectedUrl
+        ? await visibleProfiles(pending.adapter, pending.ref, extractor, pending.selectedUrl)
+        : await snapshot(pending.adapter, pending.ref, extractor)
+      if (!pending.selectedUrl) await visibleEducation(pending.adapter, pending.ref, data, extractor)
+      await requirePreview(id)
+      if (data.profile.name !== pending.name || data.profile.entityType !== 'person') throw Error('The profile changed. Read it again before enriching.')
+      visibleProfile = { url: data.url, title: data.title, text: data.text, html: data.html, profile: data.profile }
+    }
     return api(pending.state, 'organization', {
-      ...fields, id: pending.existing.recordId, entityType: pending.entityType,
+      ...fields, visibleProfile, id: pending.existing.recordId, entityType: pending.entityType,
       workspaceToken: pending.workspaceToken,
     })
   })

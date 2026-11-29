@@ -1,3 +1,4 @@
+import type { Editor } from '@tiptap/core'
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -27,6 +28,8 @@ beforeEach(() => {
   mocks.writer = true; mocks.enrich.mockReset(); mocks.command.mockReset().mockResolvedValue({ ok: true, revision: 5, operation: 'comment' }); mocks.get.mockReset().mockResolvedValue({ rows: [] }); mocks.all.mockReset().mockResolvedValue([]); mocks.upload.mockReset().mockResolvedValue([{ assetId: `crm-file-${'a'.repeat(64)}`, name: 'research.pdf', mime: 'application/pdf', bytes: 800 }]); mocks.download.mockClear(); mocks.refresh.mockClear(); mocks.details.clear(); changed.mockClear(); closed.mockClear()
   mocks.details.set('people/per_1', makeDetail()); mocks.details.set('people/per_2', makeDetail('per_2'))
   mocks.portrait.mockReset().mockResolvedValue({ assetId: `crm-avatar-${'b'.repeat(64)}`, name: 'portrait.png', mime: 'image/png', bytes: 1000 })
+  Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] })
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() })
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks() })
@@ -36,6 +39,7 @@ async function click(label: string) { await act(async () => button(label).click(
 async function input(label: string, value: string) {
   const element = host.querySelector<HTMLTextAreaElement | HTMLInputElement>(`[aria-label="${label}"]`)!
   expect(element).not.toBeNull()
+  if (element.getAttribute('role') === 'textbox') { await act(async () => { (element as unknown as { editor: Editor }).editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: value ? [{ type: 'text', text: value }] : [] }] }) }); return }
   const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
   await act(async () => { Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(element, value); element.dispatchEvent(new Event('input', { bubbles: true })) })
 }
@@ -53,13 +57,13 @@ it('renders original note text safely, preserving missing author and private vis
 it('keeps a failed comment draft and retries with the same request identity before clearing on durable success', async () => {
   mocks.command.mockRejectedValueOnce(new Error('Connection interrupted'))
   await render(); await input('Comment', 'A note worth keeping.'); await click('Add comment')
-  expect(host.querySelector<HTMLTextAreaElement>('[aria-label="Comment"]')!.value).toBe('A note worth keeping.')
+  expect(host.querySelector<HTMLElement>('[aria-label="Comment"]')!.textContent).toBe('A note worth keeping.')
   expect(host.textContent).toContain('Connection interrupted')
   const first = mocks.command.mock.calls[0][0]
   await click('Add comment')
   expect(mocks.command.mock.calls[1][0]).toEqual(first)
   expect(first).toMatchObject({ operation: 'comment', record: { body: 'A note worth keeping.', visibility: 'private', entityRefs: [{ type: 'person', id: 'per_1' }] } })
-  expect(host.querySelector<HTMLTextAreaElement>('[aria-label="Comment"]')!.value).toBe('')
+  expect(host.querySelector<HTMLElement>('[aria-label="Comment"]')!.textContent).toBe('')
   expect(changed).toHaveBeenCalledTimes(1)
 })
 
@@ -72,7 +76,7 @@ it('scopes reply parents and pin edits to the actual saved record revision', asy
 
 it('never carries a draft or reply into a different selected person', async () => {
   await render(); await input('Comment', 'Only for the first person'); await render('per_2')
-  expect(host.querySelector<HTMLTextAreaElement>('[aria-label="Comment"]')!.value).toBe('')
+  expect(host.querySelector<HTMLElement>('[aria-label="Comment"]')!.textContent).toBe('')
   expect(host.textContent).toContain('Another Person')
   expect(mocks.command).not.toHaveBeenCalled()
 })
@@ -119,11 +123,11 @@ it('keeps the contact view available while preventing edits from a read-only win
 it('adds bold formatting and local member references to the exact comment payload', async () => {
   mocks.all.mockImplementation(async (collection: string) => collection === 'members' ? [createCrmRecord('members', { id: 'usr_1', name: 'Workspace Owner', email: 'owner@example.test', role: 'owner' })] : [])
   await render(); await input('Comment', 'Remember this')
-  const textarea = host.querySelector<HTMLTextAreaElement>('[aria-label="Comment"]')!
-  textarea.setSelectionRange(0, 8)
-  await click('Bold selected comment text')
+  const editor = (host.querySelector('[aria-label="Comment"]') as HTMLElement & { editor: Editor }).editor
+  await act(async () => { editor.commands.setTextSelection({ from: 1, to: 9 }) })
+  await act(async () => { editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true })) })
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 1)) })
-  textarea.setSelectionRange(textarea.value.length, textarea.value.length)
+  await act(async () => { editor.commands.setTextSelection(editor.state.doc.content.size - 1) })
   const dropdown = host.querySelector<HTMLSelectElement>('[aria-label="Mention a workspace member"]')!
   await act(async () => { dropdown.value = 'usr_1'; dropdown.dispatchEvent(new Event('change', { bubbles: true })) })
   await click('Add comment')
@@ -187,7 +191,7 @@ it('shows sourced relationship history and schedules a follow-up against the ope
   expect(mocks.command.mock.calls[1][0]).toMatchObject({ operation: 'update', collection: 'people', id: 'per_1', patch: { connectionContext: 'At demo day' } })
 })
 
-it('opens a captured work profile on Details and keeps About and dated roles ahead of enrichment tools', async () => {
+it('opens a captured work profile on Details and keeps About and dated roles alongside the primary enrichment action', async () => {
   const detail = makeDetail()
   detail.record.description = 'Architect and writer.'
   detail.record.affiliations = [{ id: 'one', kind: 'employment', role: 'Partner', organization: 'North Studio', startDate: '2021', current: true, description: 'Led design for the publishing team.', evidence: [] }]
@@ -197,7 +201,8 @@ it('opens a captured work profile on Details and keeps About and dated roles ahe
   expect(host.querySelector('.crm-person-heading')?.textContent).toContain('Partner at North Studio')
   const panel = host.querySelector('[role="tabpanel"]')!.textContent!
   expect(panel.indexOf('Architect and writer.')).toBeLessThan(panel.indexOf('Experience'))
-  expect(panel.indexOf('Led design for the publishing team.')).toBeLessThan(panel.indexOf('Website enrichment'))
+  expect(panel).toContain('Led design for the publishing team.')
+  expect(button('Enrich')).toBeDefined()
   await click('Activity')
   expect(host.textContent).toContain('Kept observation')
 })

@@ -1,3 +1,4 @@
+import { plainTextFromWriting, useWriting } from '../../src/writing/store.ts'
 // @vitest-environment jsdom
 import { webcrypto } from 'node:crypto'
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer'
@@ -8,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useApp, useWorld } from '../../src/app/store.ts'
 import { useAuth } from '../../src/data/auth.ts'
 import { createMemoryStore } from '../../src/data/memoryStore.ts'
-import { closeRepo, completeFirstRun, initRepo } from '../../src/data/repo.ts'
+import { closeRepo, completeFirstRun, getStore, initRepo } from '../../src/data/repo.ts'
 import { importKnowledgeFiles, initializeKnowledge, resetKnowledge, setSourcePolicy, useKnowledge } from '../../src/knowledge/index.ts'
 import Workbench from '../../src/workspace/Workbench.tsx'
 import { restoreWorkspaceContext, setWorkspaceQuery, useWorkspace, type WorkspaceSection } from '../../src/workspace/state.ts'
@@ -142,4 +143,46 @@ it('opens the current version only when explicitly requested after a pinned quot
   expect(link.textContent).toBe('Read current version')
   await render('library', link.hash)
   await until(() => host.querySelector('[aria-label="Document content"]')?.textContent?.includes(words) === true)
+})
+
+it('expands Today’s quick thought into one durable full writing document without losing its draft text', async () => {
+  await render('today')
+  const draft = 'A longer idea\nA specific second line.'
+  await act(async () => useWorkspace.setState({ draft }))
+  await act(async () => button('Open full editor').click())
+  await until(() => location.hash.startsWith('#/write?doc='))
+  const id = new URLSearchParams(location.hash.split('?')[1]).get('doc')
+  const doc = useWriting.getState().docs.find(doc => doc.id === id)!
+  expect(plainTextFromWriting(doc.content)).toContain(draft)
+  expect(useWorkspace.getState().draft).toBe('')
+})
+
+it('recovers both old drafts and reuses the saved thought after an interrupted editor handoff', async () => {
+  const draft = 'Today draft with a line break.\nХоёр дахь мөр.'
+  const panelDraft = 'Independent panel draft.\nStill here.'
+  localStorage.setItem('worldview.workspace.v1:local', JSON.stringify({ draft, quickCaptureDraft: panelDraft }))
+  await render('today')
+  const store = getStore()
+  const write = store.compareAndSwapKv.bind(store)
+  const failedWrite = vi.spyOn(store, 'compareAndSwapKv').mockImplementation(async (key, value, revision) => {
+    if (key === 'writing.v1') throw new Error('Simulated write failure')
+    return write(key, value, revision)
+  })
+  await act(async () => button('Open full editor').click())
+  await until(() => Boolean(host.querySelector('.knowledge-error')))
+  expect(useWorld.getState().nodes.size).toBe(1)
+  expect(useWorkspace.getState()).toMatchObject({ draft, quickCaptureDraft: panelDraft })
+  // An older build can still read both drafts directly from its original key.
+  const legacyContext = JSON.parse(localStorage.getItem('worldview.workspace.v1:local')!)
+  expect([legacyContext.draft, legacyContext.quickCaptureDraft]).toEqual([draft, panelDraft])
+  failedWrite.mockRestore()
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  restoreWorkspaceContext('local')
+  await render('today')
+  await act(async () => button('Open full editor').click())
+  await until(() => location.hash.startsWith('#/write?doc='))
+  expect(useWorld.getState().nodes.size).toBe(1)
+  expect(useWriting.getState().docs).toHaveLength(1)
+  expect(useWorkspace.getState()).toMatchObject({ draft: '', quickCaptureDraft: panelDraft, editorHandoffs: {} })
 })

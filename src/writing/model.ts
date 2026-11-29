@@ -33,9 +33,9 @@ function attrs(value: unknown, validators: Record<string, (value: unknown) => bo
 }
 const textAlign = (value: unknown) => ['left', 'center', 'right', 'justify'].includes(String(value))
 const bounded = (max: number) => (value: unknown) => typeof value === 'string' && value.length <= max && !value.includes('\0')
-const nodes = new Set(['doc', 'paragraph', 'text', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'codeBlock', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'writingFootnote', 'table', 'tableRow', 'tableCell', 'tableHeader'])
-const leaf = new Set(['text', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'writingFootnote'])
-const inline = new Set(['text', 'hardBreak', 'writingTopicLink', 'writingFootnote'])
+const nodes = new Set(['doc', 'paragraph', 'text', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'codeBlock', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingFile', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'crmMention', 'writingFootnote', 'table', 'tableRow', 'tableCell', 'tableHeader'])
+const leaf = new Set(['text', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingFile', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'crmMention', 'writingFootnote'])
+const inline = new Set(['text', 'hardBreak', 'writingTopicLink', 'crmMention', 'writingFootnote'])
 const identifier = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 1000 && !value.includes('\0')
 const offset = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0
 const span = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 1 && Number(value) <= 100
@@ -66,12 +66,18 @@ export function validateWritingContent(value: unknown): WritingNode {
       if (!citation || !identifier(citation.sourceId) || !identifier(citation.versionId) || typeof citation.sourceTitle !== 'string' || typeof citation.quote !== 'string' || !citation.quote.trim() || !offset(citation.start) || !offset(citation.end) || Number(citation.end) - Number(citation.start) !== citation.quote.length) throw invalid()
     } else if (type === 'writingSketch') {
       if (!object(raw.attrs) || !validWritingSketch(raw.attrs)) throw invalid()
+    } else if (type === 'crmMention') {
+      attrs(raw.attrs, { personId: identifier, label: bounded(300) })
+      if (!object(raw.attrs) || !identifier(raw.attrs.personId) || typeof raw.attrs.label !== 'string' || !raw.attrs.label.trim()) throw invalid()
     } else if (type === 'writingTopicLink') {
       attrs(raw.attrs, { topicId: identifier, label: bounded(300) })
       if (!object(raw.attrs) || !identifier(raw.attrs.topicId) || typeof raw.attrs.label !== 'string' || !raw.attrs.label.trim()) throw invalid()
     } else if (type === 'writingFootnote') {
       attrs(raw.attrs, { id: identifier, text: bounded(20000) })
       if (!object(raw.attrs) || !identifier(raw.attrs.id) || typeof raw.attrs.text !== 'string' || !raw.attrs.text.trim()) throw invalid()
+    } else if (type === 'writingFile') {
+      attrs(raw.attrs, { assetId: (value) => asset.safeParse(value).success, name: bounded(500), mime: bounded(120), bytes: (value) => Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= 256 * 1024 * 1024 })
+      if (!object(raw.attrs) || !asset.safeParse(raw.attrs.assetId).success || typeof raw.attrs.name !== 'string' || typeof raw.attrs.mime !== 'string' || !Number.isSafeInteger(raw.attrs.bytes) || Number(raw.attrs.bytes) <= 0) throw invalid()
     } else if (type === 'writingMedia') {
       attrs(raw.attrs, { assetId: (value) => asset.safeParse(value).success, kind: (value) => ['image', 'video', 'audio'].includes(String(value)), name: bounded(500), mime: bounded(120), alt: bounded(5000), caption: bounded(10000), width: (value) => ['normal', 'wide', 'full'].includes(String(value)), displayWidth: (value) => Number.isFinite(value) && Number(value) >= 20 && Number(value) <= 100 })
       const media = raw.attrs as Record<string, unknown> | undefined
@@ -126,15 +132,17 @@ export function plainTextFromWriting(node: WritingNode): string {
   if (node.type === 'horizontalRule') return '---'
   if (node.type === 'writingCitation') return `${String(node.attrs?.quote ?? '')}\n— ${String(node.attrs?.sourceTitle ?? 'Source')}`
   if (node.type === 'writingSketch') return `[Sketch: ${String(node.attrs?.title || 'Drawing')}]`
+  if (node.type === 'crmMention') return '@' + String(node.attrs?.label ?? '')
   if (node.type === 'writingTopicLink') return `[[${String(node.attrs?.label ?? '')}]]`
   if (node.type === 'writingFootnote') return `[Note: ${String(node.attrs?.text ?? '')}]`
   if (node.type === 'writingEmbed') return String(node.attrs?.url ?? '')
+  if (node.type === 'writingFile') return '[File: ' + String(node.attrs?.name ?? 'Attachment') + ']'
   if (node.type === 'writingMedia') return String(node.attrs?.caption || node.attrs?.alt || `[${node.attrs?.kind ?? 'media'}: ${node.attrs?.name ?? 'attachment'}]`)
   return (node.content ?? []).map(plainTextFromWriting).join(['doc', 'blockquote'].includes(node.type) ? '\n\n' : ['orderedList', 'bulletList', 'listItem', 'table', 'tableCell', 'tableHeader'].includes(node.type) ? '\n' : node.type === 'tableRow' ? '\t' : '')
 }
 export function writingPublicationValue(doc: WritingDocument) { return { title: doc.title, subtitle: doc.subtitle, byline: doc.byline, format: doc.format, content: doc.content, appearance: doc.appearance, ...(doc.applicationId ? {applicationId:doc.applicationId}:{}), ...(doc.chapter !== undefined ? {chapter:doc.chapter} : {}), ...(doc.bookEditionId !== undefined ? { bookEditionId: doc.bookEditionId } : {}), ...(doc.topicIds?.length ? { topicIds: doc.topicIds } : {}) } }
 export function writingAssetIds(doc: WritingDocument): string[] {
   const ids = new Set<string>(doc.appearance.backgroundAssetId ? [doc.appearance.backgroundAssetId] : [])
-  const visit = (node: WritingNode) => { if (node.type === 'writingMedia' && typeof node.attrs?.assetId === 'string') ids.add(node.attrs.assetId); for (const child of node.content ?? []) visit(child) }
+  const visit = (node: WritingNode) => { if (['writingMedia', 'writingFile'].includes(node.type) && typeof node.attrs?.assetId === 'string') ids.add(node.attrs.assetId); for (const child of node.content ?? []) visit(child) }
   visit(doc.content); return [...ids].sort()
 }

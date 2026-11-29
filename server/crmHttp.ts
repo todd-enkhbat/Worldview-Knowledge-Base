@@ -11,6 +11,7 @@ import { CrmError, SqliteCrmStore } from './crmStore.ts'
 import { isCrmCollection, normalizePhone, validateCrmFilter } from '../src/crm/model.ts'
 import { CRM_COLLECTIONS, type CrmCommand, type CrmListQuery, type CrmPerson } from '../src/crm/types.ts'
 import { CrmProfileMedia } from './crmProfileMedia.ts'
+import { companySuggestions } from './crmCompanySuggestions.ts'
 import { discoverProfileWebsite } from './crmProfileDiscovery.ts'
 import { CrmPhotoCoverage } from './crmPhotoCoverage.ts'
 import { enrichLinkedOrganizations, OrganizationEnrichmentQueue } from './crmLinkedOrganizations.ts'
@@ -98,14 +99,14 @@ export function createCrmHttp(db: WorldDb, options: { calendar?: ReaderCalendar;
   }
   return {
     store, photos, capture, media, organizationQueue, companyJobs,
-    async quickAdd(draft: Awaited<ReturnType<CrmProfileCapture['stage']>>, requestId: string, groupId?: string, authorize?: () => void) {
+    async quickAdd(draft: Awaited<ReturnType<CrmProfileCapture['stage']>>, requestId: string, groupId?: string, authorize?: () => void, companyChoice?: unknown) {
       if (!capture) throw new CrmError('Profile capture storage is unavailable.', 503)
       if (companyJobs && draft.profile.entityType === 'company') return companyJobs.duringCapture(requestId, authorize, async () => {
-        const result = await quickAddProfile({ store, capture, media }, draft, requestId, groupId, authorize)
+        const result = await quickAddProfile({ store, capture, media }, draft, requestId, groupId, authorize, undefined, companyChoice)
         if (result.recordId) companyJobs.enqueue(result.recordId, requestId, authorize)
         return result
       })
-      const result = await quickAddProfile({ store, capture, media }, draft, requestId, groupId, authorize)
+      const result = await quickAddProfile({ store, capture, media }, draft, requestId, groupId, authorize, undefined, companyChoice)
       if (result.recordId && draft.profile.entityType === 'person') scheduleOrganizations(result.recordId, requestId, authorize)
       return result
     },
@@ -115,6 +116,24 @@ export function createCrmHttp(db: WorldDb, options: { calendar?: ReaderCalendar;
       try {
         if (!memoryOriginAllowed(req) || !req.headers['x-wv-client']) throw new CrmError('Open People in the authorized Worldview workspace.', 403)
         const parts = pathname.slice('/api/crm'.length).split('/').filter(Boolean).map(decodeURIComponent)
+        if (['people', 'companies'].includes(parts[0]) && parts.length === 3 && parts[2] === 'events') {
+          const generation = db.getReplacementGeneration(), type = parts[0] === 'companies' ? 'company' : 'person'
+          const current = () => { if (generation !== db.getReplacementGeneration() || db.getKv('importInProgress')) throw new CrmError('The workspace changed. Reopen this record.', 409) }
+          const record = store.get(parts[0] === 'companies' ? 'companies' : 'people', parts[1])
+          if (!record || record.archivedAt !== null || record.mergedIntoId) throw new CrmError('This record is unavailable.', 404)
+          const scope = {key: JSON.stringify(['app-events', generation, type, parts[1]]), type: type as 'company' | 'person', id: parts[1]}
+          const now = options.now?.() ?? Date.now()
+          if (req.method === 'GET') { const result = await readerEvents.suggestions(scope, now, url.searchParams.get('online') === 'true', current); current(); send(res, 200, result) }
+          else if (req.method === 'POST') {
+            const body = await readBody(req); current()
+            if (typeof body.requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.requestId) || typeof body.eventId !== 'string') throw new CrmError('Choose a current event.')
+            readerEvents.link(scope, body.eventId, body.requestId, now, () => options.bus?.publish({v:1,from:'crm-events',change:{type:'kv',keys:['crm.v1']}}))
+            send(res, 200, {ok:true})
+          } else throw new CrmError('Choose a supported event action.', 405)
+          current(); return true
+        }
+        if (req.method === 'GET' && parts[0] === 'mention-people' && parts.length === 1) { send(res, 200, store.mentionPeople()); return true }
+        if (req.method === 'GET' && parts[0] === 'company-suggestions' && parts.length === 1) { send(res, 200, await companySuggestions(store, url.searchParams.get('q') || '', url.searchParams.get('online') === 'true', options.profileMediaFetch)); return true }
         if (parts[0] === 'organization-enrichment' && parts.length === 1) {
           if (!companyJobs) throw new CrmError('Profile capture storage is unavailable in this workspace.', 503)
           if (req.method === 'GET') { companyJobs.wake(); send(res, 200, companyJobs.status()) }
@@ -124,6 +143,13 @@ export function createCrmHttp(db: WorldDb, options: { calendar?: ReaderCalendar;
             send(res, 202, companyJobs.start(input.requestId))
           } else throw new CrmError('Choose a supported company enrichment operation.', 405)
           return true
+        }
+        if (req.method === 'POST' && ['people', 'companies'].includes(parts[0]) && parts.length === 3 && parts[2] === 'enrich') {
+          if (!options.blobDir) throw new CrmError('Profile storage is unavailable.', 503)
+          const generation = db.getReplacementGeneration(), body = await readBody(req)
+          const current = () => { if (generation !== db.getReplacementGeneration() || db.getKv('importInProgress')) throw new CrmError('The workspace changed. Try again.', 409) }
+          const result = await enrichReaderRecord(db, options.blobDir, parts[0] === 'companies' ? 'company' : 'person', parts[1], body.requestId, options.now?.() ?? Date.now(), current, () => options.bus?.publish({ v: 1, from: 'crm-enrich', change: { type: 'kv', keys: ['crm.v1'] } }), { selectionToken: body.selectionToken, matchQuery: body.matchQuery, fetch: options.profileMediaFetch })
+          send(res, 200, { ...result, record: store.get(parts[0] === 'companies' ? 'companies' : 'people', parts[1]) }); return true
         }
         if (req.method === 'POST' && parts[0] === 'people' && parts.length === 3 && parts[2] === 'enrich-organizations') {
           const generation = db.getReplacementGeneration(), body = await readBody(req)
@@ -220,14 +246,15 @@ export function createCrmHttp(db: WorldDb, options: { calendar?: ReaderCalendar;
               const scope = { key: JSON.stringify([body.workspaceToken, generation, type, id]), id, type }
               const changed = () => options.bus?.publish({ v: 1, from: 'enki-record', change: { type: 'kv', keys: ['crm.v1'] } })
               readerOrganization(store, id, {}, now, changed, type)
-              if (body.action === 'event-suggestions') send(res, 200, await readerEvents.suggestions(scope, now, body.online === true, current))
+              if (body.action === 'company-suggestions') { const result = await companySuggestions(store, body.query, body.online === true, options.profileMediaFetch); current(); send(res, 200, result) }
+              else if (body.action === 'event-suggestions') send(res, 200, await readerEvents.suggestions(scope, now, body.online === true, current))
               else {
                 let enrichment
                 if (body.action === 'link-event') {
                   if (typeof body.requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.requestId)) throw new CrmError('Choose a current event.')
                   readerEvents.link(scope, String(body.eventId), body.requestId, now, changed)
                 }
-                if (body.action === 'enrich') enrichment = await enrichReaderRecord(db, options.blobDir!, type, id, body.requestId, now, current, changed)
+                if (body.action === 'enrich') enrichment = await enrichReaderRecord(db, options.blobDir!, type, id, body.requestId, now, current, changed, { visibleProfile: body.visibleProfile, selectionToken: body.selectionToken, matchQuery: body.matchQuery, fetch: options.profileMediaFetch })
                 current()
                 send(res, 200, { ...readerOrganization(store, id, body.action === 'link-event' || enrichment ? {} : body, now, changed, type), ...(enrichment ? { enrichment } : {}) })
               }
@@ -240,7 +267,7 @@ export function createCrmHttp(db: WorldDb, options: { calendar?: ReaderCalendar;
               }
               const requestId = 'desktop:' + body.requestId
               const draft = await capture.stage({ ...body, requestId }, { captureMethod: 'desktop-capture', authorize })
-              const result = await this.quickAdd(draft, requestId, body.groupId as string | undefined, authorize)
+              const result = await this.quickAdd(draft, requestId, body.groupId as string | undefined, authorize, body.companyChoice)
               send(res, 200, { ...result, draftId: draft.id })
             }
             else if (parts.length === 2 && parts[1] === 'from-url') send(res, 200, await collect!.fromUrl(body))
@@ -282,6 +309,7 @@ export function createCrmHttp(db: WorldDb, options: { calendar?: ReaderCalendar;
         if (req.method === 'GET') {
           if (!parts.length || parts[0] === 'status') send(res, 200, store.status())
           else if (parts[0] === 'collections') send(res, 200, { collections: CRM_COLLECTIONS, maxPageSize: 500 })
+          else if (parts[0] === 'company-merge-impact' && parts.length === 1) send(res, 200, store.companyMergeImpact(url.searchParams.getAll('duplicate')))
           else if (parts[0] === 'duplicates') send(res, 200, { revision: store.revision(), duplicates: store.duplicates() })
           else if (parts[0] === 'snapshot' || parts[0] === 'export') { res.setHeader('content-disposition', 'attachment; filename="Worldview-people.json"'); send(res, 200, store.portableSnapshot() ?? { schemaVersion: 1, revision: 0, ...Object.fromEntries(CRM_COLLECTIONS.map((key) => [key, []])) }) }
           else if (isCrmCollection(parts[0]) && parts.length === 1) send(res, 200, store.list(parts[0], queryFrom(url)))

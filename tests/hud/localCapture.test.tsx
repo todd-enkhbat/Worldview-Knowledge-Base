@@ -1,3 +1,5 @@
+import { resetWriting, useWriting, plainTextFromWriting } from '../../src/writing/store.ts'
+import { writingForCapturedNote } from '../../src/writing/capture.ts'
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -13,7 +15,7 @@ import { restoreWorkspaceContext, useWorkspace, validateWorkspaceContext } from 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root | null = null, host: HTMLDivElement | null = null
 beforeEach(async () => {
-  localStorage.clear(); restoreWorkspaceContext('capture-test')
+  resetWriting(); localStorage.clear(); restoreWorkspaceContext('capture-test')
   await initRepo({ store: createMemoryStore() })
   await completeFirstRun({ T0: Date.UTC(1990, 0, 1), start: 'empty' })
   resetChat(); await loadChat()
@@ -23,7 +25,7 @@ beforeEach(async () => {
 afterEach(async () => {
   if (root) await act(async () => root!.unmount())
   host?.remove(); root = null; host = null
-  await closeRepo(); vi.unstubAllGlobals()
+  resetWriting(); await closeRepo(); vi.unstubAllGlobals()
   vi.useRealTimers(); vi.restoreAllMocks()
 })
 const button = (text: string) => [...host!.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent === text)!
@@ -56,7 +58,7 @@ it('shows local capture, preserves old conversations and saves words with their 
   await act(async () => textarea.dispatchEvent(enter))
   expect(enter.defaultPrevented).toBe(false)
   expect(useWorld.getState().nodes.size).toBe(0)
-  await act(async () => button('Save to world').click())
+  await act(async () => button('Save thought').click())
   const record = [...useWorld.getState().nodes.values()][0]
   expect(record.contentMd).toContain('Launch on December 12.')
   expect(record.attachments[0].name).toBe(file.name)
@@ -132,7 +134,7 @@ it.each(['title', 'Read note'] as const)('opens a saved capture in Library from 
   location.hash = '#/today'
   await act(async () => root!.render(<Chat embedded />))
   await type('A receipt that opens a readable note.\nRetain this body.')
-  await act(async () => button('Save to world').click())
+  await act(async () => button('Save thought').click())
   const record = [...useWorld.getState().nodes.values()][0]
   expect(record.contentMd).toContain('Retain this body.')
   expect(host!.querySelector('canvas')).toBeNull()
@@ -155,8 +157,36 @@ it('shows the saved calendar day correctly when the local time zone is west of U
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ provider: null, model: null, configured: false }))))
   await act(async () => root!.render(<Chat embedded />))
   await type('A November 23 calendar memory.')
-  await act(async () => button('Save to world').click())
+  await act(async () => button('Save thought').click())
   expect(new Date([...useWorld.getState().nodes.values()][0].temporalOrigin).toISOString()).toBe('2026-11-23T00:00:00.000Z')
   expect(host!.querySelector('.chat-captured-meta')?.textContent).toContain('Nov 23')
   expect(host!.querySelector('.chat-captured-meta')?.textContent).not.toContain('Nov 22')
+})
+
+it('opens a saved multiline capture in Writing, reuses its document and clears the quick draft only after saving', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ provider: null, model: null, configured: false }))))
+  await act(async () => root!.render(<Chat embedded />))
+  const words = 'An expandable idea\nWith an exact second line.'
+  await type(words)
+  await act(async () => button('Open full editor').click())
+  for (let attempt = 0; attempt < 100 && !useWriting.getState().docs.length && !useChat.getState().error; attempt++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  const record = [...useWorld.getState().nodes.values()][0]
+  expect(record.contentMd).toContain(words)
+  expect(useChat.getState().error).toBeNull()
+  const doc = useWriting.getState().docs[0]
+  expect(plainTextFromWriting(doc.content)).toContain(words)
+  expect(location.hash).toBe('#/write?doc=' + encodeURIComponent(doc.id))
+  expect(useWorkspace.getState().quickCaptureDraft).toBe('')
+  const reopened = await writingForCapturedNote(record.id)
+  expect(reopened.id).toBe(doc.id)
+  expect(useWriting.getState().docs).toHaveLength(1)
+})
+it('creates a visible blank writing file immediately when expanding an empty capture', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ provider: null, model: null, configured: false }))))
+  await act(async () => root!.render(<Chat embedded />))
+  await act(async () => button('Open full editor').click())
+  expect(useWriting.getState().docs).toHaveLength(1)
+  expect(useWriting.getState().docs[0].title).toBe('Nameless file')
+  expect(location.hash).toContain('#/write?doc=')
+  expect(useWorld.getState().nodes.size).toBe(0)
 })

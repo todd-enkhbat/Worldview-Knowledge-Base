@@ -96,6 +96,18 @@ describe('rich writing editor', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('shows mixed font sizes until a single size is applied to the selection', async () => {
+    await render()
+    range(1, 6)
+    select('Font size', '24px')
+    range(1, 11)
+    const size = byLabel<HTMLSelectElement>('Font size')
+    expect(size.selectedOptions[0].textContent).toBe('Mixed sizes')
+    select('Font size', '20px')
+    expect(size.value).toBe('20px')
+    expect(editor.state.selection.to).toBe(11)
+  })
+
   it('supports keyboard marks, block styles, alignment, lists, links and dividers', async () => {
     await render()
     range()
@@ -116,7 +128,9 @@ describe('rich writing editor', () => {
     expect(editor.isActive('orderedList')).toBe(true)
     click('Numbered list')
     range(7, 11)
-    click('Edit link')
+    const shortcut = new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true })
+    act(() => { editor.view.dom.dispatchEvent(shortcut) })
+    expect(shortcut.defaultPrevented).toBe(true)
     const url = host.querySelector<HTMLInputElement>('.writing-editor-link-form input')!
     act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(url, 'https://example.com/evidence'); url.dispatchEvent(new Event('input', { bubbles: true })) })
     act(() => host.querySelector<HTMLFormElement>('.writing-editor-link-form')!.requestSubmit())

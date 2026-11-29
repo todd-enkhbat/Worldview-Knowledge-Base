@@ -1,5 +1,6 @@
 export interface ReaderRecord {
   record: Record<string, unknown>
+  people?: { id: string; avatarAssetId?: string | null }[]
   connections?: { id: string; name: string; logoAssetId?: string | null }[]
   [key: string]: unknown
 }

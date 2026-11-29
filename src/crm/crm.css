@@ -228,3 +228,5 @@
 .crm-company-activity article, .crm-company-notes article { display: grid; justify-items: start; gap: 5px; border-top: 1px solid var(--kb-line); padding: 12px 0; overflow-wrap: anywhere; }
 .crm-company-activity article small, .crm-company-notes article small { color: var(--kb-muted); }
 .crm-entity-inspector > header > strong { min-width: 0; overflow-wrap: anywhere; color: var(--kb-ink); }
+
+.crm-delete-control{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap}.crm-delete-button{color:#9b4741}.crm-trash>label{display:flex;gap:12px;align-items:center;margin:16px 0}.crm-trash-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--crm-line,#ddd)}.crm-trash-row>span{display:grid;gap:5px;min-width:0}.crm-trash-row small{color:#6e776d}.crm-trash-row strong{overflow-wrap:anywhere}

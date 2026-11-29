@@ -1,3 +1,5 @@
+import { employmentStatus } from '../src/crm/affiliationStatus.ts'
+import { savedProfileUrl, organizationHomepageHost } from './crmProfileUrls.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import type { CrmCalendarEvent } from '../src/crm/connectionTypes.ts'
 import type { CrmInteraction, CrmSourceRef } from '../src/crm/types.ts'
@@ -31,7 +33,7 @@ const identityFor = (event: CrmCalendarEvent, now: number): CrmSourceRef | null 
 } : null
 
 type Suggestion = {
-  id: string; title: string; date: number | null; allDay: boolean; source: string; calendar?: string; matched: boolean
+  id: string; title: string; date: number | null; allDay: boolean; source: string; calendar?: string; matched: boolean; matchReason?: string
 }
 type Choice = { refs: CrmSourceRef[]; row: Suggestion; endAt: number | null; timezone: string }
 type Scope = { key: string; type: 'person' | 'company'; id: string }
@@ -47,17 +49,29 @@ export class ReaderEvents {
 
   async suggestions(scope: Scope, now: number, online: boolean, current: () => void) {
     const linked = (record: CrmInteraction) => (scope.type === 'person' ? record.personIds : record.companyIds).includes(scope.id)
+    const company = scope.type === 'company' ? this.store.get('companies', scope.id) : undefined
+    const person = scope.type === 'person' ? this.store.get('people', scope.id) : undefined
+    const team = company ? this.store.rows('people', false).filter(contact => !contact.mergedIntoId &&
+      (contact.companyIds.includes(company.id) || contact.affiliations?.some(role =>
+        role.organizationId === company.id && role.kind === 'employment' && employmentStatus(role) === 'current'))) : []
+    const teamIds = new Set(team.map(contact => contact.id))
+    const addresses = new Set([...(company?.emails ?? person?.emails ?? []), ...team.flatMap(contact => contact.emails)]
+      .map(address => address.trim().toLowerCase()).filter(Boolean))
+    const domain = company?.domain && organizationHomepageHost(savedProfileUrl(company.domain))
+    const workDomain = domain && !/^(?:gmail|googlemail|outlook|hotmail|live|icloud|yahoo|aol|protonmail)\.com$/.test(domain) ? domain : ''
+    const words = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const name = company && words(company.name)
+    const namedInTitle = (title: string) => name && name.length >= 3 && (' ' + words(title) + ' ').includes(' ' + name + ' ')
     const records = this.store.rows('interactions', false).filter(reusable)
     const saved: Suggestion[] = records.filter(record => !linked(record)).map(record => ({
       id: `saved:${record.id}`, title: record.title, date: record.startAt, allDay: record.allDay,
-      source: eventProvider(record), matched: false,
+      source: eventProvider(record), matched: record.personIds.some(id => teamIds.has(id)) || !!namedInTitle(record.title),
+      matchReason: record.personIds.some(id => teamIds.has(id)) ? 'Linked to a company contact' : namedInTitle(record.title) ? 'Company in event title' : undefined,
     }))
     const sort = (a: Suggestion, b: Suggestion) => Number(b.matched) - Number(a.matched) ||
       Math.abs((a.date ?? now) - now) - Math.abs((b.date ?? now) - now)
     if (!online || !this.google) return { events: saved.sort(sort), calendarStatus: 'local' }
     const google = this.google
-    const person = scope.type === 'person' ? this.store.get('people', scope.id) : undefined
-    const addresses = new Set((person?.emails ?? []).map(address => address.trim().toLowerCase()))
     const timeMin = new Date(now - 45 * day).toISOString()
     const timeMax = new Date(now + 30 * day).toISOString()
     const found = new Map<string, Choice>()
@@ -82,11 +96,16 @@ export class ReaderEvents {
               if (event.status === 'cancelled' || !event.id || event.startAt === null) continue
               const ref = refFor(event, now), identity = identityFor(event, now)
               const key = identity?.externalId || `${account.id}:${ref.externalId}`
-              const matched = [event.organizer, ...event.attendees].some(entry => addresses.has(entry.email.toLowerCase()))
+              const participants = [event.organizer, ...event.attendees].map(entry => entry.email.trim().toLowerCase())
+              const reason = participants.some(email => addresses.has(email)) ? 'Contact email matched'
+                : workDomain && participants.some(email => email.endsWith('@' + workDomain)) ? 'Company email domain matched'
+                : namedInTitle(event.title) ? 'Company in event title' : undefined
+              const matched = !!reason
               const previous = found.get(key)
               if (previous) {
                 previous.refs.push(ref)
                 previous.row.matched ||= matched
+                previous.row.matchReason ??= reason
                 continue
               }
               const raw = event.raw
@@ -97,7 +116,7 @@ export class ReaderEvents {
               found.set(key, {
                 refs, endAt: event.endAt, timezone: event.timezone,
                 row: { id: '', title: event.title, date: event.startAt, allDay: event.allDay,
-                  calendar: account.email || account.label || calendar.summary, source: provider ?? 'Google Calendar', matched },
+                  calendar: account.email || account.label || calendar.summary, source: provider ?? 'Google Calendar', matched, matchReason: reason },
               })
             }
           } catch { incomplete = true }
@@ -111,7 +130,7 @@ export class ReaderEvents {
       if (existing.length) {
         for (const item of existing) {
           const row = savedById.get(`saved:${item.id}`)
-          if (row && choice.row.matched) row.matched = true
+          if (row && choice.row.matched) { row.matched = true; row.matchReason ??= choice.row.matchReason }
         }
         return []
       }

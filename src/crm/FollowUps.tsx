@@ -1,3 +1,4 @@
+import { CrmDeleteButton } from './CrmDeleteButton.tsx'
 import { useEffect, useState } from 'react'
 import { MagnifyingGlass, Plus } from '@phosphor-icons/react'
 import { useRepoStatus } from '../data/repo.ts'
@@ -38,7 +39,7 @@ export function FollowUps({ onSelectPerson }: { onSelectPerson: (person: CrmPers
       const contacts = task.entityRefs.filter(ref=>ref.type==='person')
       return <article key={task.id} className={task.completedAt ? 'is-complete' : ''}>
         <input type="checkbox" aria-label={'Complete '+task.title} checked={task.completedAt!==null} disabled={!writer || !!saving} onChange={e=>{ const completed=e.target.checked;void action(task.id, async()=>{await crmCommand({operation:'complete_task',id:task.id,expectedRecordRevision:task.revision,completed})})}}/>
-        <div><strong>{task.title}</strong>{task.body && <p>{task.body}</p>}<small className={overdue?'is-overdue':''}>{task.dueAt === null ? 'No due date' : (overdue ? 'Overdue · ' : '') + new Date(task.dueAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}</small>
+        <div><strong>{task.title}</strong><CrmDeleteButton collection="tasks" record={task} label="Delete task" disabled={!writer || !!saving} onChanged={tasks.refresh} />{task.body && <p>{task.body}</p>}<small className={overdue?'is-overdue':''}>{task.dueAt === null ? 'No due date' : (overdue ? 'Overdue · ' : '') + new Date(task.dueAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}</small>
         <div className="crm-reminder-people">{contacts.slice(0,3).map(ref=>{const p=personMap.get(ref.id);return p ? <button type="button" className="crm-link-button" key={ref.id} onClick={()=>onSelectPerson(p)}><CrmAvatar name={personName(p)} assetId={p.avatarAssetId} size={22}/>{personName(p)}</button> : <a key={ref.id} href={'#/people?person='+encodeURIComponent(ref.id)}>View contact</a>})}
           {contacts.length>3 && <details><summary>{contacts.length-3} more contacts</summary>{contacts.slice(3).map((ref,i)=><a key={ref.id} href={'#/people?person='+encodeURIComponent(ref.id)}>Open contact {i+4}</a>)}</details>}</div></div></article>})}</div>
     <div className="crm-pagination"><span>{tasks.data.total ? (offset+1)+'–'+Math.min(offset+PAGE,tasks.data.total)+' of '+tasks.data.total : '0'} reminders</span>

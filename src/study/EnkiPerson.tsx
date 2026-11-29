@@ -7,6 +7,7 @@ import { groupDisplay } from '../../extensions/worldview-reader/group-icon.js'
 import '../../extensions/worldview-reader/contact-ui.css'
 
 type Source = 'dia' | 'browser'
+type CompanyOption = { id: string; revision: number; name: string; detail: string }
 type Existing = { recordId: string; groupIds: string[] }
 type Profile = {
   entityType: 'person' | 'company'; name: string; headline: string; url: string; photo: string
@@ -22,7 +23,7 @@ export interface ProfileBridge extends Partial<ScreenContactBridge> {
   organization?: (id: string, fields: Record<string, unknown>) => Promise<ReaderRecord>
   listVisiblePeople?: (source: Source) => Promise<{people: VisiblePerson[]; sourceUrl: string} | ReadError>
   read: (source: Source, selectedUrl?:string) => Promise<Preview | ReadError>
-  save: (id: string, group: string) => Promise<{ status: string; existing?: Existing | null; profile?: Profile; message?: string; notice?: string }>
+  save: (id: string, group: string, companyChoice?: string) => Promise<{ status: string; companies?: CompanyOption[]; existing?: Existing | null; profile?: Profile; message?: string; notice?: string }>
   profileAction?: (id:string, action:'review-fields'|'photo-only') => Promise<{status:string;message:string}>
   openBrowser: (url: string) => Promise<void>
   openRecord: (action?: 'activity', previewId?:string) => Promise<void>
@@ -59,6 +60,7 @@ export function EnkiPerson({bridge, autoRead = false, browserConnected = false}:
   const [selectedUrl,setSelectedUrl] = useState('')
   const [groupId,setGroupId] = useState('')
   const [chooseGroup,setChooseGroup] = useState(false)
+  const [companyOptions, setCompanyOptions] = useState<CompanyOption[]>()
   const [review,setReview] = useState(false)
   const [message,setMessage] = useState('')
   const [error,setError] = useState('')
@@ -81,7 +83,7 @@ export function EnkiPerson({bridge, autoRead = false, browserConnected = false}:
     if (scroller) scroller.scrollTop = 0
     field.focus({preventScroll:true})
   }, [record,busy,review])
-  function clearDetail() { setSelectedUrl(''); setGroupId(''); setChooseGroup(false); setReview(false); setRecord(null); setError(''); setMessage('') }
+  function clearDetail() { setSelectedUrl(''); setGroupId(''); setChooseGroup(false); setCompanyOptions(undefined); setReview(false); setRecord(null); setError(''); setMessage('') }
   async function run(label: string, action:(api:ProfileBridge)=>Promise<void>) {
     if (!bridge || locked.current) return
     locked.current = true
@@ -91,7 +93,7 @@ export function EnkiPerson({bridge, autoRead = false, browserConnected = false}:
     finally { setBusy(false); locked.current = false }
   }
   function showRecord(value: Preview, selected = '', focus = true) {
-    setRecord(value); setSelectedUrl(selected); setGroupId(''); setChooseGroup(false); setReview(false); setMessage('')
+    setRecord(value); setSelectedUrl(selected); setGroupId(''); setChooseGroup(false); setCompanyOptions(undefined); setReview(false); setMessage('')
     justRead.current = focus
   }
   function read(automatic = false) {
@@ -158,12 +160,12 @@ export function EnkiPerson({bridge, autoRead = false, browserConnected = false}:
     if (!autoRead) initialRead.current = false
     if (autoRead && bridge && !screen && !initialRead.current) { initialRead.current = true; read() }
   })
-  async function update(api:ProfileBridge, chosen:Preview, id:string) {
-    const receipt = await api.save(chosen.id,id)
+  async function update(api:ProfileBridge, chosen:Preview, id:string, companyChoice?: string) {
+    const receipt = companyChoice ? await api.save(chosen.id,id,companyChoice) : await api.save(chosen.id,id)
     if (receipt.status !== 'saved' && receipt.status !== 'review') throw Error('Worldview did not confirm the save.')
     const value = { ...chosen, existing: receipt.existing ?? chosen.existing, profile:receipt.profile ?? chosen.profile }
     if (value.existing) setPeople(prev => prev.map(row => row.url === value.profile.url ? {...row,existing:value.existing} : row))
-    setRecord(value); setReview(receipt.status === 'review'); setGroupId(''); setChooseGroup(false)
+    setRecord(value); setReview(receipt.status === 'review'); setCompanyOptions(receipt.companies); if (!receipt.companies) setGroupId(''); setChooseGroup(false)
     setMessage([receipt.status === 'saved' ? (id ? 'Added to group.' : chosen.existing ? 'Updated from profile.' : 'Saved to Worldview.') : receipt.message || 'Ready for review in Worldview.',receipt.notice].filter(Boolean).join(' '))
   }
   function chooseRow(row:VisiblePerson, action:'primary'|'review') {
@@ -228,7 +230,11 @@ export function EnkiPerson({bridge, autoRead = false, browserConnected = false}:
         }}><option value="">{existing ? 'Choose group' : person.entityType === 'company' ? 'All companies' : 'All contacts'}</option>{available.map(g=><option key={g.id} value={g.id}>{groupName(g)}</option>)}</select></label>
         {!existing && <button className="enki-primary" disabled={busy} onClick={()=>void run('Saving…',api=>update(api,record,groupId))}>{labels.save}</button>}
       </div>}
-      {(existing || review) && <div className="enki-record-actions"><button ref={recordButton} className="enki-primary" data-primary disabled={busy} onClick={()=>void run('',api=>api.openRecord(undefined,record.id))}>{review ? 'Review capture' : labels.open}</button>
+      {companyOptions && <div className="enki-company-destinations">
+        {companyOptions.map(row => <button key={row.id} disabled={busy} onClick={()=>void run('Saving…',api=>update(api,record,groupId,JSON.stringify([row.id,row.revision])))}>Add to {row.name}{row.detail && ' · ' + row.detail}</button>)}
+        <button disabled={busy} onClick={()=>void run('Saving…',api=>update(api,record,groupId,'new'))}>Create separate company</button>
+      </div>}
+      {(existing || review && !companyOptions) && <div className="enki-record-actions"><button ref={recordButton} className="enki-primary" data-primary disabled={busy} onClick={()=>void run('',api=>api.openRecord(undefined,record.id))}>{review ? 'Review capture' : labels.open}</button>
         {existing && <button className="enki-text-action" disabled={busy} onClick={()=>void run('Updating contact…',api=>update(api,record,''))}>Update from profile</button>}
         {existing && !bridge?.organization && person.entityType === 'person' && <button className="enki-text-action" disabled={busy} onClick={()=>void run('',api=>api.openRecord('activity',record.id))}>{labels.activity}</button>}</div>}
       {existing && bridge?.organization && <EnkiSavedRecord key={record.id + message} bridge={bridge} previewId={record.id} entityType={person.entityType} />}

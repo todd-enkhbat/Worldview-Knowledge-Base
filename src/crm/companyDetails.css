@@ -1,0 +1,47 @@
+/* Company records are profiles first; forms appear only while editing. */
+.crm-entity-inspector.is-company{width:400px;flex-basis:400px;padding:20px;scrollbar-color:var(--kb-line) transparent;scrollbar-width:thin}
+.crm-entity-inspector.is-company>header{gap:10px;align-items:center;margin-bottom:20px}
+.crm-company-identity{flex:1;min-width:0;display:grid;gap:3px}
+.crm-company-identity strong{font-size:18px;font-weight:600;line-height:1.25;color:var(--kb-text);overflow-wrap:anywhere}
+.crm-company-identity>a{font-size:12px;color:var(--kb-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none}
+.crm-company-identity>a:hover{text-decoration:underline;text-underline-offset:3px}
+.crm-entity-inspector.is-company .crm-company-tabs{gap:16px;flex-wrap:nowrap;overflow-x:auto;border-bottom:1px solid var(--kb-line);margin:0 0 18px}
+.crm-entity-inspector.is-company .crm-company-tabs button{font-size:12px;min-height:36px;padding:0 0 10px;flex-shrink:0}
+.crm-company-overview{font-size:13px;line-height:1.6}
+.crm-company-overview h3,.crm-company-edit h3{font-size:12px;font-weight:600;line-height:1.5;color:var(--kb-text);margin:0 0 9px}
+.crm-company-actions{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+.crm-company-actions>.crm-button{flex:none}
+.crm-company-actions .crm-website-enrichment{flex:1;min-width:180px;margin:0}
+.crm-entity-inspector.is-company .crm-button{min-height:32px;padding:5px 10px;font-size:12px;line-height:20px;gap:6px;border-radius:6px}
+.crm-company-about p{margin:0 0 10px;color:var(--kb-text);white-space:pre-wrap;overflow-wrap:anywhere}
+.crm-company-tagline{font-weight:550}
+.crm-company-facts{margin:18px 0;display:grid;gap:10px}
+.crm-company-facts>div{display:grid;grid-template-columns:82px minmax(0,1fr);gap:12px}
+.crm-company-facts dt{color:var(--kb-muted);font-size:12px}.crm-company-facts dd{margin:0;overflow-wrap:anywhere}
+.crm-company-facts dd button{border:0;background:none;color:var(--kb-muted);padding:0;text-align:left;font:inherit;font-size:12px}
+.crm-company-facts dd button:hover{color:var(--crm-accent);text-decoration:underline;text-underline-offset:3px}
+.crm-company-channel-list,.crm-company-memberships{padding-top:18px;margin-top:18px;border-top:1px solid var(--kb-line)}
+.crm-company-channel-list{display:grid;justify-items:start;gap:7px}
+.crm-company-channel-list h3{margin-bottom:1px}.crm-company-channel-list>a{max-width:100%;display:flex;align-items:center;gap:5px;overflow-wrap:anywhere;color:var(--kb-text);text-decoration:none}
+.crm-company-channel-list>a:hover{color:var(--crm-accent);text-decoration:underline;text-underline-offset:3px}.crm-company-channel-list>a svg{flex:none;color:var(--kb-muted)}
+.crm-company-channel-list>p{color:var(--kb-muted);margin:0}.crm-company-channel-list>.crm-link-button{font-size:12px;padding:3px 0;margin-top:3px}
+.crm-company-memberships ul{list-style:none;display:flex;gap:6px;flex-wrap:wrap;padding:0;margin:0}
+.crm-company-memberships li{font-size:11px;line-height:1.5;padding:3px 7px;background:var(--kb-hover);color:var(--kb-muted);border-radius:4px}
+.crm-company-edit>fieldset{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.crm-company-edit .is-wide{grid-column:1/-1}.crm-company-edit.crm-form :is(input:not([type=checkbox]):not([type=radio]),select){height:34px;padding:5px 9px}
+.crm-company-edit textarea{min-height:80px;line-height:1.5}.crm-company-edit h3{margin:0}
+.crm-company-edit-channels{display:grid;gap:14px;border-top:1px solid var(--kb-line);padding-top:16px;margin-top:4px}
+.crm-company-edit-channels h4{font-size:12px;margin:0}.crm-company-edit-channels>div>span{display:block;font-size:11px;color:var(--kb-muted);margin-bottom:6px}
+.crm-company-edit>footer{position:sticky;bottom:-20px;padding:12px 0 4px;display:flex;justify-content:flex-end;gap:8px;background:var(--kb-panel);border-top:1px solid var(--kb-line)}
+.crm-company-conflict{font-size:12px;padding:10px;border:1px solid var(--kb-line);border-radius:6px}.crm-company-conflict>button{display:block;margin-top:5px}
+.crm-company-picture.is-compact{position:relative;margin:0;flex:none}
+.crm-entity-inspector.is-company .crm-company-picture.is-compact>button{display:grid;place-items:center;width:40px;min-height:40px;padding:0;border:0;border-radius:8px;cursor:pointer;background:transparent;position:relative}
+.crm-company-picture.is-compact>button>svg{position:absolute;bottom:-2px;right:-2px;padding:2px;background:var(--kb-panel);color:var(--kb-muted);border-radius:4px}
+.crm-company-picture.is-compact>small{position:absolute;top:100%;left:0;width:200px;z-index:2;background:var(--kb-panel);padding:8px;border:1px solid var(--kb-line);font-size:11px}
+.crm-company-overview button:focus-visible,.crm-company-overview a:focus-visible,.crm-company-edit button:focus-visible{outline:2px solid var(--crm-accent);outline-offset:3px}
+@media(max-width:600px){.crm-entity-inspector.is-company{width:100%;flex-basis:100%;max-width:100%;padding:16px}.crm-company-edit>footer{bottom:-16px}.crm-company-edit :is(input,textarea,select){font-size:16px}.crm-company-actions .crm-website-enrichment{min-width:160px}}
+
+@media (prefers-reduced-motion:no-preference) {
+  .crm-portrait-progress { animation:crm-portrait-pending .9s linear infinite; }
+  @keyframes crm-portrait-pending { to { transform:rotate(360deg); } }
+}

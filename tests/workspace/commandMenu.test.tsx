@@ -94,6 +94,15 @@ describe('workspace command menu', () => {
     expect(menu()).toBeNull()
   })
 
+  it('leaves the link shortcut to the active rich text editor', () => {
+    const editor = document.createElement('div')
+    editor.setAttribute('contenteditable', 'true')
+    host.append(editor)
+    expect(key(editor, 'k', { metaKey: true }).defaultPrevented).toBe(false)
+    expect(menu()).toBeNull()
+    editor.remove()
+  })
+
   it('traps Tab within the menu and restores focus after Escape', () => {
     act(() => openCommandMenu())
     key(input(), 'Tab', { shiftKey: true })
@@ -105,9 +114,12 @@ describe('workspace command menu', () => {
     expect(document.activeElement).toBe(opener)
   })
 
-  it('clears an empty-result search and resets the selected command', () => {
+  it('clears an empty-result search and resets the selected command', async () => {
     act(() => openCommandMenu())
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ rows: [] }))))
     type('nothing-matches-this')
+    expect(host.textContent).toContain('Searching people and companies')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)) })
     expect(host.textContent).toContain('No matching commands or records')
     expect(input().hasAttribute('aria-activedescendant')).toBe(false)
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Clear command search"]')!.click())

@@ -13,14 +13,10 @@ import { DeleteLibraryItem } from '../../src/reading/DeleteLibraryItem.tsx'
 let host: HTMLDivElement, root: Root
 beforeEach(() => { vi.resetAllMocks(); host = document.createElement('div'); document.body.append(host); root = createRoot(host) })
 afterEach(async () => { await act(async () => root.unmount()); host.remove() })
-async function click(label: string) { await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === label || b.getAttribute('aria-label') === label)!.click()) }
-it('requires confirmation, supports cancellation, and trashes the underlying source record', async () => {
+async function click(label: string) { if (label.startsWith('Delete ') && !document.querySelector('dialog[open]') && !document.querySelector('[role="menu"]')) await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Actions for ${label.slice(7)}"]`)!.click()); await act(async () => [...document.querySelectorAll('button')].find(b => b.textContent === label || b.getAttribute('aria-label') === label)!.click()) }
+it('trashes routine sources immediately without an extra confirmation', async () => {
   await act(async () => root.render(<DeleteLibraryItem id="source" name="Notes" kind="source" />))
   await click('Delete Notes')
-  expect(actions.softDelete).not.toHaveBeenCalled()
-  await click('Cancel')
-  expect(host.querySelector('dialog')).toBeNull()
-  await click('Delete Notes'); await click('Move to Trash')
   expect(actions.softDelete).toHaveBeenCalledWith('node')
   expect(host.querySelector('dialog')).toBeNull()
 })
@@ -32,10 +28,18 @@ it('keeps a failed deletion open with recovery text', async () => {
   expect(host.querySelector('dialog')).not.toBeNull()
 })
 it.each(['book', 'writing'] as const)('uses the existing %s archive so the file remains restorable', async kind => {
-  await act(async () => root.render(<DeleteLibraryItem id="entry" name="Draft" kind={kind} />))
+  await act(async () => root.render(<DeleteLibraryItem id="entry" name="Draft" kind={kind} important />))
   await click('Delete Draft')
   expect(host.querySelector('dialog a')?.getAttribute('href')).toBe(kind === 'book' ? '#/bookshelf?view=trash&kind=book' : '#/write?view=trash')
   expect(document.activeElement?.textContent).toBe('Cancel')
   await click('Move to Trash')
   expect(actions[kind]).toHaveBeenCalledWith('entry')
+})
+
+it('deletes small writing files immediately and reports errors without hiding the action', async () => {
+  actions.writing.mockRejectedValue(new Error('Could not save. Try again.'))
+  await act(async () => root.render(<DeleteLibraryItem id="entry" name="Draft" kind="writing" />))
+  await click('Delete Draft')
+  expect(host.querySelector('dialog')).toBeNull()
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Try again')
 })

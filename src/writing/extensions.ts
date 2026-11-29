@@ -1,3 +1,6 @@
+import { crmMentionHref } from './crmMentionModel.ts'
+import { WritingFileView } from './WritingFileView.tsx'
+import { CrmMention } from './crmMentionExtension.ts'
 import { parseSketchData } from './sketch.ts'
 import { WritingSketch } from './sketchExtension.tsx'
 import { savedQuote } from './quoteLink.ts'
@@ -57,11 +60,13 @@ export function sanitizeWritingPasteHTML(html: string): string {
     if (['left', 'center', 'right', 'justify'].includes(alignment)) safeStyles.push(`text-align:${alignment}`)
     const sketch = element.tagName === 'FIGURE' ? parseSketchData(element.getAttribute('data-writing-sketch')) : null
     const href = element.tagName === 'A' ? element.getAttribute('href') : null
+    const personId = element.tagName === 'A' ? element.getAttribute('data-crm-person') : null
     const colspan = ['TD', 'TH'].includes(element.tagName) ? element.getAttribute('colspan') : null
     const rowspan = ['TD', 'TH'].includes(element.tagName) ? element.getAttribute('rowspan') : null
     const start = element.tagName === 'OL' ? element.getAttribute('start') : null
     const language = element.tagName === 'CODE' ? /(?:^|\s)language-([\w-]{1,80})(?:\s|$)/.exec(element.className)?.[1] : null
     for (const attribute of [...element.attributes]) element.removeAttribute(attribute.name)
+    if (personId && personId.length <= 1000 && ![...personId].some(char => char.charCodeAt(0) < 32)) { element.setAttribute('data-crm-person', personId); element.setAttribute('href', crmMentionHref(personId)) }
     if (sketch) element.setAttribute('data-writing-sketch', JSON.stringify(sketch))
     if (safeStyles.length) element.setAttribute('style', safeStyles.join(';'))
     if (href && safeWritingLink(href)) { element.setAttribute('href', href); element.setAttribute('rel', 'noopener noreferrer'); element.setAttribute('target', '_blank') }
@@ -80,6 +85,13 @@ const WritingMedia = Node.create({
   parseHTML() { return [] },
   renderHTML({ node }) { return ['figure', { 'data-writing-media': node.attrs.assetId }, ['figcaption', node.attrs.caption || node.attrs.name || 'Local media']] },
   addNodeView() { return ReactNodeViewRenderer(WritingMediaView) },
+})
+const WritingFile = Node.create({
+  name: 'writingFile', group: 'block', atom: true, draggable: true, selectable: true,
+  addAttributes() { return { assetId: { default: '' }, name: { default: '' }, mime: { default: '' }, bytes: { default: 0 } } },
+  parseHTML() { return [] },
+  renderHTML({ node }) { return ['figure', { 'data-writing-file': node.attrs.assetId }, ['figcaption', node.attrs.name || 'Attachment']] },
+  addNodeView() { return ReactNodeViewRenderer(WritingFileView) },
 })
 const WritingEmbed = Node.create({
   name: 'writingEmbed', group: 'block', atom: true, draggable: true, selectable: true,
@@ -152,7 +164,7 @@ export function writingExtensions(options: { topics?: () => ConceptTerm[]; place
     Highlight.configure({ multicolor: true }),
     Placeholder.configure({ placeholder: options.placeholder ?? 'Begin with a thought…', showOnlyCurrent: false }),
     TableKit.configure({ table: { resizable: true, cellMinWidth: 60, renderWrapper: true } }),
-    WritingSketch, WritingSourceLink, WritingMedia, WritingEmbed, WritingCitation, WritingTopicLink, WritingFootnote, ReadOnlyGate,
+    WritingSketch, WritingSourceLink, WritingFile, WritingMedia, WritingEmbed, WritingCitation, CrmMention, WritingTopicLink, WritingFootnote, ReadOnlyGate,
     Extension.create({ name: 'writingTopicInput', addInputRules() { return [new InputRule({ find: /\[\[([^\]\n]{1,100})\]\]$/, handler: ({ state, range, match }) => { if (state.selection.$from.parent.type.spec.code) return null; const label = String(match[1]).normalize('NFKC').trim().toLocaleLowerCase(); const topic = options.topics?.().find((entry) => [entry.label, ...(entry.aliases ?? [])].some(name => name.normalize('NFKC').trim().toLocaleLowerCase() === label)); if (!topic) return null; state.tr.replaceWith(range.from, range.to, state.schema.nodes.writingTopicLink.create({ topicId: topic.id, label: topic.label })); } })] } }),
   ]
 }

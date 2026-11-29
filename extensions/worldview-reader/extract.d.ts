@@ -9,3 +9,6 @@ export function extractProfile(doc: null, reportError: true): ExtractedProfile |
 export function captureLinkedInExperience(profileUrl: string, employer?: string, doc?: Document): Promise<{ roles: NonNullable<ExtractedProfile['profile']['affiliations']>; continuation?: string }>
 export function extractVisiblePeople(doc?: Document | null): {pageUrl: string; people: import('./contact-ui.js').VisiblePerson[]}
 export function extractVisiblePeople(doc: Document | null, selectedUrl: string): (ExtractedProfile & {sourcePageUrl: string}) | {extractorError: string}
+
+export function captureEducation(url: string, load: boolean, doc?: Document): Promise<{ roles: NonNullable<ExtractedProfile['profile']['affiliations']>; continuation?: string }>
+export function mergeEducation(snapshot: ExtractedProfile, source: string, rows?: NonNullable<ExtractedProfile['profile']['affiliations']>): void

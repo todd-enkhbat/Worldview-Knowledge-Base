@@ -1,7 +1,7 @@
 .knowledge-workbench .today-continue { min-width: 0; }
-.knowledge-workbench .today-resume-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.knowledge-workbench .today-resume-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr)); gap: var(--space-3, 12px); margin: 0; padding: 0; list-style: none; }
 .knowledge-workbench .today-resume-list li { display: flex; min-width: 0; }
-.knowledge-workbench .today-resume-list :is(a, button) { display: grid; align-content: start; gap: 4px; width: 100%; padding: 12px 14px; border: 1px solid var(--kb-line); border-radius: 8px; background: transparent; color: var(--kb-text); text-align: left; text-decoration: none; cursor: pointer; font: inherit; }
+.knowledge-workbench .today-resume-list :is(a, button) { display: grid; align-content: start; gap: var(--space-1, 4px); width: 100%; padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--kb-line); border-radius: 8px; background: transparent; color: var(--kb-text); text-align: left; text-decoration: none; cursor: pointer; font: inherit; }
 .knowledge-workbench .today-resume-list :is(a, button):is(:hover, :focus-visible) { background: var(--kb-hover); }
 .knowledge-workbench .today-resume-list :is(a, button) span { color: var(--kb-muted); font-size: 12px; }
 .knowledge-workbench .today-resume-list :is(a, button) strong { overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }

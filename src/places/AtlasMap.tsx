@@ -15,7 +15,13 @@ function StreetMap({ groups, active, select, target, switcher }: Omit<Props, 'fo
   useEffect(() => {
     const el = host.current
     if (!el) return
-    const instance = L.map(el, { minZoom: 1, maxZoom: 19, maxBounds: [[-85,-180],[85,180]], maxBoundsViscosity: 1 }).setView([24, 5], el.clientWidth<920 ? 1 : 2)
+    const instance = L.map(el, { scrollWheelZoom: false, minZoom: 1, maxZoom: 19, maxBounds: [[-85,-180],[85,180]], maxBoundsViscosity: 1 }).setView([24, 5], el.clientWidth<920 ? 1 : 2)
+    const enableWheel = () => instance.scrollWheelZoom.enable()
+    const disableWheel = (event: FocusEvent) => {
+      if (!(event.relatedTarget instanceof Node) || !el.contains(event.relatedTarget)) instance.scrollWheelZoom.disable()
+    }
+    el.addEventListener('focusin', enableWheel)
+    el.addEventListener('focusout', disableWheel)
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19, noWrap: true, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     })
@@ -36,7 +42,13 @@ function StreetMap({ groups, active, select, target, switcher }: Omit<Props, 'fo
       content.append(title,coords,link); L.popup().setLatLng(event.latlng).setContent(content).openOn(instance)
     })
     setMap(instance)
-    return () => { observer.disconnect(); instance.stop(); instance.remove() }
+    return () => {
+      el.removeEventListener('focusin', enableWheel)
+      el.removeEventListener('focusout', disableWheel)
+      observer.disconnect()
+      instance.stop()
+      instance.remove()
+    }
   }, [])
   useEffect(() => {
     if (!map || !target) return

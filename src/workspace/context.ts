@@ -15,7 +15,8 @@ export interface WorkspaceContext {
   lastSection: WorkspaceSection
   readerPositions: Record<string, number>
   draft: string
-  /** Unsaved quick-capture text, separate from the Today composer and saved records. */
+  editorHandoffs: Partial<Record<'draft' | 'quickCaptureDraft', { id: string; text: string }>>
+  /** Kept separately so older panel and Today drafts can both be resumed. */
   quickCaptureDraft: string
   role: 'all' | 'human' | 'assistant' | 'third-party' | 'unknown'
   sourceKind: string
@@ -38,6 +39,7 @@ export function initialWorkspaceContext(): WorkspaceContext {
     readerPositions: {},
     draft: '',
     quickCaptureDraft: '',
+    editorHandoffs: {},
     role: 'all',
     sourceKind: 'all',
     authoredAfter: '',
@@ -66,6 +68,10 @@ export function validateWorkspaceContext(value: unknown): WorkspaceContext {
     lastSection: WORKSPACE_SECTIONS.includes(v.lastSection as WorkspaceSection) ? v.lastSection as WorkspaceSection : 'today',
     readerPositions: v.readerPositions && typeof v.readerPositions === 'object' ? Object.fromEntries(Object.entries(v.readerPositions).filter(([, n]) => typeof n === 'number' && Number.isFinite(n) && n >= 0).slice(-80)) : {},
     draft: typeof v.draft === 'string' ? v.draft : '',
+    editorHandoffs: Object.fromEntries((['draft', 'quickCaptureDraft'] as const).flatMap(key => {
+      const entry = v.editorHandoffs?.[key]
+      return entry && typeof entry.id === 'string' && typeof entry.text === 'string' ? [[key, { id: entry.id, text: entry.text }]] : []
+    })),
     quickCaptureDraft: typeof v.quickCaptureDraft === 'string' ? v.quickCaptureDraft.slice(0, QUICK_CAPTURE_DRAFT_LIMIT) : '',
     role: ['all', 'human', 'assistant', 'third-party', 'unknown'].includes(v.role ?? '') ? v.role! : 'all',
     sourceKind: ['all', 'thought', 'document', 'chatgpt', 'claude', 'obsidian', 'legacy', 'conversation'].includes(v.sourceKind ?? '') ? v.sourceKind! : 'all',

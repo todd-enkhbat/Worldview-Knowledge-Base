@@ -239,3 +239,18 @@ export function connectReading(input: { from: ReadingEndpoint; to: ReadingEndpoi
   })
 }
 export function disconnectReading(id: string): Promise<void> { return mutate((snapshot) => { snapshot.connections = snapshot.connections.filter((entry) => entry.id !== id) }) }
+
+/** Move and reorder one file atomically, rejecting stale folder memberships. */
+export function arrangeLibraryFiles(movingId: string, folderId: string | null, orderedIds: string[]) {
+  return mutate((snapshot, corpus) => {
+    if (!orderedIds.includes(movingId) || new Set(orderedIds).size !== orderedIds.length || orderedIds.length > 5000) throw new Error('Refresh the folder before arranging these files.')
+    if (folderId) folderOf(snapshot, folderId)
+    for (const id of orderedIds) {
+      if (id.startsWith('writing:')) { if (!useWriting.getState().docs.some(doc => 'writing:' + doc.id === id && !doc.archivedAt)) throw new Error('This file is unavailable.') }
+      else if (id.startsWith('book:')) { if (!useBookshelf.getState().books.some(book => 'book:' + book.id === id && !book.archivedAt)) throw new Error('This book is unavailable.') }
+      else sourceOf(corpus, id)
+      if (id !== movingId && (snapshot.items.find(item => item.sourceId === id)?.folderId ?? null) !== folderId) throw new Error('A file moved elsewhere. Refresh this folder and try again.')
+    }
+    return orderedIds.map((id, order) => applyReadingItem(snapshot, id, { folderId, order }))
+  })
+}
