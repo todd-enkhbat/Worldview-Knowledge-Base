@@ -478,3 +478,10 @@
   .reading-graph .reading-graph-scope { max-width:100%; flex-wrap:wrap; }
   .reading-graph .reading-graph-stage-label:not(:has(button)) { max-width:calc(100% - 30px); }
 }
+.graph-detail-identity { display:flex;align-items:center;gap:12px;overflow-wrap:anywhere; }
+.graph-thinker-portrait { flex:none;width:52px;height:52px;border-radius:50%;object-fit:cover;margin-block:6px; }
+.graph-thinker-details section { margin-block:14px; }
+.graph-thinker-details section a { display:grid;gap:4px;padding:9px 3px;border-bottom:1px solid var(--graph-line);color:var(--graph-text);overflow-wrap:anywhere; }
+.graph-thinker-details section a:hover,.graph-thinker-details section a:focus-visible { background:var(--graph-hover); }
+.graph-thinker-details small {color:var(--graph-muted);}
+.graph-thinker-details span {font-size:.86rem;line-height:1.45;white-space:pre-wrap;}

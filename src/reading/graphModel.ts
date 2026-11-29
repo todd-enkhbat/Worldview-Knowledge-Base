@@ -1,3 +1,5 @@
+import { thinkerPortrait } from './thinkerPortraits.ts'
+import { topicHref } from './topics.ts'
 import { writingPassages, writingReferenceStructure, type WritingPassage } from '../writing/concepts.ts'
 import type { WritingDocument } from '../writing/types.ts'
 import { buildTypedLinks, LINK_STYLE } from '../world/links/style.ts'
@@ -7,8 +9,8 @@ import type { ReadingConnection, ReadingItem, ReadingTopic } from './types.ts'
 import { normalizeTopicName, resolveTopics } from './topics.ts'
 
 type Endpoint = ReadingConnection['from']
-export type GraphNode = { key: string; title: string; kind: 'source' | 'topic'; endpoint: Endpoint | null; source?: KnowledgeSource; writingId?: string; tag?: string; at?: number }
-export type GraphEdge = { id: string; from: string; to: string; label: string; origin: 'assigned' | 'tag' | 'manual' | 'world' | 'writing'; passage?: WritingPassage; writingId?: string; writingHref?: string; at?: number; connection?: ReadingConnection; worldLink?: { recordId: string; relation: ReadingConnection['relation']; directed: boolean } }
+export type GraphNode = { key: string; title: string; kind: 'source' | 'topic'; endpoint: Endpoint | null; source?: KnowledgeSource; writingId?: string; tag?: string; thinker?: boolean; portrait?: string; at?: number }
+export type GraphEdge = { id: string; from: string; to: string; label: string; profileNote?: {text:string;href:string}; relationship?: string; origin: 'profile' | 'assigned' | 'tag' | 'manual' | 'world' | 'writing'; passage?: WritingPassage; writingId?: string; writingHref?: string; at?: number; connection?: ReadingConnection; worldLink?: { recordId: string; relation: ReadingConnection['relation']; directed: boolean } }
 export type GraphModel = { nodes: GraphNode[]; byKey: Map<string, GraphNode>; edges: GraphEdge[]; adjacent: Map<string, Set<string>> }
 const endpointKey = (endpoint: Endpoint) => `${endpoint.kind}:${endpoint.id}`
 const relationLabel = (relation: ReadingConnection['relation']) => relation.replaceAll('-', ' ')
@@ -21,8 +23,21 @@ export function buildGraphModel(sources: KnowledgeSource[], topics: ReadingTopic
   for (const topic of canonical) {
     const key = topic.readingTopicIds.length ? `topic:${topic.id}` : topic.id
     const saved = topic.readingTopicIds[0]
-    byKey.set(key, { key, title: topic.name, kind: 'topic', endpoint: saved ? { kind: 'topic', id: saved } : null, at: saved ? topicsById.get(saved)?.createdAt : undefined, ...(!saved ? { tag: topic.name } : {}) })
+    const thinker = topic.readingTopicIds.map(id => topicsById.get(id)).find(t=>t?.thinker)
+    byKey.set(key, { ...(thinker ? {thinker:true,portrait:thinker.portrait || thinkerPortrait(thinker.name)?.image} : {}), key, title: topic.name, kind: 'topic', endpoint: saved ? { kind: 'topic', id: saved } : null, at: saved ? topicsById.get(saved)?.createdAt : undefined, ...(!saved ? { tag: topic.name } : {}) })
     for (const alias of topic.aliases) aliases.set(alias.startsWith('tag:') ? alias : `topic:${alias}`, key)
+  }
+  for (const owner of topics) {
+    const from = aliases.get('topic:'+owner.id)
+    if (!from) continue
+    for (const link of owner.connections ?? []) {
+      const to = aliases.get('topic:'+link.targetId), id = 'profile-link:'+link.id
+      if (to && from !== to) edges.set(id,{id,from,to,origin:'profile',label:'profile relationship',relationship:link.body})
+    }
+    for (const note of owner.profileNotes ?? []) for (const target of new Set(note.mentions?.map(m=>m.targetId))) {
+      const to = aliases.get('topic:'+target), id = 'profile-note:'+note.id+':'+target
+      if (to && from !== to) edges.set(id,{id,from,to,origin:'profile',label:'profile note',profileNote:{text:note.body,href:topicHref(owner.id)+'&note='+encodeURIComponent(note.id)}})
+    }
   }
   for (const source of sources.filter((entry) => !entry.excluded && !entry.deleted)) {
     const key = `source:${source.id}`
@@ -83,7 +98,7 @@ export function buildGraphModel(sources: KnowledgeSource[], topics: ReadingTopic
       const to = endpoint(node.attrs.topicId)
       if (!to) continue
       const id = 'wiki:' + doc.id + ':' + at
-      edges.set(id, { id, from, to, label:'wiki link', origin:'writing', writingId:doc.id, writingHref:'#/write?doc=' + encodeURIComponent(doc.id) + '&atom=' + at + '&topic=' + encodeURIComponent(node.attrs.topicId) })
+      edges.set(id, { id, from, to, label:node.attrs.thinker?'thinker mention':'wiki link', origin:'writing', writingId:doc.id, writingHref:(doc.bookEditionId ? '#/bookshelf?book='+encodeURIComponent(doc.bookEditionId)+'&note=' : '#/write?doc=') + encodeURIComponent(doc.id) + '&atom=' + at + '&topic=' + encodeURIComponent(node.attrs.topicId) + (node.attrs.mentionId ? '&mention='+encodeURIComponent(String(node.attrs.mentionId)) : '') })
     }
   }
   const adjacent = new Map<string, Set<string>>()
