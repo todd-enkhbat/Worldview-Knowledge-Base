@@ -2,6 +2,8 @@
 
 Updated November 29, 2026. This ledger keeps the original 315 acceptance checks across 21 workstreams. The current 0.1.3 review was built on the local capture-recovery branch, bringing together the work verified at `616637a` and the Mac accessibility fixes. The installed comparison version was 0.1.2.
 
+Application card tags were verified in Electron on a disposable application. Removing Research and adding Classics with Enter worked with the card collapsed. Reload preserved the tags, both answers and the single revision. Expanded card screenshots were captured at 320 and 1280 pixels in `data/design-review/run-yWU0cw`.
+
 | Evidence | Meaning | Items |
 | --- | --- | ---: |
 | Observed in package | The release app, its packaged web/runtime files, or the installed Dia Reader exercised the stated behavior on a disposable workspace. | 37 |

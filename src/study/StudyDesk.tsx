@@ -1,8 +1,8 @@
 import { Discovery } from './Discovery.tsx'
 import { applicationDeadline } from './applicationMetadata.ts'
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
-  safeApplicationText, parseApplicationPaste,
+  applicationTags, applicationTagChoices, safeApplicationText, parseApplicationPaste,
   answerRelevance, applicationAppliedAt,
   normalizeTerm,
   type StudyState,
@@ -12,12 +12,6 @@ import {
   type ApplicationInput
 } from './model.ts'
 import './study.css'
-
-const applicationTagChoices = ['🏛️ Philosophy', '🎓 Fellowship', '🔭 Space', '🏫 Institution', '🔬 Research', '🧑‍🎓 Internship']
-function applicationTags(category: string | undefined, title: string) {
-  if (category !== undefined) return [...new Set(category.split(',').map(tag => tag.trim()).filter(Boolean))]
-  return applicationTagChoices.filter(tag => title.toLowerCase().split(/[^a-z]+/).includes(tag.split(' ')[1].toLowerCase()))
-}
 
 export async function study<T>(action: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const result = await fetch('/api/study/' + action, {
@@ -468,6 +462,52 @@ export const blankApplication = (): ApplicationInput => ({
   submitted: false,
   answers: []
 })
+function tagStyle(tag: string): CSSProperties {
+  const index = applicationTagChoices.indexOf(tag)
+  const hue = [275, 42, 219, 160, 345, 24][index] ??
+    Array.from(tag.toLowerCase()).reduce((hash, letter) => (hash * 31 + letter.codePointAt(0)!) % 360, 0)
+  return { '--tag-color': `hsl(${hue} 70% 49%)` } as CSSProperties
+}
+
+function CardTags({ application, refresh }: { application: StudyState['applications'][number]; refresh: () => void }) {
+  const tags = applicationTags(application.category, application.opportunity)
+  const [open, setOpen] = useState(false)
+  const [custom, setCustom] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const trigger = useRef<HTMLButtonElement>(null)
+  async function change(tag: string, selected: boolean) {
+    setBusy(true)
+    setError('')
+    try {
+      await study('application-tag', { id: application.id, tag, selected })
+      refresh()
+      setCustom('')
+      trigger.current?.focus()
+    } catch (cause) {
+      setError(explain(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="card-tags" onKeyDown={event => {
+    if (event.key === 'Escape' && open) { setOpen(false); trigger.current?.focus() }
+  }}>
+    <div className="application-tag-choices">{tags.map(tag =>
+      <button type="button" className="application-tag" key={tag} style={tagStyle(tag)} disabled={busy}
+        aria-label={'Remove ' + tag} onClick={() => void change(tag, false)}>{tag} <span aria-hidden="true">×</span></button>)}
+      <button type="button" ref={trigger} aria-expanded={open} onClick={() => setOpen(!open)}>＋ Add tag</button>
+    </div>
+    {open && <form className="card-tag-picker" onSubmit={event => { event.preventDefault(); if (custom.trim() && !busy) void change(custom.trim(), true) }}>
+      <div className="application-tag-choices">{applicationTagChoices.filter(tag => !tags.some(value => value.toLowerCase() === tag.toLowerCase())).map(tag =>
+        <button type="button" className="application-tag" key={tag} disabled={busy} style={tagStyle(tag)} onClick={() => void change(tag, true)}>{tag}</button>)}</div>
+      <label>Custom tag<input value={custom} maxLength={1000} pattern="[^,]+" onChange={event => setCustom(event.target.value)} /></label>
+      <button type="submit" disabled={busy || !custom.trim()}>Add</button>
+    </form>}
+    {error && <p role="alert">{error}</p>}
+  </div>
+}
+
 export function Applications({
   state,
   refresh,
@@ -760,7 +800,7 @@ export function Applications({
               <div className="application-tag-choices">{applicationTagChoices.map(tag => {
                 const selected = applicationTags(entry.category, entry.opportunity)
                 const pressed = selected.includes(tag)
-                return <button type="button" key={tag} aria-pressed={pressed} onClick={() => patch({ category: (pressed ? selected.filter(value => value !== tag) : [...selected, tag]).join(', ') })}>{tag}</button>
+                return <button type="button" key={tag} style={tagStyle(tag)} aria-pressed={pressed} onClick={() => patch({ category: (pressed ? selected.filter(value => value !== tag) : [...selected, tag]).join(', ') })}>{tag}</button>
               })}</div></div>
             <label>Deadline<input name="deadline" value={entry.deadline || ''} placeholder="Not published" onChange={event=>patch({deadline:event.target.value})} /></label>
             <div><span>Applied</span><strong>{entry.appliedAt ? new Date(entry.appliedAt).toLocaleString() : entry.submitted ? 'Submitted · date not available' : 'No submission observed'}</strong></div>
@@ -855,11 +895,12 @@ export function Applications({
           .filter((a) => !focused || q || a.id === focused)
           .filter(a => !q || matchedApplications.has(a.id))
           .map((a) => (
-            <details className="study-application-card" key={a.id} open={!!q || focused === a.id || undefined}>
+            <article className="study-application-card" key={a.id}>
+              <CardTags application={a} refresh={refresh} />
+              <details open={!!q || focused === a.id || undefined}>
               <summary>
                 <strong>{a.opportunity}</strong>
                 <span>{[a.organization, new Date(applicationAppliedAt(a) ?? a.updatedAt).toLocaleDateString(), a.deadline && 'Due ' + a.deadline].filter(Boolean).join(' · ')}</span>
-                <span className="application-tags">{applicationTags(a.category, a.opportunity).map(tag => <small className="application-tag" key={tag}>{tag}</small>)}</span>
               </summary>
               <button type="button" onClick={() => {
                 const last = a.revisions.at(-1)
@@ -913,7 +954,8 @@ export function Applications({
           </article>
               ))}
               </section>))}
-            </details>
+              </details>
+            </article>
           ))}
 
     </>

@@ -1,5 +1,11 @@
 import { z } from 'zod'
 
+export const applicationTagChoices = ['🏛️ Philosophy', '🎓 Fellowship', '🔭 Space', '🏫 Institution', '🔬 Research', '🧑‍🎓 Internship']
+export function applicationTags(category: string | undefined, title: string) {
+  if (category !== undefined) return [...new Set(category.split(',').map(tag => tag.trim()).filter(Boolean))]
+  return applicationTagChoices.filter(tag => title.toLowerCase().split(/[^a-z]+/).includes(tag.split(' ')[1].toLowerCase()))
+}
+
 export const STUDY_KEY = 'study.v1'
 const id = z.string().min(1).max(1000),
   short = z.string().max(1000),
@@ -131,6 +137,16 @@ export function applyStudy(state: StudyState, action: string, input: unknown, no
     if (!entry.encounters.some((e) => e.id === v.eventId))
       entry.encounters.push({ id: v.eventId, at: now, spelling: v.term, context: v.context })
     return key
+  }
+  if (action === 'application-tag') {
+    const change = z.object({ id, tag: z.string().trim().min(1).max(1000).regex(/^[^,]+$/), selected: z.boolean() }).parse(input)
+    const record = state.applications.find(application => application.id === change.id)
+    if (!record) throw Error('This application no longer exists.')
+    const tags = applicationTags(record.category, record.opportunity)
+    const matches = (tag: string) => tag.toLowerCase() === change.tag.toLowerCase()
+    if (change.selected && !tags.some(matches)) tags.push(change.tag)
+    record.category = short.parse((change.selected ? tags : tags.filter(tag => !matches(tag))).join(', '))
+    return record.id
   }
   if (action === 'application') {
     const v = applicationInput.parse(input)
