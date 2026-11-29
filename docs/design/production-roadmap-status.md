@@ -8,6 +8,8 @@ In Electron, selecting 🏛️ Philosophy with Enter kept the tagged Design resi
 
 People and author profiles were exercised in Electron on a disposable workspace. An imported vault note linking Hannah Arendt appeared in her library timeline. A newly saved book appeared under its author's contact activity. Arendt's bundled portrait loaded, a replacement survived reload, and restoring the original worked. In People → Suggestions, a similar-name pair stayed separate after refresh and reload. A separate contact pair merged on a shared email, and two company names differing by corporate suffix merged through the company impact dialog. The installed Design Review app repeated these journeys successfully on a fresh disposable workspace. Narrow and wide screenshots are in `data/design-review/run-eoPCil`. The CRM, reading, writing and bookshelf suites passed all 824 tests with localhost enabled. The checkout-wide package comparison encountered a duplicate generated CSS filename. Separate comparisons matched all 776 tracked runtime files and the staged renderer to the installed package.
 
+Automatic author portraits were verified against live Wikimedia in a disposable Electron workspace. Saving a new book with Virginia Woolf as a coauthor retrieved her portrait. Importing a Markdown note with a Simone de Beauvoir wikilink created a thinker profile with a Commons source and a locally saved portrait that survived reload.
+
 | Evidence | Meaning | Items |
 | --- | --- | ---: |
 | Observed in package | The release app, its packaged web/runtime files, or the installed Dia Reader exercised the stated behavior on a disposable workspace. | 37 |

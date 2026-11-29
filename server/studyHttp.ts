@@ -25,6 +25,10 @@ export async function studyHttp(
     const v = await readMemoryBody(req,action==='application'?2*1024*1024:128*1024)
     if (generation !== db.getReplacementGeneration() || db.getKv('importInProgress') !== undefined)
       throw Error('The workspace changed. Reopen capture.')
+    if(action==='thinker-portrait') {
+      const { discoverThinkerPortrait } = await import('./crmProfileDiscovery.ts')
+      return sendMemoryJson(res,200,await discoverThinkerPortrait(v.name))
+    }
     if(action==='application-context') {
       const result = await applicationContext(v, db)
       if (generation !== db.getReplacementGeneration()) throw Error('The workspace changed. Read this application again.')

@@ -1,3 +1,4 @@
+import { useAuthorPortraits } from '../reading/useAuthorPortraits.ts'
 import { CaptureActions, captureShortcutModifier } from '../ui/CaptureActions.tsx'
 import { finishCapturedDraft, openDraftInWriting, savedDraftRecord } from './captureHandoff.ts'
 import { writingForCapturedNote } from '../writing/capture.ts'
@@ -140,6 +141,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
   const ready = useWorld((s) => s.loaded && s.settings?.firstRunComplete === true)
   const repoReady = useRepoStatus((s) => s.ready)
   const writer = useRepoStatus((s) => s.writer)
+  useAuthorPortraits(repoReady && writer)
   const fallback = useRepoStatus((s) => s.fallback)
   const error = useKnowledge((s) => s.error)
   const contextError = useWorkspacePersistence((s) => s.error)

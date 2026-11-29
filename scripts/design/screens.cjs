@@ -22,6 +22,7 @@ const target = route => route === 'write' ? 'write?doc=custom-paper' : route
 async function inspect() {
   if (new URL(origin).hostname !== '127.0.0.1' || !profile) throw Error('Use the disposable review runner.')
   await mkdir(evidence, { recursive: true })
+  const livePortraits = process.env.WORLDVIEW_REVIEW_LIVE_PORTRAITS === '1'
   const processWindow = spawn(require('electron'), [path.join(__dirname,'screen-window.cjs'), origin, profile, evidence], { stdio:['ignore','inherit','inherit','ipc'] })
   let client
   const results = { screens: [], journeys: {} }
@@ -37,6 +38,12 @@ async function inspect() {
     const context = client.contexts()[0]
     const page = context.pages()[0] || await context.waitForEvent('page', { timeout: 10000 })
     await page.waitForURL(url => url.origin === origin,{timeout:15000,waitUntil:'domcontentloaded'})
+    if (livePortraits) page.on('response', async response => {
+      if (!response.url().endsWith('/thinker-portrait')) return
+      const name = response.request().postDataJSON()?.name
+      const result = await response.json().catch(()=>null)
+      console.log('Disposable fixture portrait', name, response.status(), result?.source ?? result?.error ?? 'no match')
+    })
     page.setDefaultTimeout(6000)
     page.on('dialog', d => { void (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}) })
     const button = name => page.getByRole('button', { name, exact: typeof name === 'string' })
@@ -79,9 +86,11 @@ async function inspect() {
       await button('Add a book').click()
       await button(/Identify my copy/).click()
       await page.getByPlaceholder('The title you want to keep').fill('Two editions')
-      await page.getByLabel('Authors', { exact: true }).fill('Ari Example')
+      await page.getByLabel('Authors', { exact: true }).fill(livePortraits ? 'Ari Example; Virginia Woolf' : 'Ari Example')
+      const woolfPortrait = livePortraits ? page.waitForResponse(response => response.url().endsWith('/thinker-portrait') && response.request().postDataJSON()?.name==='Virginia Woolf',{timeout:45000}) : null
       await page.locator('.book-details-form button[type=submit]').click()
       await page.waitForURL(url => url.hash.includes('book=') && !url.hash.includes('new='),{waitUntil:'commit'})
+      if (woolfPortrait) assert.ok((await (await woolfPortrait).json())?.portrait)
       await button('Reading notes').click()
       const chapter = page.getByLabel('Active chapter')
       const addChapter = async name => {
@@ -316,7 +325,7 @@ async function inspect() {
       await button('Refresh connection status').click()
       const folder = path.join(evidence,'vault-fixture')
       await mkdir(folder,{recursive:true})
-      await writeFile(path.join(folder,'Seminar notebook.md'),'# Seminar notebook\nDiscuss [[Hannah Arendt]] on public life.')
+      await writeFile(path.join(folder,'Seminar notebook.md'),'# Seminar notebook\nDiscuss [[Hannah Arendt]] and [[Simone de Beauvoir]] on public life.')
       await page.getByLabel('Choose folder to import').first().setInputFiles(folder)
       await button('Import folder').first().waitFor({state:'attached'})
       await page.evaluate(()=>{ location.hash='#/topics' })
@@ -325,6 +334,20 @@ async function inspect() {
       for (const width of [320,1280]) {
         await page.setViewportSize({width,height:800})
         await page.screenshot({path:path.join(evidence,'thinker-profile-'+width+'.png')})
+      }
+      if (livePortraits) {
+        const bookAuthor = page.getByRole('navigation',{name:'Your topics'}).getByRole('link',{name:/Virginia Woolf/})
+        await bookAuthor.waitFor({timeout:45000})
+        await bookAuthor.click()
+        await page.getByRole('img',{name:'Portrait of Virginia Woolf'}).waitFor()
+        const authorLink = page.getByRole('navigation',{name:'Your topics'}).getByRole('link',{name:/Simone de Beauvoir/})
+        await authorLink.waitFor({timeout:45000})
+        await authorLink.click()
+        const discovered=page.getByRole('img',{name:'Portrait of Simone de Beauvoir'})
+        await discovered.waitFor()
+        assert.ok((await discovered.getAttribute('src')).startsWith('data:image/webp;base64,'))
+        await page.reload({waitUntil:'domcontentloaded'})
+        await discovered.waitFor()
       }
       return { checked:'Opened source-access details and refreshed the local connection status.' }
     })
