@@ -1,6 +1,6 @@
 # Today capture and People roster
 
-This prototype covers the first implementation brief in the Worldview production design plan. The November 28 Mac rehearsal compared the installed app with the rebuilt candidate. The real Reader save into a disposable workspace remains a release gate. See the [current results](#mac-release-rehearsal).
+This prototype covers the first implementation brief in the Worldview production design plan. The November 28 Mac rehearsal compared the installed app with the rebuilt candidate. The November 29 Dia follow-up verified a Reader save into the disposable workspace. See the [current results](#mac-release-rehearsal).
 
 ## What to verify
 
@@ -66,7 +66,7 @@ The comparison tool accepts two completed evidence directories, checks that the 
 node scripts/design/compare.mjs "$baselineRun" "$candidateRun"
 ```
 
-The signed review ZIP contains desktop 0.1.3 and Reader 0.11.9. A fresh extraction passed strict macOS verification, the four restore combinations and the file comparison against the packaged web inputs and checkout. A separate clean web build produced identical runtime assets. The source maps differed between output paths. Copying the signed .app into the project’s synced folder introduced a FinderInfo attribute and failed strict verification. The packaging script now verifies a freshly extracted ZIP and records the loose copy’s signature result separately. The actual startup and installed Dia journeys are still pending.
+The signed review ZIP contains desktop 0.1.3 and Reader 0.11.9. A fresh extraction passed strict macOS verification, the four restore combinations and the file comparison against the packaged web inputs and checkout. A separate clean web build produced identical runtime assets. The source maps differed between output paths. Copying the signed .app into the project’s synced folder introduced a FinderInfo attribute and failed strict verification. The packaging script now verifies a freshly extracted ZIP and records the loose copy’s signature result separately. Startup and installed Dia checks were pending at that stage.
 
 ## Packaged workflow rehearsal
 
@@ -103,7 +103,7 @@ On November 28, 2026, the Mac ran installed Worldview 0.1.2 and a freshly extrac
 | Visual comparison | Thirty pairs cover Today and People in both themes at five widths, two group densities, two saved views opened twice, custom Writing, and keyboard capture. No frame had document-level horizontal overflow. At 1440 × 900 the first row moved up 35 px with the same 996 px roster width. At 320 px the table retained its own horizontal scroll. |
 | Feedback timing | On the 48-contact fixture, p95 from keydown to the second animation frame was 16.0 ms on 0.1.2 and 16.4 ms on the candidate, over 24 inputs each. Durable-save latency and the larger roster benchmarks remain open. |
 | Package and rollback | The extracted ZIP passed strict ad-hoc signature verification and started offline on localhost. All 368 web files, 85 server files, 657 frontend source files and 30 Reader files matched. The seven packaged workflows passed 132 checks. Both versions reopened the upgraded fixture and restored both archives, including original bytes. |
-| Dia Reader | The installed extension in Dia 1.58.2 reported Connected. The local synthetic profile and a public fictional character page both showed No profile on this page. The fresh Dia profile opened at sign-in. The existing workspace pairing was preserved. The actual Save contact and its disposable destination record still need verification. |
+| Dia Reader | The installed extension in Dia 1.58.2 reported Connected. The local synthetic profile and a public fictional character page both showed No profile on this page. The fresh Dia profile opened at sign-in. The existing workspace pairing was preserved. The November 29 follow-up below completed the save and destination check. |
 
 The full default suite passed 2,207 tests in 334 files, with zero failures and 16 conditional skips. Twelve skips required optional splat inputs. The others covered live voice inference, native transcription, a knowledge benchmark and the installed Whisper asset. The affected-suite run enabled the pinned speech model and passed all 188 tests across the 23 previously blocked files. Typecheck, lint and the production web build passed.
 
@@ -116,3 +116,11 @@ The local review archive is `data/desktop/rehearsal/Worldview-mac-arm64.zip` wit
 3. At 320 CSS px, open navigation from People and invoke Capture a thought. Escape should restore that drawer button. A second Escape should restore Open navigation. At 200% text, scroll the merge review to its footer and activate Cancel. Check the actual spoken names with VoiceOver turned on.
 
 The 315-ticket [roadmap ledger](production-roadmap-status.md) distinguishes measured results, package observations and partially exercised checks. The local side-by-side report is `data/design-review/comparison-HHky8V/index.html`. Screenshots and raw measurements share the `data/design-review` directory. The tracked JSON retains the results for reviewers using another clone.
+
+### Signed-in Dia follow-up, November 29
+
+A separately loaded copy of Reader 0.11.9 from the reviewed ZIP received its own extension ID. Only its manifest display labels were changed so the two Readers could be distinguished in Dia. The temporary copy initially showed **Not connected**. The disposable Worldview service approved its connection request.
+
+The local Ari fixture produced a preview, but the service rejected its localhost source URL and the Reader queued the request. A later public profile save queued behind it. Removing and reinstalling the temporary copy cleared its queue. The fixture revoked the first credential and approved the clean copy. In the public profile tab, the temporary Reader identified **Lil Miquela** and the destination **All contacts**. Activating **Save contact** produced **Lil Miquela saved in Worldview** and an **Open contact** link. The [source profile](https://www.famousbirthdays.com/people/lil-miquela.html) describes a computer-generated character.
+
+The disposable SQLite workspace contained zero contacts named Lil Miquela before the action. A fresh read-only connection afterward found one, with ID `5cc03dcf-290c-4907-bd83-39b02c371e6d`, a profile-capture source reference matching the public URL, and a retained original asset ID. After removal, Dia listed only the original Worldview Reader, which still showed **Connected**. The fixture reported zero active credentials for the temporary extension. Its unpacked folder was removed. The verified contact remains in the disposable fixture.

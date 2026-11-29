@@ -815,11 +815,29 @@
     }
   ],
   "dia": {
-    "browser": "Dia 1.58.2",
-    "installedReader": "Connected",
-    "sourcePreview": "No profile on this page",
-    "disposableProfile": "Requires sign-in",
-    "fixtureSaveVerified": false
+    "localDate": "2026-11-29",
+    "browser": "Dia 1.58.2, signed-in profile",
+    "readerVersion": "0.11.9",
+    "temporaryExtensionId": "acmnfkafndiifijeogpjnhllhecmmejg",
+    "manifestChanges": [
+      "name",
+      "action.default_title"
+    ],
+    "fixturePort": 54289,
+    "destination": "All contacts",
+    "source": "https://www.famousbirthdays.com/people/lil-miquela.html",
+    "readerConfirmation": "Lil Miquela saved in Worldview.",
+    "fixtureSaveVerified": true,
+    "matchingContactsBefore": 0,
+    "matchingContactsAfter": 1,
+    "contactId": "5cc03dcf-290c-4907-bd83-39b02c371e6d",
+    "sourceProvider": "profile-capture",
+    "originalAssetId": "crm-file-9fa0873200a87945c98e73c7f1dc5250651843e1a4bf2846eea8779a5b84773e",
+    "firstAttempt": "Localhost profile rejected and queued. Temporary Reader reinstalled with a clean queue before the successful public capture.",
+    "temporaryExtensionRemoved": true,
+    "unpackedFolderRemoved": true,
+    "activeTemporaryCredentialsAfterCleanup": 0,
+    "originalReaderAfterCleanup": "Connected"
   },
   "localArtifacts": {
     "comparison": "data/design-review/comparison-HHky8V/index.html",

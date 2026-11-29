@@ -1,13 +1,13 @@
 # Worldview production design roadmap
 
-Updated November 28, 2026. All 315 original acceptance checks are retained across 21 workstreams. The Mac release rehearsal used a fresh checkout from main at `60fdf54`. Release approval remains pending.
+Updated November 29, 2026. All 315 original acceptance checks are retained across 21 workstreams. The Mac release rehearsal used a fresh checkout from main at `60fdf54`. Release approval remains pending.
 
 | Evidence | Meaning | Items |
 | --- | --- | ---: |
-| Observed in package | The named interaction ran in the extracted desktop app on a disposable workspace. | 11 |
+| Observed in package | The named interaction ran in the extracted desktop app or its packaged Reader against a disposable workspace. | 12 |
 | Measured in comparison | The installed and candidate fixtures produced the measurements recorded in the row. | 14 |
 | Observed in tests | An automated check exercised the behavior described in the evidence column. | 32 |
-| Partially verified | The row states the exercised subset and the acceptance work still open. | 20 |
+| Partially verified | The row states the exercised subset and the acceptance work still open. | 19 |
 | Code-derived | Relevant implementation or a conditional experiment exists. The acceptance check remains open. | 196 |
 | Proposed | The named acceptance check remains open. | 42 |
 
@@ -16,7 +16,7 @@ Updated November 28, 2026. All 315 original acceptance checks are retained acros
 - A rebuilt 0.1.3 with Reader 0.11.9 passed local startup, strict signature verification after extraction and four archive restores. The Mac compared it with installed 0.1.2 on the same synthetic fixture across 30 pairs of frames.
 - The 23 previously blocked suites passed all 188 tests with loopback and the pinned speech model available. The full default run passed 2,207 tests in 334 files with 16 conditional skips. TypeScript, ESLint and the production build passed.
 - The native rehearsal recovered one failed original after a renderer reload, refreshed a stale company comparison before a second confirmation, and restored the same companies for another review after undo. Keyboard focus, VoiceOver captions and 200% text results are recorded against the individual tickets.
-- The outstanding Reader gate requires a Dia session paired to the disposable workspace. Broader contrast, touch, reduced-motion, print and performance acceptance remain open where the rows identify missing evidence.
+- On November 29, the temporary packaged Reader saved a public fictional profile from signed-in Dia into the disposable SQLite workspace. Removing the temporary extension and revoking its credentials left the original Reader connected. Broader contrast, touch, reduced-motion, print and performance acceptance remain open where the rows identify missing evidence.
 
 See the [Mac release rehearsal](capture-roster-rollout.md#mac-release-rehearsal) and the [retained measurements](../evaluations/production-roadmap-rehearsal-2026-11-28.json).
 
@@ -413,7 +413,7 @@ See the [Mac release rehearsal](capture-roster-rollout.md#mac-release-rehearsal)
 | WV-292 | Run targeted existing Vitest tests on each touched area. | Record the suite result and a concrete regression fixture for each new behavior. | Observed in tests | All 23 affected files passed 188 checks with localhost and the installed speech model. The packaged workflow checks include original recovery, stale revision review, merge undo and drawer focus return. |
 | WV-293 | Run typecheck, lint, relevant tests and production build in a clean checkout. | Separate pre-existing failures from new failures with the same baseline command. | Observed in tests | The fresh checkout passed TypeScript, ESLint and the production web build. The full default run passed 2,207 tests across 334 files, with 16 conditional skips and zero failures. |
 | WV-294 | Verify browser behavior in packed Electron with a temporary profile. | Test native focus return, keyboard shortcuts and original-file access. | Observed in package | The extracted ZIP ran with an isolated profile and SQLite workspace. Native key input restored focus, one original failed, and two retry clicks recovered the bytes once after reload. |
-| WV-295 | Smoke-test the actual unpacked extension against a disposable workspace. | Save a public synthetic profile and confirm the destination record. | Partially verified | The installed Dia Reader reported Connected and No profile on this page for the synthetic local page and a public fictional character profile. Its existing pairing leads to another workspace. The separate profile requires sign-in. Saving a synthetic profile and verifying the disposable destination are pending. |
+| WV-295 | Smoke-test the actual unpacked extension against a disposable workspace. | Save a public synthetic profile and confirm the destination record. | Observed in package | In signed-in Dia 1.58.2, Reader 0.11.9 saved Lil Miquela from Famous Birthdays to All contacts. A read-only check of the disposable SQLite file found exactly one matching contact and the captured source URL. The temporary extension was removed, its credentials were revoked and the original Reader still reported Connected. |
 | WV-296 | Use request interception for slow, offline and out-of-order responses. | Each failure reaches the expected recoverable state without modifying real data. | Partially verified | One intercepted original upload in the disposable desktop renderer failed, and the remaining originals persisted. This run did not replay every slow or out-of-order request. |
 | WV-297 | Compare local storage snapshots around read-only browsing. | Browsing and visual preference changes never mutate contact facts. | Code-derived | See scripts/design and tests. Fixture generation runs independently. Packaged UI replay and release signoff remain open. |
 | WV-298 | Review keyboard order and accessible names manually after visual sign-off. | A visual pass cannot conceal a broken shortcut or unlabeled icon. | Partially verified | VoiceOver named Your thought, Attach files and Ari Example in the people records table through open, Tab and Escape. The rest of the keyboard sequence and icon inventory remain open. |
