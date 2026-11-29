@@ -252,8 +252,17 @@ function PeopleSession({ hash, account }: { hash: string; account: string }) {
   const searchPending = query !== debouncedQuery || page.loading
   const pendingCount = searchPending && !page.data.total
   const checkedRows = rows.filter(row => selectedIds.has(row.id)).length
-  const rowHeight = group?.appearanceDensity === 'comfortable' ? 46 : 34
-  const portraitSize = rowHeight === 46 ? 26 : 21
+  const [coarsePointer, setCoarsePointer] = useState(() => window.matchMedia?.('(pointer: coarse)').matches ?? false)
+  useEffect(() => {
+    const query = window.matchMedia?.('(pointer: coarse)')
+    if (!query) return
+    const update = () => setCoarsePointer(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  const rowHeight = coarsePointer || group?.appearanceDensity === 'comfortable' ? 46 : 34
+  const portraitSize = group?.appearanceDensity === 'comfortable' ? 26 : 21
   const tableColumns = useMemo<Array<ColumnDef<typeof features, Entity>>>(() => {
     const definitions: Array<ColumnDef<typeof features, Entity>> = [{ id: 'select' }]
     for (const key of columns) {
@@ -299,15 +308,15 @@ function PeopleSession({ hash, account }: { hash: string; account: string }) {
   useEffect(() => {
     const main = mainScroll.current, table = scroll.current
     if (!main || !table) return
-    const measure = () => setTableMargin(table.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop + 32)
+    const measure = () => setTableMargin(table.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop + (table.querySelector('thead')?.getBoundingClientRect().height ?? 32))
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(main); for (const child of main.children) if (child !== table) observer.observe(child)
     return () => observer.disconnect()
-  }, [layout, groupId, collection, rows.length])
-  const tableWidth = tableColumns.reduce((sum, column) => sum + (columnWidths[column.id ?? ''] ?? 140), 0)
-  const widths = tableColumns.map(column => column.id === 'select' ? '34px' : `minmax(${columnWidths[column.id ?? ''] ?? 140}px, 1fr)`).join(' ')
+  }, [layout, groupId, collection, rows.length, coarsePointer])
+  const tableWidth = tableColumns.reduce((sum, column) => sum + (coarsePointer && column.id === 'select' ? 46 : columnWidths[column.id ?? ''] ?? 140), 0)
+  const widths = tableColumns.map(column => column.id === 'select' ? 'var(--crm-checkbox-column)' : `minmax(${columnWidths[column.id ?? ''] ?? 140}px, 1fr)`).join(' ')
   const pins = (column: string, index: number) => column === 'select' ? 'select' : index === 1 && ['name', 'fullName'].includes(column) ? 'name' : undefined
   const sortField = (column: string) => column === 'name' || column === 'fullName'
     ? collection === 'people' ? 'fullName' : 'name' : column === 'companyIds' ? 'companyNames' : column

@@ -1,6 +1,6 @@
 # Today capture and People roster
 
-This prototype covers the first implementation brief in the Worldview production design plan. The November 28 Mac rehearsal compared the installed app with the rebuilt candidate. The November 29 Dia follow-up verified a Reader save into the disposable workspace. See the [current results](#mac-release-rehearsal).
+This prototype covers the first implementation brief in the Worldview production design plan. The November 28 Mac rehearsal compared the installed app with the rebuilt candidate. The November 29 Dia follow-up verified a Reader save into the disposable workspace. The [Mac release rehearsal](#mac-release-rehearsal) and [accessibility rehearsal](#accessibility-rehearsal) record the results.
 
 ## What to verify
 
@@ -124,3 +124,24 @@ A separately loaded copy of Reader 0.11.9 from the reviewed ZIP received its own
 The local Ari fixture produced a preview, but the service rejected its localhost source URL and the Reader queued the request. A later public profile save queued behind it. Removing and reinstalling the temporary copy cleared its queue. The fixture revoked the first credential and approved the clean copy. In the public profile tab, the temporary Reader identified **Lil Miquela** and the destination **All contacts**. Activating **Save contact** produced **Lil Miquela saved in Worldview** and an **Open contact** link. The [source profile](https://www.famousbirthdays.com/people/lil-miquela.html) describes a computer-generated character.
 
 The disposable SQLite workspace contained zero contacts named Lil Miquela before the action. A fresh read-only connection afterward found one, with ID `5cc03dcf-290c-4907-bd83-39b02c371e6d`, a profile-capture source reference matching the public URL, and a retained original asset ID. After removal, Dia listed only the original Worldview Reader, which still showed **Connected**. The fixture reported zero active credentials for the temporary extension. Its unpacked folder was removed. The verified contact remains in the disposable fixture.
+
+## Accessibility rehearsal
+
+On November 29 the Mac ran the production build from the changes following `bd83b2d` in Electron 45.4.1. The contrast and interaction probes used disposable SQLite workspaces seeded with the 48-contact fixture. The pale-color check changed the compact group to `#fff2ad`. The motion check added three synthetic topics. The [measurements](../evaluations/production-accessibility-2026-11-29.json) retain the sampled color pairs, touch target sizes, focus outcomes, camera states and package identity.
+
+| Surface | Before the fix | Verified after the fix |
+| --- | --- | --- |
+| Light Quick capture | Enabled Save thought text measured 1.46:1. | It measured 7.45:1 at rest and 6.68:1 on hover. Today’s light Save thought also measured 7.45:1. |
+| People and group covers | The light avatar initials measured 4.41:1. The dark grid-cover caption measured 3.77:1. The idle row action glyph measured 1.69:1 in light mode. | Initials measured 11.55:1 in both themes. The grid-cover caption measured 12.06:1 in light mode and 11.65:1 in dark mode. The row action glyph reached 4.89:1 and 6.46:1 respectively. |
+| Pale-yellow group | The light Capture profile label and focused search border each measured 1.08:1 against their adjacent surface. | The command and search border each reached 5.90:1 in light mode. The row checkbox keyboard ring reached 5.50:1 in light mode and 10.41:1 in dark mode against the cell immediately beside it. |
+| Coarse touch at 320 × 844 | The panel close control was 30 × 30 px. Both Today composer actions were 36 px tall. | A tap 3 px from the left edge opened and closed the panel, saved its draft, opened Writing from Today and saved a second thought on Today. The panel reported “Added to your world” and cleared the draft. The close target was 44 × 44 px and both Today actions were 44 px tall. |
+| Roster actions | The compact row constrained the checkbox and action targets. | Rows measured 46 px high and the checkbox target measured 45 × 45 px. An edge tap selected the row. More opened Delete contact, and tapping it archived the synthetic contact at revision 2. Group Customize also opened from an edge tap. Tab reached More, Enter and Shift+F10 each focused the menu command, and Escape returned to More. |
+| Forced colors | Chromium removed the inset shadow that identified the open record. | The open record had a 3 px system Highlight border in the dark forced-colors profile. The selected row retained its native checked checkbox. Its focused label displayed a 2 px ring measuring 21:1. |
+| macOS Reduce Motion | The earlier release rehearsal emulated the media query. | With the system setting enabled, Quick capture and the contact inspector entered without a transform or animation at 320 and 1280 px. Both disappeared by the first sampled exit frame and restored opener focus. Selecting a Knowledge graph topic changed the camera by the first frame and held that position across 25 frames. The Mac’s original off setting was restored. |
+| Recording with animations disabled | The recorder previously had implementation evidence. | The Voice & media inbox recorded a generated Web Audio stream through MediaRecorder. Recording status and Stop and save recording remained visible, and stopping saved the original in the fixture. |
+
+Touch evidence uses Chromium emulation. Physical-phone edge taps, photo and solid covers, the remaining control states and palettes, and native microphone and floating capture still have open checks in the ledger.
+
+The final arm64 review ZIP is `data/desktop/accessibility-2026-11-29/Worldview-mac-arm64.zip` with SHA-256 `a8a5358cf49e3bf18e37c8023873700336e2a5d1a4049cce0dbfa3782440f887`. Its fresh extraction passed strict ad-hoc signature verification. The loose synced app failed that check because of filesystem metadata. All 368 web files, 657 frontend source files, 85 server files and 30 Reader files matched the checkout. Installed 0.1.2 and this candidate produced 30 matching fixture frame pairs with zero document overflow. Upgrade, rollback and all four combinations of archive restore and reopen passed.
+
+All 716 tests in the 95 related files, all 188 tests in the original 23 affected files with the pinned speech model, and all 132 packaged workflow tests passed. TypeScript, ESLint and the production build passed. The test groups overlap.

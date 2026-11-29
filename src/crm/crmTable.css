@@ -32,7 +32,7 @@
   scrollbar-color: var(--kb-line) var(--crm-grid-base);
   min-height: min(175px, 40vh);
 }
-.crm-main[data-record-table] .crm-table-scroll:focus-visible { outline: 2px solid var(--kb-accent); outline-offset: 2px; }
+.crm-main[data-record-table] .crm-table-scroll:focus-visible { outline: 2px solid var(--wv-focus, var(--kb-text)); outline-offset: 2px; }
 .crm-main[data-record-table] .crm-table { width: 100%; font-size: 12px; }
 .crm-main[data-record-table] .crm-table thead { background: var(--crm-grid-head); }
 .crm-main[data-record-table] .crm-table :is(th, td) {
@@ -151,6 +151,9 @@
 .crm-main[data-record-table] tr[data-open] td[data-pin=select] {
   box-shadow: inset 3px 0 var(--crm-accent);
 }
+@media (forced-colors: active) {
+  .crm-main[data-record-table] tr[data-open] td[data-pin=select] { border-inline-start: 3px solid Highlight; }
+}
 .crm-row-check {
   display: grid;
   place-items: center;
@@ -160,7 +163,7 @@
   cursor: pointer;
 }
 .crm-row-check input { margin: 0; accent-color: var(--crm-accent); }
-.crm-row-check:has(input:focus-visible) { outline: 2px solid var(--kb-accent); outline-offset: -3px; }
+.crm-row-check:has(input:focus-visible) { outline: 2px solid var(--wv-focus, var(--kb-text)); outline-offset: -3px; }
 .crm-row-check input:focus-visible { outline: none; }
 .crm-main[data-record-table] :is(.crm-heading-actions, .crm-toolbar) { gap: 8px; }
 .crm-main[data-record-table] .crm-toolbar :is(.crm-search, .crm-button, .crm-sort) {
@@ -168,6 +171,8 @@
   min-height: 32px;
 }
 @media (pointer: coarse) {
+  .crm-main[data-record-table] .crm-table-scroll { --crm-checkbox-column: 46px; --crm-grid-header-height: 46px; }
+  .crm-main[data-record-table] :is(.crm-row-check, .crm-person-cell) { min-height: 44px; }
   .crm-main[data-record-table] :is(.crm-toolbar, .crm-heading-actions) button { min-width: 44px; min-height: 44px; }
 }
 
