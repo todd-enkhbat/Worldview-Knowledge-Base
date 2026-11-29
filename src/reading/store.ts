@@ -204,6 +204,32 @@ export function saveThinker(name: string) {
     return topic
   })
 }
+export function saveProfileEntry(name: string, input: { body: string; target?: string; edit?: {id:string; original:string} }) {
+  return mutate(snapshot => {
+    const owner = resolveReadingTopic(snapshot, name)
+    owner.thinker = true
+    const body = input.body.trim()
+    if (body.length > 16000) throw Error('Keep each entry within 16,000 characters.')
+    if (input.edit) {
+      const items = input.target === undefined ? owner.profileNotes : owner.connections
+      const index = items?.findIndex(item => item.id === input.edit!.id) ?? -1
+      if (!items || index < 0 || items[index].body !== input.edit.original) throw Error('This entry changed. Reopen it before saving.')
+      if (body) items[index].body = body
+      else items.splice(index,1)
+    } else {
+      if (!body) throw Error('Write something before saving.')
+      if (input.target === undefined) (owner.profileNotes ??= []).push({id:crypto.randomUUID(),body})
+      else {
+        const target = resolveReadingTopic(snapshot,input.target)
+        if (target.id === owner.id) throw Error('Choose a different person.')
+        target.thinker = true
+        ;(owner.connections ??= []).push({id:crypto.randomUUID(),targetId:target.id,body})
+      }
+    }
+    owner.updatedAt = Date.now()
+  })
+}
+
 export function saveThinkerPortrait(name: string, portrait?: string, source?: string) {
   return mutate(snapshot => {
     const topic = resolveReadingTopic(snapshot, name)

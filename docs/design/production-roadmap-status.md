@@ -10,6 +10,8 @@ People and author profiles were exercised in Electron on a disposable workspace.
 
 Automatic author portraits were verified against live Wikimedia in a disposable Electron workspace. Saving a new book with Virginia Woolf as a coauthor retrieved her portrait. Importing a Markdown note with a Simone de Beauvoir wikilink created a thinker profile with a Commons source and a locally saved portrait that survived reload.
 
+Editable thinker profiles were verified in Electron. From a writing mention, Hannah Arendt’s profile saved a personal note and a relationship to a newly created Edmund Husserl profile. Both persisted after reload. Editing the relationship on Husserl’s page updated the text on Arendt’s page. The reading suites passed all 253 tests.
+
 | Evidence | Meaning | Items |
 | --- | --- | ---: |
 | Observed in package | The release app, its packaged web/runtime files, or the installed Dia Reader exercised the stated behavior on a disposable workspace. | 37 |

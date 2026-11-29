@@ -11,3 +11,10 @@
 .person-source-upload { position:relative; cursor:pointer; padding:.45rem .8rem; border:1px solid var(--kb-line); border-radius:8px; }
 .person-source-upload input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
 .person-source-upload:focus-within { outline:2px solid var(--kb-accent); outline-offset:2px; }
+.thinker-notebook { margin:1rem 0; border-block:1px solid var(--kb-line); padding:.5rem 0; }
+.thinker-notebook header,.thinker-notebook form div { display:flex;align-items:center;gap:.6rem;flex-wrap:wrap; }
+.thinker-notebook header { justify-content:space-between;padding:.35rem 0; }
+.thinker-notebook article,.thinker-notebook form { padding:.75rem;border-radius:.6rem;background:var(--kb-panel);margin-block:.5rem; }
+.thinker-notebook p { white-space:pre-wrap; }
+.thinker-notebook label { display:grid;gap:.3rem;margin-bottom:.6rem; }
+.thinker-notebook textarea,.thinker-notebook input { min-width:0;width:100%;box-sizing:border-box; }

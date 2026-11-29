@@ -1,3 +1,4 @@
+import { ThinkerNotebook } from './ThinkerNotebook.tsx'
 import { thinkerPortrait } from './thinkerPortraits.ts'
 import { useMemo, useState } from 'react'
 import { useBookshelf } from '../bookshelf/store.ts'
@@ -58,6 +59,7 @@ export function PersonSources({name, thinker = false, works}: {name:string; thin
     {thinker && <div className="person-source-portrait">{image && <img src={image} alt={'Portrait of '+name}/>}
       <label className="person-source-upload">{image?'Change portrait':'Add portrait'}<input type="file" aria-label={'Portrait of '+name} accept="image/jpeg,image/png,image/webp" disabled={!writer||busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void portrait(file)}}/></label>
       {topic?.portrait && <button disabled={!writer||busy} onClick={()=>void portrait()}>{original ? 'Restore original portrait' : 'Remove portrait'}</button>}{(topic?.portraitSource || original && !topic?.portrait) && <a href={topic?.portraitSource || original?.source} target="_blank" rel="noreferrer">Portrait source</a>}{error && <p role="alert">{error}</p>}</div>}
+    {thinker && <ThinkerNotebook name={name} topic={topic} />}
     <h3>Library timeline</h3>{entries.length ? <ol>{entries.slice(0,limit).map(entry=><li key={entry.href}><small>Saved {new Date(entry.at).toLocaleDateString()} · {entry.kind}</small><a href={entry.href}>{entry.title}</a></li>)}</ol> : <p>No saved works or library mentions found for {name}.</p>}
     {entries.length>limit && <button onClick={()=>setLimit(n=>n+24)}>Show more sources</button>}
   </section>
