@@ -41,6 +41,13 @@ export async function enrichPersonOrganizations(personId: string, requestId: str
   notifyCrmChanged()
   return page
 }
+export class StaleCompanyMerge extends Error {
+  readonly companies: CrmCompany[]
+  constructor(message: string, companies: CrmCompany[]) {
+    super(message)
+    this.companies = companies
+  }
+}
 interface RetryEntry { requestId: string; pending?: Promise<CrmCommandResult> }
 const retries = new Map<string, RetryEntry>()
 let retryScope: ReturnType<typeof workspaceScope> = null
@@ -64,7 +71,10 @@ export async function crmCommand(input: Omit<CrmCommand, 'requestId'> & { reques
     try {
       const response = await fetch('/api/crm/command', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-wv-client': 'people-workspace' }, body: JSON.stringify({ ...input, requestId: selected.requestId }) })
       definiteRejection = !response.ok && response.status < 500 && response.status !== 408
-      const value = await response.json() as CrmCommandResult & { error?: string }; assertScope(scope)
+      const value = await response.json() as CrmCommandResult & { error?: string; code?: string; companies?: CrmCompany[] }; assertScope(scope)
+      if (response.status === 409 && value.code === 'stale_company_merge' && Array.isArray(value.companies)) {
+        throw new StaleCompanyMerge(value.error ?? 'Review the updated companies.', value.companies)
+      }
       if (!response.ok) throw new Error(value.error ?? 'This edit could not be saved. Your input is still here.')
       if (!value || value.ok !== true || typeof value.revision !== 'number') throw new Error('The save receipt was incomplete. Retry this same edit to check its saved result.')
       forget(); notifyCrmChanged(); return value

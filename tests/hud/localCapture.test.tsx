@@ -13,10 +13,12 @@ import { AiConnection } from '../../src/capture/AiConnection.tsx'
 import { restoreWorkspaceContext, useWorkspace, validateWorkspaceContext } from '../../src/workspace/state.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+let backing: ReturnType<typeof createMemoryStore>
 let root: Root | null = null, host: HTMLDivElement | null = null
 beforeEach(async () => {
   resetWriting(); localStorage.clear(); restoreWorkspaceContext('capture-test')
-  await initRepo({ store: createMemoryStore() })
+  backing = createMemoryStore()
+  await initRepo({ store: backing })
   await completeFirstRun({ T0: Date.UTC(1990, 0, 1), start: 'empty' })
   resetChat(); await loadChat()
   useApp.setState((s) => ({ panels: { ...s.panels, chat: true } }))
@@ -66,6 +68,70 @@ it('shows local capture, preserves old conversations and saves words with their 
   expect(host!.querySelector('textarea')!.value).toBe('')
   expect(host!.textContent).toContain('Added to your world')
   expect(fetcher.mock.calls.every((call) => String(call[0]) === '/api/ai/status')).toBe(true)
+})
+
+it.each(['thought', 'files'])('retries only the failed original on its own saved %s record after reopening', async mode => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')))
+  const files = ['first.txt', 'middle.txt', 'last.txt'].map((name, index) => {
+    const bytes = Uint8Array.of(65 + index, 0, 255)
+    const file = new File([bytes], name, { type: 'text/plain' })
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer.slice(0) })
+    return file
+  })
+  const store = backing, write = store.putBlob.bind(store)
+  let attempts = 0
+  vi.spyOn(store, 'putBlob').mockImplementation(async input => {
+    if (input.data === files[1] && ++attempts <= 2) throw Error('Disk busy')
+    await write(input)
+  })
+  stage(files.map(file => ({ name: file.name, kind: 'text', bytes: file.size, blocks: [], file })))
+  await act(async () => root!.render(<Chat embedded />))
+  if (mode === 'thought') await type('Field observations')
+  await act(async () => button(mode === 'thought' ? 'Save thought' : 'Save files to world').click())
+  const [receipt] = useChat.getState().failedAttachments
+  expect(receipt.name).toBe('middle.txt')
+  expect(host!.querySelector('[role="alert"]')?.textContent).toContain('middle.txt')
+  expect(useChat.getState().staged).toHaveLength(0)
+  const before = await store.listNodes()
+  expect(before).toHaveLength(mode === 'thought' ? 1 : 3)
+  await act(async () => { root!.render(null); await closeRepo(); await initRepo({ store: backing }); await loadChat() })
+  await act(async () => root!.render(<Chat embedded />))
+  await type('A different draft')
+  await act(async () => button('Retry attachment').click())
+  expect(useChat.getState().failedAttachments).toHaveLength(1)
+  const retry = button('Retry attachment')
+  await act(async () => { retry.click(); retry.click() })
+  expect(attempts).toBe(3)
+  expect(useChat.getState().failedAttachments).toHaveLength(0)
+  expect(host!.querySelector('textarea')!.value).toBe('A different draft')
+  const after = await store.listNodes()
+  expect(after.map(n => n.id).sort()).toEqual(before.map(n => n.id).sort())
+  expect(after.flatMap(n => n.attachments.map(a => a.name)).sort()).toEqual(files.map(f => f.name).sort())
+  const original = after.find(n => n.id === receipt.nodeId)!.attachments.find(a => a.name === receipt.name)!
+  expect(Array.from(new Uint8Array(await (await store.getBlob(original.blobId))!.arrayBuffer()))).toEqual([66, 0, 255])
+})
+
+it('recognizes a committed original when its acknowledgement and first readback are lost', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')))
+  const file = new File(['original bytes'], 'field.txt', { type: 'text/plain' })
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new TextEncoder().encode('original bytes').buffer })
+  const put = backing.putNode.bind(backing)
+  vi.spyOn(backing, 'putNode').mockImplementationOnce(async node => {
+    await put(node)
+    vi.spyOn(backing, 'getNode').mockRejectedValueOnce(Error('Connection interrupted'))
+    throw Error('Receipt lost')
+  })
+  stage([{ name: file.name, kind: 'text', bytes: file.size, blocks: [], file }])
+  await act(async () => root!.render(<Chat embedded />))
+  await type('Field report')
+  await act(async () => button('Save thought').click())
+  const [failed] = useChat.getState().failedAttachments
+  const blobWrites = vi.spyOn(backing, 'putBlob')
+  await act(async () => button('Retry attachment').click())
+  expect(blobWrites).not.toHaveBeenCalled()
+  expect((await backing.getNode(failed.nodeId))?.attachments.map(a => a.id)).toEqual([failed.id])
+  expect(await (await backing.getBlob(failed.id))!.text()).toBe('original bytes')
+  expect(useWorld.getState().nodes.get(failed.nodeId)?.attachments).toHaveLength(1)
 })
 
 it('saves by Cmd/Ctrl+Enter when local status cannot be reached, without exposing a paid send action', async () => {

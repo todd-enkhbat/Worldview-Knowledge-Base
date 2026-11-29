@@ -124,7 +124,10 @@
 .crm-form :is(input:not([type=checkbox]):not([type=radio]),textarea,select) { width:100%; padding:9px 11px; color:var(--kb-text); border:1px solid var(--kb-line); background:var(--kb-panel); border-radius:5px; font:13px/1.6 var(--font-sans,Inter,sans-serif); min-width:0; }
 .crm-form textarea { min-height:95px; resize:vertical; }
 .crm-form>p { color:var(--kb-muted); font-size:11px; margin:0; }
-.crm-dialog-actions { display:flex; gap:9px; justify-content:flex-end; margin-top:21px; }
+.crm-dialog-actions { display:flex; flex-wrap:wrap; gap:9px; justify-content:flex-end; margin-top:21px; }
+.crm-dialog .crm-form { grid-template-columns: minmax(0, 1fr); }
+.crm-dialog .crm-form select { max-inline-size: 100%; }
+.crm-dialog-actions .crm-button { max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
 .crm-form>.crm-dialog-actions { margin-top:4px; }
 .crm-entity-inspector { width:350px; flex:0 0 350px; border-left:1px solid var(--kb-line); padding:23px; overflow:auto; background:var(--kb-panel); }
 .crm-entity-inspector>header { display:flex; justify-content:space-between; align-items:center; color:var(--kb-muted); margin-bottom:25px; }

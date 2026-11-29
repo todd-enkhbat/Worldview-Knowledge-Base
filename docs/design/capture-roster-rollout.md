@@ -1,6 +1,6 @@
 # Today capture and People roster
 
-This prototype covers the first implementation brief in the Worldview production design plan. The release decision is pending a visual comparison on a disposable workspace.
+This prototype covers the first implementation brief in the Worldview production design plan. The November 28 Mac rehearsal compared the installed app with the rebuilt candidate. The real Reader save into a disposable workspace remains a release gate. See the [current results](#mac-release-rehearsal).
 
 ## What to verify
 
@@ -12,7 +12,7 @@ This prototype covers the first implementation brief in the Worldview production
 | A populated roster | The open record, keyboard focus and checked rows have distinct indicators. Selecting a row keeps keyboard focus on its checkbox. |
 | A search with no results or a failed request | Clear the search or retry the request in place. While results are loading, bulk controls cannot act on the previous results. |
 
-## Evidence
+## Initial prototype evidence
 
 The seven targeted Vitest files passed, including 89 checks across navigation, capture, persistence, Writing and the roster. The failure test interrupts the Writing store after the thought is saved, preserves two different draft strings, remounts, and retries. TypeScript, ESLint and the production build passed. A separate compatibility check read the upgraded fixture with the previous revision’s workspace validator and recovered both draft strings exactly.
 
@@ -28,7 +28,7 @@ node scripts/design/review.mjs
 
 Each completed run writes an evidence folder under `data/design-review/`. Compare Today and People at 1280, 1440, 1024, 390 and 320 CSS pixels in both themes. Inspect `geometry.json` for focus, overflow, title metrics and the first visible roster row. Replay keyboard capture with `capture-review.html`. Check the custom writing page, sidebar, table views and both group densities after reopening them.
 
-This session verified fixture creation. The environment denied the temporary local server required to render the screens. Screenshots, measured geometry and keyboard playback still need review before the rollout proceeds.
+The initial session verified fixture creation. Its environment denied the temporary local server required to render the screens. Screenshots, measured geometry and keyboard playback still need review before the rollout proceeds.
 
 ## Spacing and Reader follow-up
 
@@ -86,4 +86,33 @@ A fresh production build produced the same 378 web file paths as the extracted Z
 | Company merge | Selecting the survivor and clicking the confirmation twice sent one merge and created one undoable history entry. The linked contact and note moved to the survivor. Undo restored both domains and both links, including after SQLite was closed and reopened. |
 | Writing export and passage return | The document tools produced a ZIP. Its editable JSON preserved the saved appearance and rich text. The HTML carried the chosen colors, monospace font category, 20 px size, 1.65 line height and 680 px width. The Markdown retained the Cyrillic text. Following the topic's backlink selected the marked second occurrence of an identical phrase. |
 
-The native review server still reports `listen EPERM` on the loopback address. Baseline and candidate screenshots, native focus, installed Dia integration and print/PDF typography remain open.
+That earlier run reported `listen EPERM` on the loopback address. The Mac rehearsal below supersedes its desktop results.
+
+## Mac release rehearsal
+
+On November 28, 2026, the Mac ran installed Worldview 0.1.2 and a freshly extracted arm64 candidate containing desktop 0.1.3 and Reader 0.11.9. The source checkout began at `60fdf54`. Each release used its own SQLite fixture and Electron profile. The 48-contact comparison used the same fixture fingerprint in both runs. The [retained evidence](../evaluations/production-roadmap-rehearsal-2026-11-28.json) includes the archive checksum, the 23 affected files, measured geometry, focus targets and VoiceOver captions.
+
+| Check | What happened |
+| --- | --- |
+| Partial attachment failure | In the running desktop app, the second of three original uploads failed. The panel named the file and its destination. Reloading and reopening capture preserved the error. Two consecutive retry clicks produced one further original upload. Reading SQLite through the app service returned one thought with three distinct original IDs, names and exact byte strings. A separate regression test also lost the response after a successful record write. |
+| Stale company merge | Changing a domain through a second CRM request left the first dialog open on confirmation. The dialog focused its explanation, showed the revised domain and retained the chosen survivor. The second confirmation completed the merge. Undo restored both companies and the same pair could immediately be reviewed again. The archived-company test disabled confirmation, and the edited-company test reloaded the linked people count from one to two. |
+| Native keyboard | Ctrl+Shift+N opened the thought field from Ari Example in both group densities. Escape returned to the same row. Return from the desktop toolbar and from the 320 px drawer opened the same field. Escape restored the respective button. Dismissing the reopened drawer returned to Open navigation. The skip link focused the visible main element. The separate system-wide floating shortcut reported that its binding was in use. Its cross-application focus return remains open. |
+| VoiceOver | With macOS VoiceOver enabled, its caption window identified “Your thought” in the “Quick capture” region, then “Attach files, button” on Tab. Escape announced “Ari Example, button” in the people records table. VoiceOver returned to its original off setting. |
+| Text resizing | On Today, People, Quick capture and the company comparison, the renderer doubled each computed text size while keeping the viewport fixed at 320 or 1280 CSS px. The first pass exposed clipping in Open full editor and the merge footer. In the rebuilt app the measured controls contained their text, outer overflow was zero, and scrolling the narrow dialog brought both Cancel and Merge 2 companies fully into view with working hit targets. |
+| Touch and motion | At 320 px with Chromium coarse-pointer emulation, edge taps opened capture and closed it. The opener measured 97 × 44 px and the close control measured 30 × 30 px. Under emulated reduced motion the panel computed to no animation or transform and a zero-duration transition. Physical-device touch and the OS-wide reduced-motion sweep remain open. |
+| Visual comparison | Thirty pairs cover Today and People in both themes at five widths, two group densities, two saved views opened twice, custom Writing, and keyboard capture. No frame had document-level horizontal overflow. At 1440 × 900 the first row moved up 35 px with the same 996 px roster width. At 320 px the table retained its own horizontal scroll. |
+| Feedback timing | On the 48-contact fixture, p95 from keydown to the second animation frame was 16.0 ms on 0.1.2 and 16.4 ms on the candidate, over 24 inputs each. Durable-save latency and the larger roster benchmarks remain open. |
+| Package and rollback | The extracted ZIP passed strict ad-hoc signature verification and started offline on localhost. All 368 web files, 85 server files, 657 frontend source files and 30 Reader files matched. The seven packaged workflows passed 132 checks. Both versions reopened the upgraded fixture and restored both archives, including original bytes. |
+| Dia Reader | The installed extension in Dia 1.58.2 reported Connected. The local synthetic profile and a public fictional character page both showed No profile on this page. The fresh Dia profile opened at sign-in. The existing workspace pairing was preserved. The actual Save contact and its disposable destination record still need verification. |
+
+The full default suite passed 2,207 tests in 334 files, with zero failures and 16 conditional skips. Twelve skips required optional splat inputs. The others covered live voice inference, native transcription, a knowledge benchmark and the installed Whisper asset. The affected-suite run enabled the pinned speech model and passed all 188 tests across the 23 previously blocked files. Typecheck, lint and the production web build passed.
+
+The local review archive is `data/desktop/rehearsal/Worldview-mac-arm64.zip` with SHA-256 `942cac36be9da7f16cd33ee51cf8da954ab33fcbbb621496b9a32509b91367ad`. The archive is ad-hoc signed for review. The loose synced .app acquired FinderInfo and failed strict signature verification. Distribution notarization remains open.
+
+### Repeating the failure cases
+
+1. In a disposable workspace, open Quick capture from a contact row. Add three distinguishable files and a thought. Interrupt the middle original upload once, allow the other two to finish and reload the window. Reopen capture and activate Retry attachment twice. Inspect the original thought, the number of records, the three attachment IDs and the contents of each original.
+2. Select two synthetic companies with different domains. Open the comparison and choose the survivor. From another client on the same disposable workspace, edit the other domain. Confirm once and check the focused explanation, domains and link counts. Confirm again, undo and open the same pair again. Repeat with the second company archived during review and check that confirmation is disabled.
+3. At 320 CSS px, open navigation from People and invoke Capture a thought. Escape should restore that drawer button. A second Escape should restore Open navigation. At 200% text, scroll the merge review to its footer and activate Cancel. Check the actual spoken names with VoiceOver turned on.
+
+The 315-ticket [roadmap ledger](production-roadmap-status.md) distinguishes measured results, package observations and partially exercised checks. The local side-by-side report is `data/design-review/comparison-HHky8V/index.html`. Screenshots and raw measurements share the `data/design-review` directory. The tracked JSON retains the results for reviewers using another clone.

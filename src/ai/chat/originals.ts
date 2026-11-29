@@ -40,13 +40,24 @@ const keysOf = (file: File) => {
   return rel ? [file.name, rel] : [file.name]
 }
 
-/** Remember a file the user added (memory now, browser storage in the background). */
+async function cacheOriginal(key: string, file: File): Promise<void> {
+  memory.set(key, file)
+  const d = await open()
+  if (d) await d.put(STORE, { name: key, file, at: Date.now() } satisfies Row).catch(() => {})
+}
+
+/** User filenames and retry receipts occupy separate key spaces. */
+const retryKey = (id: string) => '\0attachment:' + id
+export const cacheRetryOriginal = (id: string, file: File) => cacheOriginal(retryKey(id), file)
+export const readRetryOriginal = (id: string) => findOriginal(retryKey(id))
+export async function forgetRetryOriginal(id: string) {
+  memory.delete(retryKey(id))
+  const d = await open()
+  await d?.delete(STORE, retryKey(id)).catch(() => {})
+}
+
 export function rememberOriginal(file: File): void {
-  for (const k of keysOf(file)) memory.set(k, file)
-  void open().then(async (d) => {
-    if (!d) return
-    for (const k of keysOf(file)) await d.put(STORE, { name: k, file, at: Date.now() } satisfies Row).catch(() => {})
-  })
+  for (const key of keysOf(file)) void cacheOriginal(key, file)
 }
 
 /** The file added under this name (or its base name), from memory or browser storage. */

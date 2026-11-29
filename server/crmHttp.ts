@@ -7,7 +7,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { WorldDb } from './worldDb.ts'
 import type { ChangeBus } from './changes.ts'
 import { memoryOriginAllowed } from './memoryHttp.ts'
-import { CrmError, SqliteCrmStore } from './crmStore.ts'
+import { CompanyMergeConflict, CrmError, SqliteCrmStore } from './crmStore.ts'
 import { isCrmCollection, normalizePhone, validateCrmFilter } from '../src/crm/model.ts'
 import { CRM_COLLECTIONS, type CrmCommand, type CrmListQuery, type CrmPerson } from '../src/crm/types.ts'
 import { CrmProfileMedia } from './crmProfileMedia.ts'
@@ -322,7 +322,7 @@ export function createCrmHttp(db: WorldDb, options: { calendar?: ReaderCalendar;
         } else { res.setHeader('Allow', 'GET, POST'); throw new CrmError('Choose a supported CRM operation.', 405) }
       } catch (error) {
         const status = error instanceof CrmError ? error.status : error instanceof URIError ? 400 : 400
-        send(res, status, { error: error instanceof Error ? error.message : 'This CRM operation could not be completed.' })
+        send(res, status, { ...(error instanceof CompanyMergeConflict ? { code: 'stale_company_merge', companies: error.companies } : {}), error: error instanceof Error ? error.message : 'This CRM operation could not be completed.' })
       }
       return true
     },

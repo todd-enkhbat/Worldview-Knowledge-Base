@@ -125,10 +125,13 @@
 .chat-composer-tools .chat-send{grid-column:2;justify-self:end}
 
 .chat-panel[data-local] .chat-composer-tools {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
+.chat-panel[data-local] .chat-composer-utilities { flex-basis: 100%; }
+.chat-panel[data-local] .chat-expand-note { flex: 1 1 max-content; }
 .chat-panel[data-local] .chat-composer-tools button { min-height: 36px; border-radius: 6px; }
 .chat-panel[data-local] .chat-local-save { min-inline-size: 8.5em; }
 .chat-panel[data-local] .chat-composer-tools button:enabled:active { filter: brightness(.9); }
@@ -136,3 +139,6 @@
 @media (pointer: coarse) {
   .chat-panel[data-local] .chat-composer-tools button { min-width: 44px; min-height: 44px; }
 }
+
+.chat-attachment-error { overflow-wrap: anywhere; }
+.chat-attachment-error button { min-height: 32px; margin-inline-end: 8px; font-size: inherit; }

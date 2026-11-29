@@ -139,7 +139,7 @@ it('compares selected companies and links, then submits only the chosen survivor
   expect(requests.filter(command => command.operation === 'merge')).toEqual([expect.objectContaining({ survivorId: 'k2', duplicateIds: ['k1'], expectedRevisions: { k1: 1, k2: 1 } })])
 })
 
-it('commits a double-clicked company merge once and restores its links through Undo', async () => {
+it.each(['current', 'edited', 'archived'])('reviews a %s company selection before committing a merge', async scenario => {
   // The SQLite schema lives beside the native service and needs a filesystem module URL.
   const loadService = createRequire(join(process.cwd(), 'package.json'))
   const { openWorldDb } = loadService('./server/worldDb.ts') as typeof import('../../server/worldDb.ts')
@@ -183,6 +183,26 @@ it('commits a double-clicked company merge once and restores its links through U
     const dialog = host.querySelector('dialog')!
     await select(dialog.querySelector('select')!, 'keep')
     await until(() => dialog.querySelector('dd')?.textContent === '1')
+    if (scenario === 'archived') {
+      db.crm.command({ operation: 'archive', requestId: 'archive-old', collection: 'companies', id: 'old', expectedRecordRevision: 1 })
+      await click('Merge 2 companies')
+      await until(() => dialog.textContent!.includes('no longer available'))
+      expect(button('Merge 2 companies').disabled).toBe(true)
+      expect(db.crm.rows('history').filter(row => row.extra?.mergeChanges)).toHaveLength(0)
+      return
+    }
+    if (scenario === 'edited') {
+      db.crm.command({ operation: 'update', requestId: 'edit-domain', collection: 'companies', id: 'old', expectedRecordRevision: 1, patch: { domain: 'updated.example' } })
+      add('people', { id: 'second', fullName: 'Second contact', companyIds: ['old'] })
+      await click('Merge 2 companies')
+      await until(() => dialog.querySelector('dd')?.textContent === '2')
+      expect(dialog.querySelector('table')?.textContent).toContain('updated.example')
+      expect(dialog.querySelector('select')?.value).toBe('keep')
+      expect(document.activeElement?.textContent).toContain('confirm the merge again')
+      expect(db.crm.list('companies').total).toBe(2)
+      expect(db.crm.rows('history').filter(row => row.extra?.mergeChanges)).toHaveLength(0)
+      expect(operations.splice(0)).toEqual(['merge'])
+    }
     const confirm = button('Merge 2 companies')
     await act(async () => { confirm.click(); confirm.click() })
     await until(() => !checkbox('Aster') && !!checkbox('Aster Labs'))
@@ -198,7 +218,9 @@ it('commits a double-clicked company merge once and restores its links through U
     db.close()
     db = openWorldDb(path)
     expect(db.crm.list('companies').total).toBe(2)
-    expect(db.crm.get('companies', 'old')?.domain).toBe('aster.example')
+    expect(db.crm.get('companies', 'old')).not.toHaveProperty('mergedIntoId')
+    expect(db.crm.companyMergeImpact(['old']).counts.people).toBe(scenario === 'edited' ? 2 : 1)
+    expect(db.crm.get('companies', 'old')?.domain).toBe(scenario === 'edited' ? 'updated.example' : 'aster.example')
     expect(db.crm.get('companies', 'keep')?.domain).toBe('labs.example')
     expect(db.crm.get('people', 'contact')?.companyIds).toEqual(['old'])
     expect(db.crm.get('notes', 'note')?.entityRefs).toEqual([{ type: 'company', id: 'old' }])
