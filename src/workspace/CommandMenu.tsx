@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
-import { ArrowDown, ArrowElbowDownLeft, ArrowUp, BookOpen, Books, CheckSquare, FileText, FolderOpen, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, Users, X } from '@phosphor-icons/react'
+import { ArrowDown, ArrowElbowDownLeft, ArrowUp, BookOpen, Books, Buildings, CheckSquare, FileText, FolderOpen, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, UserCircle, Users, X } from '@phosphor-icons/react'
 import { crmGet, personName, type CrmListResult } from '../crm/client.ts'
 import type { CrmPerson, CrmCompany } from '../crm/types.ts'
 import { useApp, useWorld } from '../app/store.ts'
@@ -244,10 +244,22 @@ export function CommandMenu() {
       if (controller.signal.aborted) return
       const rows: MenuEntry[] = []
       if (companies.status === 'fulfilled') {
-        for (const company of companies.value.rows) rows.push({ id: 'company:' + company.id, title: company.name, detail: company.domain || 'Organization', icon: Users, href: '#/people?tab=companies&company=' + encodeURIComponent(company.id) })
+        for (const company of companies.value.rows) rows.push({
+          id: 'company:' + company.id,
+          title: company.name,
+          detail: company.domain ? `Company · ${company.domain}` : 'Company',
+          icon: Buildings,
+          href: '#/people?tab=companies&company=' + encodeURIComponent(company.id),
+        })
       }
       if (people.status === 'fulfilled') {
-        for (const person of people.value.rows.filter(p => !p.mergedIntoId)) rows.push({ id: 'person:' + person.id, title: personName(person), detail: person.jobTitle || 'CRM contact', icon: Users, href: '#/people?person=' + encodeURIComponent(person.id) })
+        for (const person of people.value.rows.filter(p => !p.mergedIntoId)) rows.push({
+          id: 'person:' + person.id,
+          title: personName(person),
+          detail: person.jobTitle ? `Contact · ${person.jobTitle}` : 'Contact',
+          icon: UserCircle,
+          href: '#/people?person=' + encodeURIComponent(person.id),
+        })
       }
       setCrmHits({ term: query, account, rows, failed: people.status === 'rejected' || companies.status === 'rejected' })
     }, 160)

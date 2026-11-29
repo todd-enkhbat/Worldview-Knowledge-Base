@@ -16,7 +16,7 @@
   },
   "localReviewZip": {
     "file": "data/desktop/Worldview-0.1.3/Worldview-mac-arm64.zip",
-    "sha256": "a82fe049c251bc2e962c88f6d77ceeedcc5c55b4d209508d619b289013f60b01",
+    "sha256": "f8ff58aee711c74b7ca33b6882012c5abef20cf6ab7c7a11499a1e895a2a8f6e",
     "architecture": "mac-arm64",
     "signature": "Ad-hoc. codesign --verify --deep --strict passed on the independently extracted arm64 archive and the installed Applications copy.",
     "fileParity": {
@@ -26,13 +26,13 @@
       "extensions/worldview-reader": 30
     },
     "installedReviewName": "Worldview Design Review.app",
-    "bytes": 421668415,
-    "installedCDHash": "9b1770c0db1d922b58fc8b5ef53e2c30e0cc2a7a"
+    "bytes": 421668823,
+    "installedCDHash": "87c106df2c195508d819ad29e654d7571231c660"
   },
   "suites": {
     "all": {
       "files": 334,
-      "passed": 2230,
+      "passed": 2231,
       "failed": 0,
       "skipped": 0,
       "optIns": [
@@ -54,7 +54,7 @@
     "productionBuild": "passed"
   },
   "screenWalkthrough": {
-    "localDirectory": "data/design-review/run-QS3QFm",
+    "localDirectory": "data/design-review/run-umEh1B",
     "runtime": "Packaged assets and bundled service in a disposable Electron review window. Native app and VoiceOver checked separately.",
     "journeys": {
       "today": {
@@ -207,7 +207,7 @@
   },
   "pairedFrames": {
     "total": 30,
-    "localDirectory": "data/design-review/comparison-CyU5HJ",
+    "localDirectory": "data/design-review/comparison-eS3mDt",
     "frames": [
       {
         "label": "today-light-1280",
@@ -1328,7 +1328,7 @@
       "storageRetry": true,
       "localThoughtSurvivedReload": true
     },
-    "versions": "The delivered installation exercised capture, retry, field description, cancel and archive focus, two retained PDF positions and the original behind a saved annotation. An earlier 0.1.3 package exercised attachment and company recovery, spoken capture focus and floating focus. The shipped Reader 0.11.9 and packaged server matched the preceding verified package byte for byte.",
+    "versions": "The installed release exercised capture, failed-save recovery, contact focus, archive, PDF positions and annotations, mixed company/contact search, group removal, the Reader activity link and touch input. A preceding 0.1.3 package exercised native attachment and company recovery, spoken capture focus, floating focus and process-restart draft recovery. The final server and Reader 0.11.9 files matched the preceding verified package byte for byte.",
     "archiveFocus": {
       "pass": true,
       "record": "sample-12",
@@ -1368,8 +1368,8 @@
       "pdfPositions": {
         "pass": true,
         "sources": [
-          "43c77398-4325-4c8e-93d4-8541af1d9c07",
-          "63c70c9b-7bd1-4985-97ab-8fcde7e590a2"
+          "0b1f61d3-a2b8-45da-8528-39ad153aeabe",
+          "ed23515c-10b2-4af9-8521-89b40981a2a4"
         ],
         "savedPositions": [
           2,
@@ -1385,8 +1385,8 @@
         "quote": "Landscape source page",
         "annotationColor": "rgba(125, 174, 215, 0.396)",
         "page": "2",
-        "savedAnnotation": "ac298760-d961-4e48-ae81-f1521f391ccd",
-        "original": "Position mx1lp271 One.pdf",
+        "savedAnnotation": "a15e68c0-3fe8-4e9c-9381-795702416592",
+        "original": "Position mx1m908t One.pdf",
         "bytes": 869,
         "sourceRetained": true
       }
@@ -1405,8 +1405,8 @@
               "weight": "400",
               "tracking": "-1.488px",
               "height": 60,
-              "width": 327.00006103515625,
-              "textWidth": 250.01568603515625,
+              "width": 327,
+              "textWidth": 250.015625,
               "visibleX": true
             },
             "shell": {
@@ -1462,8 +1462,8 @@
               "weight": "400",
               "tracking": "-1.488px",
               "height": 60,
-              "width": 324.99993896484375,
-              "textWidth": 250.01556396484375,
+              "width": 325,
+              "textWidth": 250.015625,
               "visibleX": true
             },
             "shell": {
@@ -1561,7 +1561,117 @@
       "savedAndReopened": true,
       "pass": true
     },
-    "storageRelaunchStage": "Observed after quitting and reopening the preceding 0.1.3 package using the same save implementation. The final installed package also recovered a failed save and reopened its receipt."
+    "storageRelaunchStage": "Observed after quitting and reopening the preceding 0.1.3 package using the same save implementation. The final installed package also recovered a failed save and reopened its receipt.",
+    "commandSearchAndMembership": {
+      "sameName": {
+        "pass": true,
+        "rows": [
+          {
+            "title": "Identity fixture mx1ma9j8",
+            "detail": "Company · north.example",
+            "href": "#/people?tab=companies&company=ff63bf4d-0d77-4ac9-8ae1-daccaffab9cf"
+          },
+          {
+            "title": "Identity fixture mx1ma9j8",
+            "detail": "Company · south.example",
+            "href": "#/people?tab=companies&company=c9c26180-6cbf-40f1-b84d-f59d859f81e0"
+          },
+          {
+            "title": "Identity fixture mx1ma9j8",
+            "detail": "Contact · Designer",
+            "href": "#/people?person=787fa9f8-1f57-42e7-a46d-1a57e11039f3"
+          }
+        ],
+        "differentCompanyAndContactIcons": true,
+        "distinctRecordLinks": 3,
+        "illustration": "focused-states/company-and-contact-search.png"
+      },
+      "groupRemoval": {
+        "pass": true,
+        "text": "Remove from group",
+        "a11y": "Remove from group Design compact",
+        "before": {
+          "id": "sample-0",
+          "name": "Ari Example",
+          "archived": null,
+          "groups": [
+            "Design comfortable",
+            "Design compact"
+          ]
+        },
+        "after": {
+          "id": "sample-0",
+          "name": "Ari Example",
+          "archived": null,
+          "groups": [
+            "Design comfortable"
+          ]
+        }
+      },
+      "activityHeader": {
+        "pass": true,
+        "before": {
+          "x": 400,
+          "y": 80,
+          "h": 36,
+          "rows": 28.75
+        },
+        "after": {
+          "x": 400,
+          "y": 80,
+          "h": 36,
+          "rows": 28.75
+        },
+        "opened": "sample-0",
+        "status": "controlled local Reader receipt"
+      }
+    },
+    "touchRowActions": {
+      "pointer": {
+        "coarse": true,
+        "hover": false
+      },
+      "people": {
+        "command": "Delete contact",
+        "target": {
+          "width": 44,
+          "height": 44
+        },
+        "menuBounds": {
+          "x": 110,
+          "y": 566.25,
+          "width": 170,
+          "height": 44
+        }
+      },
+      "companies": {
+        "command": "Delete company",
+        "target": {
+          "width": 44,
+          "height": 44
+        },
+        "menuBounds": {
+          "x": 110,
+          "y": 566.25,
+          "width": 170,
+          "height": 44
+        }
+      },
+      "objects": {
+        "command": "Delete record",
+        "target": {
+          "width": 44,
+          "height": 44
+        },
+        "menuBounds": {
+          "x": 110,
+          "y": 566.25,
+          "width": 170,
+          "height": 44
+        }
+      },
+      "pass": true
+    }
   },
   "extendedElectronChecks": [
     {
@@ -1986,7 +2096,8 @@
       ],
       "allGone": true,
       "allHidden": true
-    }
+    },
+    "rosterMeasurementStage": "Collected on the preceding 0.1.3 candidate using the same roster implementation. The final two UI changes distinguished global search results and clarified the group membership action."
   },
   "restore": {
     "previous": "0.1.2",
@@ -1997,7 +2108,7 @@
       "views": 2,
       "documents": 1,
       "originals": 1,
-      "sha256": "5cc3ed3c2c4d93a3b00e481de811800193b50b2b3d431920f9aa1ed344807238"
+      "sha256": "9d564d0584b293aae896fbc6f8534f33ee661b9e4b59c7a8069762058bdb1a0e"
     },
     "after": {
       "contacts": 49,
@@ -2005,16 +2116,16 @@
       "views": 2,
       "documents": 1,
       "originals": 1,
-      "sha256": "473d9bf225f0974d4147359024cc499e8c1e7b415157d27cf897e26d1e9abf28"
+      "sha256": "dc149694e8f2dfd386cd16e2355dcb46d16b8ff26b555ae324ee261c6649c67f"
     },
     "inPlaceUpgradeAndRollback": "passed",
     "archiveRestoreAndReopen": "passed all four version combinations"
   },
   "evidenceCounts": {
     "Measured in comparison": 19,
-    "Observed in Electron": 153,
-    "Observed in package": 31,
-    "Partially verified": 61,
+    "Observed in Electron": 156,
+    "Observed in package": 37,
+    "Partially verified": 52,
     "Observed in tests": 45,
     "Code-derived": 2,
     "Conditional decision": 4
@@ -4333,5 +4444,91 @@
         "p95": 0.046999999999997044
       }
     }
+  },
+  "closingInteractionChecks": {
+    "pinnedMenu": {
+      "pass": true,
+      "id": "sample-1",
+      "scroll": 1173,
+      "anchorBox": {
+        "left": 625,
+        "top": 641.5,
+        "right": 657,
+        "bottom": 673.5,
+        "width": 32,
+        "height": 32
+      },
+      "bounds": {
+        "left": 477,
+        "top": 670,
+        "right": 657,
+        "bottom": 712,
+        "width": 180,
+        "height": 42
+      },
+      "hit": {
+        "overMenu": true,
+        "width": 1280,
+        "height": 720
+      },
+      "restored": true
+    },
+    "density": {
+      "pass": true,
+      "before": {
+        "top": 977.5,
+        "visibleRows": 22,
+        "heights": [
+          34
+        ],
+        "maxGap": 0,
+        "density": "compact"
+      },
+      "after": {
+        "top": 977.5,
+        "visibleRows": 17,
+        "heights": [
+          46
+        ],
+        "maxGap": 0,
+        "density": "comfortable"
+      }
+    },
+    "lowPowerRoster": {
+      "pass": true,
+      "cpuThrottle": 6,
+      "reducedMotion": true,
+      "keystrokes": 24,
+      "p50": 36.90000009536743,
+      "p95": 42.700000047683716,
+      "max": 43,
+      "runningDecorations": 0
+    },
+    "longWriting": {
+      "pass": true,
+      "during": {
+        "text": "Unsaved changes",
+        "visible": true,
+        "top": 134.3984375,
+        "bottom": 148.796875,
+        "caret": {
+          "y": 614.640625,
+          "bottom": 641.140625
+        },
+        "height": 680
+      },
+      "saved": {
+        "text": "Saved locally",
+        "visible": true,
+        "top": 134.3984375,
+        "bottom": 148.796875,
+        "caret": {
+          "y": 614.640625,
+          "bottom": 641.140625
+        },
+        "height": 680
+      }
+    },
+    "measurementStage": "The preceding 0.1.3 build exercised the same virtualizer, row-menu placement, writing status and input handling. The final installed app separately exercised all three touch menus."
   }
 }

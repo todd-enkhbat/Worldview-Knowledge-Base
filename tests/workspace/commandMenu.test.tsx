@@ -6,6 +6,8 @@ import { useApp, useWorld } from '../../src/app/store.ts'
 import { newWritingDraft, useWriting } from '../../src/writing/store.ts'
 import { useReading } from '../../src/reading/store.ts'
 import { useAuth } from '../../src/data/auth.ts'
+import { createMemoryStore } from '../../src/data/memoryStore.ts'
+import { closeRepo, initRepo } from '../../src/data/repo.ts'
 import type { NodeRecord } from '../../src/domain/types.ts'
 import { useKnowledge } from '../../src/knowledge/index.ts'
 import type { KnowledgeSource } from '../../src/knowledge/types.ts'
@@ -131,6 +133,28 @@ describe('workspace command menu', () => {
     expect(current()?.textContent).toContain('Review')
     type('library')
     expect(current()?.textContent).toContain('Library')
+  })
+
+  it('distinguishes same-name contacts and companies by type, icon and destination', async ({ onTestFinished }) => {
+    await act(async () => { await initRepo({ store: createMemoryStore() }) })
+    onTestFinished(closeRepo)
+    const name = 'Aster Studio'
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const rows = url.includes('/companies?')
+        ? [{ id: 'studio-company', name, domain: 'aster.example' }]
+        : [{ id: 'studio-contact', fullName: name, jobTitle: 'Designer' }]
+      return Response.json({ rows })
+    }))
+    act(() => openCommandMenu())
+    type(name)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 220)) })
+    const company = host.querySelector<HTMLAnchorElement>('a[href*="company=studio-company"]')!
+    const person = host.querySelector<HTMLAnchorElement>('a[href*="person=studio-contact"]')!
+    expect(company.querySelector('strong')?.textContent).toBe(name)
+    expect(person.querySelector('strong')?.textContent).toBe(name)
+    expect(company.querySelector('small')?.textContent).toBe('Company · aster.example')
+    expect(person.querySelector('small')?.textContent).toBe('Contact · Designer')
+    expect(company.querySelector('svg')?.innerHTML).not.toBe(person.querySelector('svg')?.innerHTML)
   })
 
   it('searches canonical source metadata locally, includes AI-disabled sources, and bounds results', () => {
