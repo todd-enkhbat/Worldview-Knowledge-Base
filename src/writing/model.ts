@@ -70,7 +70,7 @@ export function validateWritingContent(value: unknown): WritingNode {
       attrs(raw.attrs, { personId: identifier, label: bounded(300) })
       if (!object(raw.attrs) || !identifier(raw.attrs.personId) || typeof raw.attrs.label !== 'string' || !raw.attrs.label.trim()) throw invalid()
     } else if (type === 'writingTopicLink') {
-      attrs(raw.attrs, { topicId: identifier, label: bounded(300) })
+      attrs(raw.attrs, { topicId: identifier, label: bounded(300), thinker: value => value === true })
       if (!object(raw.attrs) || !identifier(raw.attrs.topicId) || typeof raw.attrs.label !== 'string' || !raw.attrs.label.trim()) throw invalid()
     } else if (type === 'writingFootnote') {
       attrs(raw.attrs, { id: identifier, text: bounded(20000) })
@@ -133,6 +133,7 @@ export function plainTextFromWriting(node: WritingNode): string {
   if (node.type === 'writingCitation') return `${String(node.attrs?.quote ?? '')}\n— ${String(node.attrs?.sourceTitle ?? 'Source')}`
   if (node.type === 'writingSketch') return `[Sketch: ${String(node.attrs?.title || 'Drawing')}]`
   if (node.type === 'crmMention') return '@' + String(node.attrs?.label ?? '')
+  if (node.type === 'writingTopicLink' && node.attrs?.thinker) return '@@' + node.attrs.label
   if (node.type === 'writingTopicLink') return `[[${String(node.attrs?.label ?? '')}]]`
   if (node.type === 'writingFootnote') return `[Note: ${String(node.attrs?.text ?? '')}]`
   if (node.type === 'writingEmbed') return String(node.attrs?.url ?? '')

@@ -40,7 +40,7 @@ const answer = z.object({
   answer: text,
   options: z.array(short).max(180).optional()
 })
-const applicationDetails = { deadline: short.optional(), deadlineSource: z.string().max(4000).optional(), deadlineEvidence: short.optional(), appliedAt: time.nullable().optional(), submissionEvidence: z.string().max(4000).optional(), description: short.optional(), organizationId: id.optional() }
+const applicationDetails = { category: short.optional(), deadline: short.optional(), deadlineSource: z.string().max(4000).optional(), deadlineEvidence: short.optional(), appliedAt: time.nullable().optional(), submissionEvidence: z.string().max(4000).optional(), description: short.optional(), organizationId: id.optional() }
 export const applicationInput = z.object({
   ...applicationDetails,
   workspaceToken: short.optional(),

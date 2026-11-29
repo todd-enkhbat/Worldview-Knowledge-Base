@@ -153,3 +153,9 @@
 .writing-crm-picker .crm-avatar img{display:block;width:100%;height:100%;object-fit:cover}
 
 .writing-rich-body :is(.writing-concept-link,.writing-concept-mention,.writing-topic-link) { color:color-mix(in srgb,var(--write-accent,currentColor) 65%,currentColor); }
+
+.tiptap a.writing-thinker { color: #174aa2; background: #e3edff; border-radius: .25em; padding-inline: .15em; text-decoration: underline; text-underline-offset: .15em; }
+@media (prefers-reduced-motion: no-preference) {
+  .writing-thinker { animation: thinker-illuminate 620ms ease-out; }
+  @keyframes thinker-illuminate { from { box-shadow: 0 0 .6em #3978e7a6; } to { box-shadow: 0 0 0 transparent; } }
+}

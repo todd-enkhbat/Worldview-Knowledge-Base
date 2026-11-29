@@ -122,3 +122,8 @@
 
 .application-answer-review > summary { font-size:14px; font-weight:500; padding-block:8px; }
 .application-answer-review .study-pair { margin-block:16px; }
+
+.study-application-card { border: 1px solid var(--kb-line, currentColor); border-radius: 12px; padding: 12px 16px; margin-block: 10px; overflow-wrap: anywhere; }
+.study-application-card summary { cursor: pointer; }
+.study-application-card summary span { display: block; margin-block-start: 4px; font-size: .88em; }
+.study-application-card .study-answer { border-inline: 0; box-shadow: none; }

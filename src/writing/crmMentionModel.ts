@@ -14,6 +14,6 @@ export function mentionQuery(editor: import('@tiptap/core').Editor) {
   const { selection } = editor.state
   if (!selection.empty || !selection.$from.parent.isTextblock || editor.isActive('codeBlock') || editor.isActive('code')) return null
   const prefix = selection.$from.parent.textBetween(0, selection.$from.parentOffset, '\n', '\ufffc')
-  const match = /(?:^|\s)@([\p{L}\p{N} .’'-]{0,80})$/u.exec(prefix)
-  return match ? { query: match[1], from: selection.from - match[1].length - 1, to: selection.from } : null
+  const match = /(?:^|\s)(@@?)([\p{L}\p{N} .’'-]{0,80})$/u.exec(prefix)
+  return match ? { thinker: match[1] === '@@', query: match[2], from: selection.from - match[2].length - match[1].length, to: selection.from } : null
 }

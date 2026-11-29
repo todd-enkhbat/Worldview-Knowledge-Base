@@ -190,12 +190,19 @@ export function addReadingNote(sourceId: string, text: string) {
 export function updateReadingNote(id: string, text: string) { return mutate((snapshot) => { const note = snapshot.notes.find((entry) => entry.id === id); if (!note) throw new Error('This reading note is no longer available.'); note.text = noteText(text); note.updatedAt = Date.now(); return note }) }
 export function removeReadingNote(id: string): Promise<void> { return mutate((snapshot) => { snapshot.notes = snapshot.notes.filter((entry) => entry.id !== id) }) }
 const topicTerms = (topic: ReadingTopic) => [topic.name, ...(topic.aliases ?? [])].map(normalized)
-function resolveReadingTopic(snapshot: ReadingSnapshot, name: string) {
+function resolveReadingTopic(snapshot: ReadingSnapshot, name: string): ReadingTopic {
   const clean = readingName(name), existing = snapshot.topics.find(topic => topicTerms(topic).includes(normalized(clean)))
   if (existing) return existing
   const topic = { id: crypto.randomUUID(), name: clean, createdAt: Date.now() }
   snapshot.topics.push(topic)
   return topic
+}
+export function saveThinker(name: string) {
+  return mutate(snapshot => {
+    const topic = resolveReadingTopic(snapshot, name)
+    topic.thinker = true
+    return topic
+  })
 }
 export function createTopic(name: string) {
   return mutate(snapshot => resolveReadingTopic(snapshot, name))

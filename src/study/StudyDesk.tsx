@@ -563,11 +563,17 @@ export function Applications({
         r.answers.map((v, i) => ({ ...v, key: r.id + ':' + i, application: a, revision: r }))
       )
     )
-    .reverse()
   const matches = answers
-    .map(v => ({ ...v, score: answerRelevance(q, v.question, v.answer, v.application.organization + ' ' + v.application.opportunity) }))
-    .filter(v => v.score > 0 && (!!q.trim() || !!focused || !!v.answer.trim()))
+    .map(v => ({ ...v, score: answerRelevance(q, v.question, v.answer, [v.application.organization, v.application.opportunity, v.application.category].filter(Boolean).join(' ')) }))
+    .filter(v => v.score > 0)
     .sort((a, b) => b.score - a.score || b.revision.at - a.revision.at)
+  const byRevision = new Map<string, typeof matches>()
+  for (const answer of matches) {
+    const group = byRevision.get(answer.revision.id)
+    if (group) group.push(answer)
+    else byRevision.set(answer.revision.id, [answer])
+  }
+  const matchedApplications = new Set(matches.map(answer => answer.application.id))
   const field = (name: 'organization' | 'opportunity' | 'step' | 'source') => (
     <label key={name}>{name}<input ref={name === 'opportunity' ? opportunityField : undefined} name={name} value={entry[name]} onChange={e => patch({ [name]: e.target.value })} /></label>
   )
@@ -744,6 +750,7 @@ export function Applications({
             {(helper ? ['opportunity', 'organization'] as const : ['organization', 'opportunity', 'step', 'source'] as const).map(field)}
           </div>
           <div className="application-facts" aria-label="Application details">
+            <label>Type or tag<input value={entry.category ?? ''} placeholder="🏛️ Philosophy" onChange={event => patch({ category: event.target.value })} /></label>
             <label>Deadline<input name="deadline" value={entry.deadline || ''} placeholder="Not published" onChange={event=>patch({deadline:event.target.value})} /></label>
             <div><span>Applied</span><strong>{entry.appliedAt ? new Date(entry.appliedAt).toLocaleString() : entry.submitted ? 'Submitted · date not available' : 'No submission observed'}</strong></div>
             {entry.deadlineEvidence && <p>{entry.deadlineEvidence}{entry.deadlineSource && <> <a href={entry.deadlineSource} target="_blank" rel="noreferrer">Source</a></>}</p>}
@@ -832,16 +839,25 @@ export function Applications({
         </section>
       )}
       {!(helper && edit) && <p role="status">{msg}</p>}
-      {!(helper && edit) && !q &&
+      {!(helper && edit) &&
         state.applications
-          .filter((a) => !focused || a.id === focused)
+          .filter((a) => !focused || q || a.id === focused)
+          .filter(a => !q || matchedApplications.has(a.id))
           .map((a) => (
-            <details key={a.id} open={focused === a.id || undefined}>
+            <details className="study-application-card" key={a.id} open={!!q || focused === a.id || undefined}>
               <summary>
-                {a.opportunity}{a.organization && a.organization!==a.opportunity ? ' · '+a.organization : ''}{a.deadline ? ' · Due ' + a.deadline : ''}{applicationAppliedAt(a) ? ' · Applied ' + new Date(applicationAppliedAt(a)!).toLocaleDateString() : ''}
+                <strong>{a.opportunity}</strong>
+                <span>{[a.organization, new Date(applicationAppliedAt(a) ?? a.updatedAt).toLocaleDateString(), a.deadline && 'Due ' + a.deadline].filter(Boolean).join(' · ')}</span>
+                {a.category && <small>{a.category}</small>}
               </summary>
+              <button type="button" onClick={() => {
+                const last = a.revisions.at(-1)
+                if (!last) return
+                setEntry({ ...blankApplication(), ...last, id: a.id, opportunity: a.opportunity, organization: a.organization, category: a.category, deadline: a.deadline })
+                setEdit(true)
+              }}>Edit application</button>
               {a.revisions.map((r) => (
-                <p key={r.id}>
+                <section key={r.id}><p>
                   {r.step} · {r.submitted ? 'Submitted' : 'Draft'} · {new Date(r.at).toLocaleString()} ·{' '}
                   {r.answers.length} questions{' '}
                   {/^https?:\/\//.test(r.source) ? (
@@ -853,15 +869,8 @@ export function Applications({
                   )}{' '}
                   {r.evidence && <span className="study-evidence">{r.evidence}</span>}
                 </p>
-              ))}
-            </details>
-          ))}
-      {!(helper && edit) && matches.map((v) => (
+              {(byRevision.get(r.id) ?? []).map(v => (
           <article className="study-answer" key={v.key}>
-            <small>
-              {v.application.opportunity} · {v.application.organization} ·{' '}
-              {new Date(v.revision.at).toLocaleDateString()}
-            </small>
             <h3>{v.question}</h3>
             {!!v.options?.length && <small>{v.options.join(' · ')}</small>}
             <p>{v.answer || 'Unanswered'}</p>
@@ -891,7 +900,11 @@ export function Applications({
               </>
             )}
           </article>
-        ))}
+              ))}
+              </section>))}
+            </details>
+          ))}
+
     </>
   )
 }

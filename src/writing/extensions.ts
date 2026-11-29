@@ -60,12 +60,14 @@ export function sanitizeWritingPasteHTML(html: string): string {
     if (['left', 'center', 'right', 'justify'].includes(alignment)) safeStyles.push(`text-align:${alignment}`)
     const sketch = element.tagName === 'FIGURE' ? parseSketchData(element.getAttribute('data-writing-sketch')) : null
     const href = element.tagName === 'A' ? element.getAttribute('href') : null
+    const thinkerId = element.tagName === 'A' ? element.getAttribute('data-writing-thinker') : null
     const personId = element.tagName === 'A' ? element.getAttribute('data-crm-person') : null
     const colspan = ['TD', 'TH'].includes(element.tagName) ? element.getAttribute('colspan') : null
     const rowspan = ['TD', 'TH'].includes(element.tagName) ? element.getAttribute('rowspan') : null
     const start = element.tagName === 'OL' ? element.getAttribute('start') : null
     const language = element.tagName === 'CODE' ? /(?:^|\s)language-([\w-]{1,80})(?:\s|$)/.exec(element.className)?.[1] : null
     for (const attribute of [...element.attributes]) element.removeAttribute(attribute.name)
+    if (thinkerId && thinkerId.length <= 1000 && ![...thinkerId].some(char => char.charCodeAt(0) < 32)) element.setAttribute('data-writing-thinker', thinkerId)
     if (personId && personId.length <= 1000 && ![...personId].some(char => char.charCodeAt(0) < 32)) { element.setAttribute('data-crm-person', personId); element.setAttribute('href', crmMentionHref(personId)) }
     if (sketch) element.setAttribute('data-writing-sketch', JSON.stringify(sketch))
     if (safeStyles.length) element.setAttribute('style', safeStyles.join(';'))
@@ -136,10 +138,13 @@ const WritingSourceLink = Mark.create({
 })
 const WritingTopicLink = Node.create({
   name: 'writingTopicLink', group: 'inline', inline: true, atom: true, selectable: true,
-  addAttributes() { return { topicId: { default: '' }, label: { default: '' } } },
-  parseHTML() { return [] },
-  renderHTML({ node }) { return ['a', { href: topicHref(node.attrs.topicId), 'data-writing-concept': node.attrs.topicId, tabindex: 0, class: 'writing-topic-link', title: 'Open concept' }, `[[${node.attrs.label}]]`] },
-  renderText({ node }) { return `[[${node.attrs.label}]]` },
+  addAttributes() { return { topicId: { default: '' }, label: { default: '' }, thinker: { default: null } } },
+  parseHTML() { return [{ tag: 'a[data-writing-thinker]', getAttrs: el => {
+    const topicId = el.getAttribute('data-writing-thinker'), label = el.textContent?.replace(/^@@/, '').trim()
+    return topicId && topicId.length <= 1000 && label && label.length <= 300 ? { topicId, label, thinker: true } : false
+  } }] },
+  renderHTML({ node }) { return ['a', { 'data-writing-thinker': node.attrs.thinker ? node.attrs.topicId : null, href: topicHref(node.attrs.topicId), 'data-writing-concept': node.attrs.topicId, tabindex: 0, class: node.attrs.thinker ? 'writing-topic-link writing-thinker' : 'writing-topic-link', title: node.attrs.thinker ? 'Open thinker' : 'Open concept' }, node.attrs.thinker ? `@@${node.attrs.label}` : `[[${node.attrs.label}]]`] },
+  renderText({ node }) { return node.attrs.thinker ? `@@${node.attrs.label}` : `[[${node.attrs.label}]]` },
 })
 const WritingFootnote = Node.create({
   name: 'writingFootnote', group: 'inline', inline: true, atom: true, selectable: true,
