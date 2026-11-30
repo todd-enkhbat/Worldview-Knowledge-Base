@@ -26,6 +26,11 @@ import './bookshelf.css'
 
 const stages: { id: 'all' | ShelfStatus; label: string }[] = [{ id: 'all', label: 'All' }, ...shelfStages]
 const statusLabel = (status: ShelfStatus) => stageOf(status).label
+function readingStagePatch(status: ShelfStatus, saved?: Pick<ShelfBook, 'startedAt' | 'finishedAt'>): BookPatch {
+  const today = new Date().toLocaleDateString('en-CA')
+  return { status, ...(saved && status === 'reading' && !saved.startedAt ? { startedAt: today } : {}),
+    ...(saved && status === 'read' && !saved.finishedAt ? { finishedAt: today } : {}) }
+}
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause)
 const destination = (id: string) => `#/bookshelf?book=${encodeURIComponent(id)}`
 const authorsOf = (book: ShelfBook) => book.authors.join(' · ') || 'Author not added'
@@ -157,7 +162,18 @@ export default function Bookshelf({ hash = typeof location === 'undefined' ? '' 
               {entry.authors.length > 0 && <p><AuthorLinks book={entry} /></p>}
               {(entry.catalog?.editionLabel || entry.year) && <small>{entry.catalog?.editionLabel || entry.year}</small>}
               <div className="bookshelf-volume-state">
-                <span className={`bookshelf-reading-status is-${entry.status}`}><i />{statusLabel(entry.status)}{' · ' + (entry.format === 'both' ? 'Print & digital' : entry.format === 'digital' ? 'Digital' : 'Print')}</span>
+                <span className={`bookshelf-reading-status shelf-stage-picker is-${entry.status}`}>
+                  <i aria-hidden="true" />
+                  <select aria-label={`Reading status for ${entry.title}`} value={entry.status} disabled={!writer || busy || !!entry.archivedAt}
+                    onChange={event => {
+                      const status = event.currentTarget.value as ShelfStatus
+                      void run(async () => { await updateBook(entry.id, readingStagePatch(status, entry), entry.updatedAt) })
+                    }}>
+                    {shelfStages.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+                  </select>
+                  <CaretDown size={12} aria-hidden="true" />
+                </span>
+                <span className="shelf-format">{entry.format === 'both' ? 'Print & digital' : entry.format === 'digital' ? 'Digital' : 'Print'}</span>
                 {entry.rating > 0 && <span className="bookshelf-volume-rating" aria-label={`${entry.rating} out of 5 stars`}><Star size={12} weight="fill" aria-hidden="true" />{entry.rating}</span>}
               </div>
               {entry.recommendedBy && <small>Recommended by {entry.recommendedBy}</small>}
@@ -286,11 +302,7 @@ function BookDetails({ book, hash, initialKind, initialStage, snapshot, onClose,
     </div>}
     {tab === 'details' && <div className="book-capture-tools">
       <div className="bookshelf-kind" role="group" aria-label="Capture type">{(['book','article'] as const).map((choice) => <button type="button" key={choice} disabled={!editable} aria-pressed={form.kind === choice} onClick={() => { patch({ kind: choice, ...(choice === 'article' ? { catalog: undefined, goodreadsId: undefined } : {}), ...(!book ? { format: choice === 'article' ? 'digital' : 'print' } : {}) }); setCatalogOpen(choice === 'book') }}>{choice === 'book' ? 'Book' : 'Article'}</button>)}</div>
-      <ReadingStage value={form.status} disabled={!editable} onChange={status => {
-        const today = new Date().toLocaleDateString('en-CA')
-        patch({ status, ...(book && status === 'reading' && !form.startedAt ? { startedAt: today } : {}),
-          ...(book && status === 'read' && !form.finishedAt ? { finishedAt: today } : {}) })
-      }} />
+      <ReadingStage value={form.status} disabled={!editable} onChange={status => patch(readingStagePatch(status, book ? form : undefined))} />
       {form.kind === 'book' && !catalogOpen && <button type="button" disabled={!editable} onClick={() => setCatalogOpen(true)}>{form.catalog ? 'Choose another edition' : 'Find a catalog edition'}</button>}
       {form.kind === 'book' && catalogOpen && <CatalogPicker initialQuery={form.isbn || form.title} disabled={!editable} onChoose={chooseEdition} adding={!book} stage={form.status} />}
       {book && <div className="saved-recommenders"><button type="button" disabled={!editable} onClick={() => setRecommendersOpen(true)}>Add recommender</button>

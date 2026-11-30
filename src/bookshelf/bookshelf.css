@@ -489,3 +489,12 @@ dialog:has(.book-linked-writing[data-expanded=true]) .book-detail-content{width:
 .chapter-options[open],.chapter-edit { flex-basis:100%; }
 .chapter-options[open] summary { margin-bottom:6px; }
 .desk-chapter .chapter-edit label { flex-wrap:wrap; }
+
+.bookshelf .shelf-stage-picker { position:relative;z-index:2;display:inline-flex;max-width:100%;color:var(--shelf-ink); }
+.bookshelf .shelf-stage-picker select { appearance:none;cursor:pointer;min-height:32px;padding:4px 24px 4px 20px;border:1px solid var(--shelf-line);border-radius:7px;background:var(--shelf-paper);color:inherit;font:inherit; }
+.bookshelf .shelf-stage-picker select:hover:enabled { background:var(--shelf-hover);border-color:var(--shelf-muted); }
+.shelf-stage-picker :is(i,svg) { position:absolute;pointer-events:none; }
+.shelf-stage-picker i { left:9px; }
+.shelf-stage-picker svg { right:7px; }
+.shelf-format { color:var(--shelf-muted);font-size:12px; }
+@media (pointer:coarse) { .bookshelf .shelf-stage-picker select { min-height:44px; } }

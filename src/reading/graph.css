@@ -485,3 +485,10 @@
 .graph-thinker-details section a:hover,.graph-thinker-details section a:focus-visible { background:var(--graph-hover); }
 .graph-thinker-details small {color:var(--graph-muted);}
 .graph-thinker-details span {font-size:.86rem;line-height:1.45;white-space:pre-wrap;}
+
+.reading-graph .reading-graph-node text.thinker-initials { fill:var(--graph-canvas-ink);stroke:none;font-size:16px;font-weight:650; }
+
+.graph-relationship-row {display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--graph-line);}
+.graph-relationship-row button {display:grid;gap:4px;flex:1;min-width:0;padding:9px 3px;text-align:start;color:inherit;background:transparent;border:0;overflow-wrap:anywhere;}
+.graph-relationship-row button:hover {background:var(--graph-hover);}
+.graph-thinker-details .graph-relationship-row a {border:0;font-size:.8rem;white-space:nowrap;}

@@ -18,6 +18,8 @@ Writing mentions on thinker profiles were verified in Electron. Selecting the ch
 
 The installed Design Review graph was exercised on a disposable workspace. Selecting Hannah Arendt showed her portrait and saved relationship to Edmund Husserl. His relationship link opened his profile. A keyboard-activated excerpt opened his highlighted profile note. The other excerpts opened the chapter and Writing Studio draft with the exact Arendt mention selected. The inspector fit at 320 and 1280 pixels. Screenshots are in `data/design-review/run-CLL1sL`. All 392 reading, writing and bookshelf tests passed.
 
+The installed Design Review bookshelf changed a card to Reading by keyboard at 320 px and to Read at 1280 px. Both persisted after reload. Moving the title from Read to Wishlist and then Unread removed it from each active filter and showed it on the destination shelf. All 31 bookshelf tests passed. In the same disposable workspace, clicking Arendt focused her graph neighborhood, clicking Husserl exposed Marx, Enter centered Marx, and Back returned to Husserl. Screenshots are in `data/design-review/run-pDR36U`.
+
 | Evidence | Meaning | Items |
 | --- | --- | ---: |
 | Observed in package | The release app, its packaged web/runtime files, or the installed Dia Reader exercised the stated behavior on a disposable workspace. | 37 |

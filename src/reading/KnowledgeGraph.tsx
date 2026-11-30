@@ -103,17 +103,18 @@ export default function KnowledgeGraph({ initialSourceId, initialTopicId }: { in
   const starting = useMemo(() => startingNodes(model), [model])
   const focusedOverview = overview && !local && !query.trim() && model.nodes.length > FOCUS_LIMIT
   const selected = selectedKey ? model.byKey.get(selectedKey) : undefined
+  const peopleFocus = !!(selected?.thinker && local && !query.trim())
   const appliedTopic = useRef<string | null>(null)
   useEffect(() => { if (!initialTopicId) { appliedTopic.current = null; return } if (appliedTopic.current === initialTopicId) return; const topic = resolveTopics(sources, reading.topics, reading.items).find((entry) => entry.id === initialTopicId || entry.aliases.includes(initialTopicId)); if (topic) { appliedTopic.current = initialTopicId; requestCamera.current = 'focus'; setSelectedKey(topic.readingTopicIds.length ? `topic:${topic.id}` : topic.id); setLocal(true); setPage(0) } }, [initialTopicId, sources, reading.topics, reading.items])
   useEffect(() => { if (typeof location === 'undefined' || !location.hash.startsWith('#/graph')) return; const params = new URLSearchParams(); if (!overview && !local) params.set('view', 'all'); if (selectedKey?.startsWith('writing:')) params.set('writing', selectedKey.slice(8)); else if (selectedKey?.startsWith('source:')) params.set('source', selectedKey.slice(7)); else if (selectedKey) params.set('topic', selectedKey.startsWith('topic:') ? selectedKey.slice(6) : selectedKey); if (query) params.set('q', query); if (local) params.set('local', '1'); else if (selectedKey) params.set('local', '0'); if (depth === 2) params.set('depth', '2'); history.replaceState(null, '', `#/graph${params.size ? `?${params}` : ''}`) }, [selectedKey, query, local, depth, overview])
   const filtered = useMemo(() => {
     let neighborhood: Set<string> | null = null
-    if (local && !query.trim()) { neighborhood = new Set(selected ? [selected.key] : []); let frontier = selected ? [selected.key] : []; for (let level = 0; level < depth; level++) { const next: string[] = []; for (const key of frontier) for (const other of model.adjacent.get(key) ?? []) if (!neighborhood.has(other)) { neighborhood.add(other); next.push(other) } frontier = next } }
+    if (local && !query.trim()) { neighborhood = new Set(selected ? [selected.key] : []); let frontier = selected ? [selected.key] : []; for (let level = 0; level < depth; level++) { const next: string[] = []; for (const key of frontier) for (const other of model.adjacent.get(key) ?? []) if (!neighborhood.has(other) && (!peopleFocus || model.byKey.get(other)?.thinker)) { neighborhood.add(other); next.push(other) } frontier = next } }
     const terms = fold(query).split(/\s+/).filter(Boolean)
     const result = (focusedOverview ? starting.nodes : model.nodes).filter((node) => (node.kind === 'source' ? showSources : showTopics) && (!neighborhood || neighborhood.has(node.key)) && terms.every((term) => fold(`${node.title} ${node.source?.tags.join(' ') ?? ''}`).includes(term)))
     if (local && selected) result.sort((a, b) => Number(b.key === selected.key) - Number(a.key === selected.key))
     return result
-  }, [model, query, showSources, showTopics, selected, local, depth, starting, focusedOverview])
+  }, [model, query, showSources, showTopics, selected, local, depth, starting, focusedOverview, peopleFocus])
   const inNeighborhood = local && !query.trim()
   const pages = inNeighborhood ? 1 : Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)), currentPage = Math.min(page, pages - 1)
   const visibleNodes = useMemo(() => inNeighborhood ? filtered.slice(0, neighborhoodLimit) : filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE), [filtered, currentPage, inNeighborhood, neighborhoodLimit])
@@ -124,24 +125,51 @@ export default function KnowledgeGraph({ initialSourceId, initialTopicId }: { in
   const positions = useMemo(() => {
     const cache = layoutCache.current, store = isRepoReady() ? getStore() : null, generation = getWorldGeneration(), signature = graphTopology(visibleNodes, pageEdges.slice(0, EDGE_LIMIT))
     if (cache.store !== store || cache.generation !== generation) { cache.warm.clear(); pins.current.clear(); cache.signature = ''; cache.store = store; cache.generation = generation }
+    if (peopleFocus && selectedKey) {
+      // Keep the selected person at the origin. Give names room below each portrait.
+      const points = new Map<string, GraphPosition>([[selectedKey, pins.current.get(selectedKey) ?? {x:0,y:0}]])
+      const others = visibleNodes.filter(node => node.key !== selectedKey)
+      const narrow = viewport.width < 480
+      others.forEach((node,index) => {
+        const ring = Math.floor(index / 8)
+        const count = Math.min(8, others.length - ring * 8)
+        const angle = (index % 8) * 2 * Math.PI / count + (narrow ? Math.PI / 2 : 0)
+        points.set(node.key, pins.current.get(node.key) ?? {
+          x: Math.cos(angle) * (ring + 1) * Math.min(240, viewport.width * .28),
+          y: Math.sin(angle) * (ring + 1) * Math.min(170, viewport.height * .26),
+        })
+      })
+      return points
+    }
     if (cache.signature === signature && cache.pinsRevision === pinsRevision) return cache.positions
     const result = layoutGraph(visibleNodes, pageEdges.slice(0, EDGE_LIMIT), cache.warm, pins.current)
     cache.signature = signature; cache.positions = result; cache.pinsRevision = pinsRevision
     for (const [key, point] of result) cache.warm.set(key, point)
     for (const key of cache.warm.keys()) if (!model.byKey.has(key) || cache.warm.size > 1000 && !visibleKeys.has(key)) cache.warm.delete(key)
     return result
-  }, [visibleNodes, pageEdges, pinsRevision, model.byKey, visibleKeys])
-  const fit = useMemo(() => fitGraphCamera(positions, viewport.width, viewport.height), [positions, viewport])
+  }, [visibleNodes, pageEdges, pinsRevision, model.byKey, visibleKeys, peopleFocus, selectedKey, viewport])
+  const fit = useMemo(() => {
+    if (peopleFocus && selectedKey && positions.has(selectedKey)) {
+      const center = positions.get(selectedKey)!
+      const marginX = Math.min(90, viewport.width * .32)
+      const marginY = Math.min(105, viewport.height * .28)
+      const extent = [...positions.values()]
+      const scale = Math.min(1, (viewport.width / 2 - marginX) / Math.max(1,...extent.map(p=>Math.abs(p.x-center.x))),
+        (viewport.height / 2 - marginY) / Math.max(1,...extent.map(p=>Math.abs(p.y-center.y))))
+      return {x:viewport.width/2-center.x*scale,y:viewport.height/2-center.y*scale,scale}
+    }
+    return fitGraphCamera(positions, viewport.width, viewport.height)
+  }, [positions, viewport, peopleFocus, selectedKey])
   useLayoutEffect(() => {
     const request = requestCamera.current; requestCamera.current = null
     if (request === 'keep') return
-    if (request === 'focus' && selectedKey && positions.has(selectedKey)) {
+    if (!peopleFocus && request === 'focus' && selectedKey && positions.has(selectedKey)) {
       const neighbors = [...model.adjacent.get(selectedKey) ?? []].map(key => positions.get(key)).filter((p): p is GraphPosition => !!p)
       setCamera(focusGraphNeighborhood(positions.get(selectedKey)!, neighbors, viewport.width, viewport.height, Math.min(2, fit.scale * 1.35)))
       return
     }
     setCamera(fit)
-  }, [positions, fit, viewport, selectedKey, cameraRevision, model.adjacent])
+  }, [positions, fit, viewport, selectedKey, cameraRevision, model.adjacent, peopleFocus])
   const renderedScale = Math.max(.001, camera.scale), zoomPercent = Math.round(camera.scale / fit.scale * 100)
   const drawnEdges = useMemo(() => [...pageEdges].sort((a, b) => Number(b.from === selectedKey || b.to === selectedKey) - Number(a.from === selectedKey || a.to === selectedKey)).slice(0, EDGE_LIMIT), [pageEdges, selectedKey])
   const curves = useMemo(() => { const groups = new Map<string, string[]>(); for (const edge of drawnEdges) { const pair = [edge.from, edge.to].sort().join('|'), group = groups.get(pair) ?? []; group.push(edge.id); groups.set(pair, group) } for (const group of groups.values()) group.sort(); return new Map(drawnEdges.map((edge) => { const pair = [edge.from, edge.to].sort(), group = groups.get(pair.join('|'))!, sign = pair[0] === edge.from ? 1 : -1; return [edge.id, (group.length === 1 ? 3 : (group.indexOf(edge.id) - (group.length - 1) / 2) * 30) * sign] })) }, [drawnEdges])
@@ -151,7 +179,7 @@ export default function KnowledgeGraph({ initialSourceId, initialTopicId }: { in
   const labels = useMemo(() => placeGraphLabels(visibleNodes.map(node => {
     const position = positions.get(node.key)!, degree = model.adjacent.get(node.key)?.size ?? 0
     return {
-      key: node.key, title: shortTitle(node.title), radius: nodeRadius(degree, !!node.portrait || thumbnails.has(node.key)),
+      key: node.key, title: shortTitle(node.title), radius: peopleFocus ? (node.key === selectedKey ? 32 : 25) : nodeRadius(degree, !!node.portrait || thumbnails.has(node.key)),
       point: { x: position.x * camera.scale + camera.x, y: position.y * camera.scale + camera.y },
       priority: Number(node.key === activeKey) * 100000 + Number(neighbors?.has(node.key)) * 10000 + Number(node.kind === 'topic' && !node.tag) * 24 + Math.min(800,degree * 3) + Number(!!node.writingId) * 12,
     }
@@ -159,7 +187,7 @@ export default function KnowledgeGraph({ initialSourceId, initialTopicId }: { in
     { left: 0, top: 0, right: Math.min(270, viewport.width * .68), bottom: 54 },
     { left: viewport.width - 180, top: viewport.height - 56, right: viewport.width, bottom: viewport.height },
     ...(activeKey ? [{left:viewport.width*.6,top:0,right:viewport.width,bottom:55}] : []),
-  ], Math.max(4, Math.ceil(viewport.width * viewport.height / 26000 * (camera.scale/fit.scale)**1.5))), [fit.scale,visibleNodes, positions, camera, viewport, model.adjacent, thumbnails, activeKey, neighbors])
+  ], Math.max(4, Math.ceil(viewport.width * viewport.height / 26000 * (camera.scale/fit.scale)**1.5))), [fit.scale,visibleNodes, positions, camera, viewport, model.adjacent, thumbnails, activeKey, neighbors, peopleFocus, selectedKey])
   const scene = useRef({ nodes: visibleNodes, edges: drawnEdges, curves })
   useLayoutEffect(() => { scene.current = { nodes: visibleNodes, edges: drawnEdges, curves } }, [visibleNodes, drawnEdges, curves])
   const drawFrame = useCallback((frame: GraphFrame) => {
@@ -204,7 +232,13 @@ export default function KnowledgeGraph({ initialSourceId, initialTopicId }: { in
   function clearSelection() { setTrail([]); setSelectedKey(null); setHoveredKey(null); setLocal(false); resetView() }
   function choose(key: string, focus = false, remember = true) {
     if (remember && selectedKey && key !== selectedKey) setTrail(previous => [...previous.slice(-31), selectedKey])
-     if (query.trim() || focusedOverview && !visibleKeys.has(key)) { setLocal(true); setQuery(''); setNeighborhoodLimit(PAGE_SIZE) } requestCamera.current = 'focus'; focusDetails.current = focus; setHoveredKey(null); if (focus && key === selectedKey) { details.current?.focus({ preventScroll: true }); focusDetails.current = false } setSelectedKey(key); setCameraRevision((value) => value + 1); setTrace((value) => value + 1); if (local) { setPage(0); setNeighborhoodLimit(PAGE_SIZE) } }
+    if (model.byKey.get(key)?.thinker) {
+      setLocal(true)
+      setDepth(1)
+      setShowTopics(true)
+      setPage(0)
+    }
+    if (query.trim() || focusedOverview && !visibleKeys.has(key)) { setLocal(true); setQuery(''); setNeighborhoodLimit(PAGE_SIZE) } requestCamera.current = 'focus'; focusDetails.current = focus; setHoveredKey(null); if (focus && key === selectedKey) { details.current?.focus({ preventScroll: true }); focusDetails.current = false } setSelectedKey(key); setCameraRevision((value) => value + 1); setTrace((value) => value + 1); if (local) { setPage(0); setNeighborhoodLimit(PAGE_SIZE) } }
   const visited = trail.filter(key => model.byKey.has(key) && key !== selectedKey)
   function stepBack() {
     const key = visited.at(-1)
@@ -255,13 +289,14 @@ export default function KnowledgeGraph({ initialSourceId, initialTopicId }: { in
         <defs><marker id={`${id}-arrow`} viewBox="0 0 9 7" markerWidth={9 / renderedScale} markerHeight={7 / renderedScale} refX="16" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L8 3.5 L0 7 Z" fill="currentColor" /></marker><radialGradient id={`${id}-halo`}><stop offset="0" stopColor="currentColor" stopOpacity=".15" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></radialGradient><radialGradient id={`${id}-topic`} cx="30%" cy="22%"><stop offset="0" stopColor="#fff8df" /><stop offset=".5" stopColor="#e6c784" /><stop offset="1" stopColor="#b58c45" /></radialGradient><radialGradient id={`${id}-source`} cx="30%" cy="25%"><stop offset="0" stopColor="#fffdf5" /><stop offset="1" stopColor="#b9bbb4" /></radialGradient></defs>
         <g ref={layer} style={{'--graph-inverse':1/renderedScale} as React.CSSProperties} transform={`translate(${camera.x} ${camera.y}) scale(${renderedScale})`}>
           {drawnEdges.map((edge) => { const from = positions.get(edge.from)!, to = positions.get(edge.to)!, curve = graphCurve(from, to, curves.get(edge.id) ?? 0), active = edge.from === activeKey || edge.to === activeKey, directed = edge.worldLink?.directed ?? (!!edge.connection && edge.connection.relation !== 'related'), relation = edge.connection?.relation ?? edge.worldLink?.relation ?? edge.origin; return <g ref={(element) => { if (element) edgeElements.current.set(edge.id, element); else edgeElements.current.delete(edge.id) }} key={edge.id} data-graph-edge={edge.id} data-origin={edge.origin} data-relation={relation} className={`reading-graph-edge ${active ? 'is-active' : activeKey ? 'is-dimmed' : ''} is-${edge.origin} relation-${relation}`}><title>{model.byKey.get(edge.from)?.title} — {edge.label} — {model.byKey.get(edge.to)?.title}</title><path className="reading-graph-edge-line" d={curve.d} vectorEffect="non-scaling-stroke" markerEnd={directed ? `url(#${id}-arrow)` : undefined} />{(edge.origin === 'manual' || edge.origin === 'world') && (active || drawnEdges.length <= 6) && <text x={curve.x} y={curve.y - 8 / renderedScale} style={{ fontSize: 10 / renderedScale, strokeWidth: 4 / renderedScale }} textAnchor="middle">{edge.label}</text>}{motion && active && directed && <path key={`${edge.id}:${trace}`} className="reading-graph-edge-trace" d={curve.d} vectorEffect="non-scaling-stroke" pathLength={1} />}{motion && selectedKey && (edge.from === selectedKey || edge.to === selectedKey) && !directed && <path key={`glow:${edge.id}:${trace}`} className="reading-graph-edge-illuminate" d={curve.d} vectorEffect="non-scaling-stroke" />}</g> })}
-          {visibleNodes.map((node) => { const position = positions.get(node.key)!, count = model.adjacent.get(node.key)?.size ?? 0, hasThumbnail = !!node.portrait || thumbnails.has(node.key), radius = nodeRadius(count, hasThumbnail) / renderedScale, connected = activeKey === node.key || !!neighbors?.has(node.key), pinned = pins.current.has(node.key), placement = labels.get(node.key), Icon = graphIcon(node); return <g ref={(element) => { if (element) nodeElements.current.set(node.key, element); else nodeElements.current.delete(node.key) }} key={node.key} data-graph-node={node.key} data-kind={graphKind(node)} data-connections={count} data-pinned={pinned ? 'true' : 'false'} className={`reading-graph-node is-${node.kind} ${node.tag ? 'is-tag' : ''} ${selectedKey === node.key ? 'is-selected' : ''} ${connected ? 'is-connected' : activeKey ? 'is-dimmed' : ''} ${pinned ? 'is-pinned' : ''} ${placement ? 'has-label' : ''} ${hasThumbnail ? 'has-thumbnail' : ''}`} transform={`translate(${position.x} ${position.y})`} role="button" aria-description={shortTitle(node.title) !== node.title ? node.title : undefined} aria-label={`${shortTitle(node.title)}, ${node.tag ? 'source tag' : node.kind}, ${count} connections${pinned ? ', pinned in graph' : ''}`} aria-pressed={selectedKey === node.key} tabIndex={listTabKey === node.key ? 0 : -1} onPointerDown={(event) => nodeDown(event, node.key)} onPointerEnter={() => setHoveredKey(node.key)} onPointerLeave={() => { if (!gesture.current) setHoveredKey(null) }} onClick={(event) => { if (skippedClick.current?.key === node.key && performance.now() < skippedClick.current.until) return; choose(node.key, event.detail === 0) }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(node.key, true) } else if (event.key.toLowerCase() === 'p') { event.preventDefault(); pinNode(node.key) } else if (event.altKey && event.key.startsWith('Arrow')) { event.preventDefault(); event.stopPropagation(); const point = presentation.current?.frame?.positions.get(node.key) ?? position, amount = (event.shiftKey ? 45 : 18) / (presentation.current?.frame?.camera.scale ?? renderedScale); pinNode(node.key, { x: point.x + (event.key === 'ArrowLeft' ? -amount : event.key === 'ArrowRight' ? amount : 0), y: point.y + (event.key === 'ArrowUp' ? -amount : event.key === 'ArrowDown' ? amount : 0) }) } else if (event.key.startsWith('Arrow')) moveBetweenNodes(event, node.key) }}><g className="reading-graph-node-face">{selectedKey === node.key && <circle className="reading-graph-orbit" r={radius*renderedScale+5} aria-hidden="true"/>}
+          {visibleNodes.map((node) => { const position = positions.get(node.key)!, count = model.adjacent.get(node.key)?.size ?? 0, hasThumbnail = !!node.portrait || thumbnails.has(node.key), radius = (peopleFocus ? (node.key === selectedKey ? 32 : 25) : nodeRadius(count, hasThumbnail)) / renderedScale, connected = activeKey === node.key || !!neighbors?.has(node.key), pinned = pins.current.has(node.key), placement = labels.get(node.key), Icon = graphIcon(node); return <g ref={(element) => { if (element) nodeElements.current.set(node.key, element); else nodeElements.current.delete(node.key) }} key={node.key} data-graph-node={node.key} data-kind={graphKind(node)} data-connections={count} data-pinned={pinned ? 'true' : 'false'} className={`reading-graph-node is-${node.kind} ${node.tag ? 'is-tag' : ''} ${selectedKey === node.key ? 'is-selected' : ''} ${connected ? 'is-connected' : activeKey ? 'is-dimmed' : ''} ${pinned ? 'is-pinned' : ''} ${placement ? 'has-label' : ''} ${hasThumbnail ? 'has-thumbnail' : ''}`} transform={`translate(${position.x} ${position.y})`} role="button" aria-description={shortTitle(node.title) !== node.title ? node.title : undefined} aria-label={`${shortTitle(node.title)}, ${node.tag ? 'source tag' : node.kind}, ${count} connections${pinned ? ', pinned in graph' : ''}`} aria-pressed={selectedKey === node.key} tabIndex={listTabKey === node.key ? 0 : -1} onPointerDown={(event) => nodeDown(event, node.key)} onPointerEnter={() => setHoveredKey(node.key)} onPointerLeave={() => { if (!gesture.current) setHoveredKey(null) }} onClick={(event) => { if (skippedClick.current?.key === node.key && performance.now() < skippedClick.current.until) return; choose(node.key, event.detail === 0) }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(node.key, true) } else if (event.key.toLowerCase() === 'p') { event.preventDefault(); pinNode(node.key) } else if (event.altKey && event.key.startsWith('Arrow')) { event.preventDefault(); event.stopPropagation(); const point = presentation.current?.frame?.positions.get(node.key) ?? position, amount = (event.shiftKey ? 45 : 18) / (presentation.current?.frame?.camera.scale ?? renderedScale); pinNode(node.key, { x: point.x + (event.key === 'ArrowLeft' ? -amount : event.key === 'ArrowRight' ? amount : 0), y: point.y + (event.key === 'ArrowUp' ? -amount : event.key === 'ArrowDown' ? amount : 0) }) } else if (event.key.startsWith('Arrow')) moveBetweenNodes(event, node.key) }}><g className="reading-graph-node-face">{selectedKey === node.key && <circle className="reading-graph-orbit" r={radius*renderedScale+5} aria-hidden="true"/>}
             <circle className="reading-graph-node-target" r={Math.max(12,radius*renderedScale+4)} />
             <circle className="reading-graph-node-dot" r={radius*renderedScale} vectorEffect="non-scaling-stroke"/>
-            {!hasThumbnail && <Icon className="graph-kind-icon" x={-7} y={-7} size={14} weight="bold" aria-hidden="true" />}
+            {peopleFocus && !hasThumbnail && <text textAnchor="middle" dy=".35em" className="thinker-initials">{node.title.trim().split(/\s+/).filter((_,i,a)=>i===0 || i===a.length-1).map(word=>Array.from(word)[0]).join('')}</text>}
+            {!peopleFocus && !hasThumbnail && <Icon className="graph-kind-icon" x={-7} y={-7} size={14} weight="bold" aria-hidden="true" />}
             {node.portrait && <GraphPortrait url={node.portrait} radius={radius*renderedScale} clipId={`${id}-clip-${visibleNodes.indexOf(node)}`}/>}
             {!node.portrait && hasThumbnail && <GraphThumbnail blobId={thumbnails.get(node.key)!} radius={radius*renderedScale} clipId={`${id}-clip-${visibleNodes.indexOf(node)}`} svg/>}
-            <text className="reading-graph-node-label" style={{fontSize:12}} x={placement?.x ?? 0} y={placement?.y ?? 18} textAnchor={placement?.anchor ?? 'middle'}>{shortTitle(node.title)}</text></g></g> })}
+            <text className="reading-graph-node-label" style={{fontSize:peopleFocus ? 14 : 12}} x={placement?.x ?? 0} y={placement?.y ?? 18} textAnchor={placement?.anchor ?? 'middle'}>{shortTitle(node.title)}</text></g></g> })}
         </g>
       </svg>
 
@@ -316,7 +351,7 @@ function NodeDetails({ node, model, items, topics, preview, headingRef, disabled
   const chosen = item?.topicIds ?? []
   const matchingTopics = topics.filter((topic) => fold(topic.name).includes(fold(topicFilter)))
   function submitName(event: FormEvent) { event.preventDefault(); if (node.endpoint?.kind === 'topic') void run(() => updateTopic(node.endpoint!.id, name), 'Topic renamed.') }
-  return <div className="reading-graph-detail">{node.kind === 'topic' && <a className="reading-graph-open" href={topicHref(node.endpoint?.id ?? node.key)}>{node.thinker?'Open thinker profile':'Open topic home'}<ArrowRight size={15} aria-hidden="true" /></a>}<div className="graph-detail-identity">{node.portrait && <img className="graph-thinker-portrait" src={node.portrait} alt={'Portrait of '+node.title}/>}<div><span className="reading-graph-kicker">{node.thinker ? 'Author or thinker' : node.tag ? 'Source tag' : node.writingId && !node.source ? 'Writing draft' : node.kind === 'source' ? 'Original source' : 'Saved topic'}</span><h3 tabIndex={-1} ref={headingRef}>{node.title}</h3></div></div>{node.thinker && <ThinkerGraphDetails key={node.key} node={node} model={model} edges={edges}/>}<dl className="reading-graph-counts"><div><dt>Neighbors</dt><dd>{model.adjacent.get(node.key)?.size ?? 0}</dd></div><div><dt>Backlinks</dt><dd>{incoming}</dd></div><div><dt>Links out</dt><dd>{edges.length - incoming}</dd></div></dl>
+  return <div className="reading-graph-detail">{node.kind === 'topic' && <a className="reading-graph-open" href={topicHref(node.endpoint?.id ?? node.key)}>{node.thinker?'Open thinker profile':'Open topic home'}<ArrowRight size={15} aria-hidden="true" /></a>}<div className="graph-detail-identity">{node.portrait && <img className="graph-thinker-portrait" src={node.portrait} alt={'Portrait of '+node.title}/>}<div><span className="reading-graph-kicker">{node.thinker ? 'Author or thinker' : node.tag ? 'Source tag' : node.writingId && !node.source ? 'Writing draft' : node.kind === 'source' ? 'Original source' : 'Saved topic'}</span><h3 tabIndex={-1} ref={headingRef}>{node.title}</h3></div></div>{node.thinker && <ThinkerGraphDetails key={node.key} node={node} model={model} edges={edges} onSelect={onSelect}/>}<dl className="reading-graph-counts"><div><dt>Neighbors</dt><dd>{model.adjacent.get(node.key)?.size ?? 0}</dd></div><div><dt>Backlinks</dt><dd>{incoming}</dd></div><div><dt>Links out</dt><dd>{edges.length - incoming}</dd></div></dl>
     {node.writingId && <a className="reading-graph-open" href={'#/write?doc=' + encodeURIComponent(node.writingId)}>Open writing <ArrowRight size={15} /></a>}
     {edges.some(edge => edge.passage) && <section className="topic-passage-list"><h4>Linked passages</h4>{edges.filter(edge => edge.passage && edge.writingId).slice(0, 10).map(edge => <article key={edge.id}><a href={passageHref(edge.writingId!, edge.passage!.id, edge.passage!.part)}>{edge.label} · {model.byKey.get(edge.from)?.title}</a><blockquote>{edge.passage!.text}</blockquote><small>{new Date(edge.passage!.updatedAt).toLocaleString()}</small></article>)}</section>}
     {node.source && <><a className="reading-graph-open" href={`#/library?source=${encodeURIComponent(node.source.id)}`} onClick={(event) => { if (!useKnowledge.getState().sources.some((source) => source.id === node.source!.id && !source.excluded && !source.deleted)) event.preventDefault() }}>Open original source<ArrowRight size={16} aria-hidden="true" /></a>{thumbnail && <GraphThumbnail blobId={thumbnail} radius={0} clipId="" />}<div className="reading-graph-source-actions"><button type="button" disabled={disabled} onClick={() => void run(() => createWritingFromSource(node.source!.id), 'Writing draft opened.').then((doc) => { if (doc) location.hash = `#/write?doc=${encodeURIComponent(doc.id)}` })}>{node.source.externalId?.startsWith('writing:') ? 'Edit document' : 'Write from this source'}<ArrowRight size={14} aria-hidden="true" /></button><a href={`#/library?source=${encodeURIComponent(node.source.id)}&tab=highlights`}>{annotations} {annotations === 1 ? 'highlight' : 'highlights'}</a></div>{preview && <div className="reading-graph-excerpt"><h4>From the original</h4><p className="reading-graph-preview">{preview.slice(0, expandedPreview ? 1600 : 300)}{preview.length > (expandedPreview ? 1600 : 300) ? '…' : ''}</p>{preview.length > 300 && <button type="button" className="reading-graph-excerpt-toggle" aria-expanded={expandedPreview} onClick={() => setExpandedPreview((value) => !value)}>{expandedPreview ? 'Less' : 'Read more of the excerpt'}</button>}</div>}<details className="reading-graph-assignment"><summary>Assigned topics{chosen.length ? ` · ${chosen.length}` : ''}</summary>{chosen.length > 0 && <p className="reading-graph-assigned-names">{topics.filter((topic) => chosen.includes(topic.id)).map((topic) => topic.name).join(' · ')}</p>}{topics.length ? <><label>Find topics<input aria-label="Find topics to assign" value={topicFilter} onChange={(event) => setTopicFilter(event.target.value)} autoComplete="off" /></label><div className="reading-graph-topic-choices">{matchingTopics.slice(0, 60).map((topic) => <label key={topic.id}><input type="checkbox" checked={chosen.includes(topic.id)} disabled={disabled} onChange={(event) => { const next = event.target.checked ? [...chosen, topic.id] : chosen.filter((id) => id !== topic.id); void run(() => assignTopics(node.source!.id, next), 'Topic membership saved.') }} />{topic.name}</label>)}</div>{matchingTopics.length > 60 && <p>Showing 60 topics. Refine the name to find another.</p>}</> : <p>Create a topic below to organize this source.</p>}</details></>}

@@ -6,7 +6,7 @@ import {useReading} from './store.ts'
 import {resolveTopics,topicHref} from './topics.ts'
 import type {GraphEdge,GraphModel,GraphNode} from './graphModel.ts'
 
-export function ThinkerGraphDetails({node,model,edges}:{node:GraphNode;model:GraphModel;edges:GraphEdge[]}) {
+export function ThinkerGraphDetails({node,model,edges,onSelect}:{node:GraphNode;model:GraphModel;edges:GraphEdge[];onSelect:(key:string)=>void}) {
   const {sources,writings}=usePersonalLibrary(), reading=useReading(), books=useBookshelf(s=>s.books)
   const [limit,setLimit]=useState(5)
   const excerpts=useMemo(()=>{
@@ -20,7 +20,7 @@ export function ThinkerGraphDetails({node,model,edges}:{node:GraphNode;model:Gra
   return <div className="graph-thinker-details">
     {links.length>0 && <section aria-label="Thinker relationships"><h4>Relationships</h4>{links.map(edge=>{
       const other=model.byKey.get(edge.from===node.key?edge.to:edge.from)!
-      return <a key={edge.id} href={topicHref(other.endpoint!.id)}><strong>{other.title}</strong><span>{edge.relationship}</span></a>
+      return <div key={edge.id} className="graph-relationship-row"><button onClick={()=>onSelect(other.key)} aria-label={'Explore '+other.title+'’s connections'}><strong>{other.title}</strong><span>{edge.relationship}</span></button><a href={topicHref(other.endpoint!.id)} aria-label={'Open '+other.title+'’s profile'}>Profile ↗</a></div>
     })}</section>}
     {passages.length>0 && <section aria-label="Mentioned passages"><h4>Mentioned passages</h4>{passages.slice(0,limit).map(p=><a key={p.href} href={p.href}><small>{p.title}</small><span>{p.text}</span></a>)}
       {passages.length>limit && <button onClick={()=>setLimit(limit+5)}>Show more passages</button>}</section>}
