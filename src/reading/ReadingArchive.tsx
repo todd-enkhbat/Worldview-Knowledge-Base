@@ -4,7 +4,7 @@ import { FolderIcon, FolderPageHeader } from './FolderPage.tsx'
 import { folderHref, folderTrail } from './hierarchy.ts'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowLeft, ArrowUpRight, CaretDown, BookOpen, Books, Browser, Check, FileText, FolderSimple, Highlighter, List, MagnifyingGlass, NotePencil, PencilSimple, Trash, Plus, SquaresFour, Star, Tag } from '@phosphor-icons/react'
-import { usePersonalLibrary } from './personalLibrary.ts'
+import { usePersonalLibrary, writingFilingItem } from './personalLibrary.ts'
 import { bookHref } from '../bookshelf/model.ts'
 import { writingPassages } from '../writing/concepts.ts'
 import { useBookshelfCover } from '../bookshelf/useCover.ts'
@@ -117,7 +117,7 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
       const linkedSourceId = writing.basedOnSourceId ?? writing.sourceId
       const sourceRow = linkedSourceId ? sourceRows.get(linkedSourceId) : undefined
       const id = sourceRow?.id ?? 'writing:' + writing.id
-      const item = bySource.get(id)
+      const item = writingFilingItem(bySource, writing)
       const edition = writing.bookEditionId ? editions.get(writing.bookEditionId) : undefined
       if (edition) bookNoteCounts.set(edition.id, (bookNoteCounts.get(edition.id) ?? 0) + 1)
       const conceptIds = [...new Set([...(writing.topicIds ?? []), ...writingPassages(writing.content).map(passage => passage.topicId)])]
@@ -185,10 +185,8 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
   }
   function chooseFilter(next: Filter) { setFilter(next); setFolder(null); setTopic(''); setSelection(new Set()); setSelecting(false) }
   async function newFolder() {
-    const siblings = new Set(reading.folders.filter(entry => !entry.deletedAt && entry.parentId === folder).map(entry => entry.name))
-    let name = 'New folder', suffix = 2
-    while (siblings.has(name)) name = 'New folder ' + suffix++
-    const saved = await createFolder(name, folder)
+    const saved = await createFolder(null, folder)
+    setQuery(''); setFilter('all'); setTopic('')
     setFolder(saved.id)
   }
   async function newNote() {
@@ -216,7 +214,7 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
       setFileChange(null)
     })
   }
-  const eligible = (entry: FileEntry) => entry.book ? entry.id : entry.source?.id ?? (entry.writingId ? `writing:${entry.writingId}` : null)
+  const eligible = (entry: FileEntry) => entry.book ? entry.id : entry.item?.sourceId ?? entry.source?.id ?? (entry.writingId ? `writing:${entry.writingId}` : null)
   function toggleSelected(id: string) { setSelection((prior) => { const next = new Set(prior); if (next.has(id)) next.delete(id); else if (next.size < 500) next.add(id); return next }) }
   async function bulk(patch: Parameters<typeof bulkUpdateReadingItems>[1]) { await perform(async () => { await bulkUpdateReadingItems([...selection], patch); setSelection(new Set()) }) }
   const folderDrop = (folderId: string | null) => ({
@@ -230,13 +228,14 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
     <header className="reading-archive-top">
       <div><h2>{currentFolder ? 'Inside this page' : 'My library'}</h2><p>{currentFolder ? 'Pages, notes, and files at this level.' : 'Your notes, saved books, and imported files.'}</p></div>
       <div className="reading-archive-actions">
-        <button type="button" className="knowledge-button is-primary" disabled={!writer || busy} onClick={() => void perform(newNote)}><Plus size={16} />New file</button><details className="personal-library-add" ref={addMenu} onKeyDown={escapeDisclosure} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}>
+        <button type="button" className="knowledge-button is-primary" disabled={!writer || busy} onClick={() => void perform(newNote)}><Plus size={16} />New file</button>
+        <button type="button" className="knowledge-button" disabled={!writer || busy} onClick={() => void perform(newFolder)}><FolderSimple size={16} />New folder</button>
+        <details className="personal-library-add" ref={addMenu} onKeyDown={escapeDisclosure} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}>
           <summary className="knowledge-button">New <CaretDown size={14} aria-hidden="true" /></summary>
           <div>
             <button type="button" className="knowledge-button" disabled={!writer || busy} onClick={() => { closeAddMenu(); void perform(newNote) }}>New note</button>
             <a className="knowledge-button" href="#/bookshelf?new=1" onClick={closeAddMenu}>Add book</a>
             <button type="button" className="knowledge-button" disabled={!writer} onClick={() => { closeAddMenu(); setError(''); setModal('article') }}>Save article</button>
-            <button type="button" className="knowledge-button" disabled={!writer} onClick={() => { closeAddMenu(); void perform(newFolder) }}>New folder</button>
             {importAction}
           </div>
         </details>

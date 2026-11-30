@@ -46,7 +46,7 @@ export async function initializeWriting(): Promise<void> {
   }
   await refreshWriting()
 }
-function mutate<T>(change: (snapshot: WritingSnapshot, corpus: KnowledgeSnapshot, scope: Scope) => T | Promise<T>): Promise<T> {
+function mutate<T>(change: (snapshot: WritingSnapshot, corpus: KnowledgeSnapshot, scope: Scope) => T | Promise<T>, needsCorpus = true): Promise<T> {
   if (!isRepoReady()) return Promise.reject(new Error('Open a workspace before saving your writing.'))
   const initialization = initializeWriting(); void initialization.catch(() => {})
   const requested = { store: getStore(), epoch, generation: getWorldGeneration() }
@@ -57,7 +57,7 @@ function mutate<T>(change: (snapshot: WritingSnapshot, corpus: KnowledgeSnapshot
     if (useRepoStatus.getState().interruptedImport) throw new Error('Finish restore recovery before changing your writing.')
     useWriting.setState({ busy: true, error: null })
     try {
-      const [snapshot, corpus] = await Promise.all([requested.store.getKv(WRITING_KV).then(decodeWriting), requested.store.getKv<KnowledgeSnapshot>('knowledge.v1')])
+      const [snapshot, corpus] = await Promise.all([requested.store.getKv(WRITING_KV).then(decodeWriting), needsCorpus ? requested.store.getKv<KnowledgeSnapshot>('knowledge.v1') : undefined])
       if (!current(requested)) throw changed()
       const before = JSON.stringify(snapshot), expected = snapshot.revision
       const result = await change(snapshot, corpus ?? emptyCorpus(), requested)
@@ -122,7 +122,7 @@ export function createWritingDocument(input: CreateWritingInput = {}, draftId?: 
     if (doc.bookEditionId) await ensureBook(scope, doc.bookEditionId)
     if (doc.basedOnSourceId) { const source = corpus.sources.find((entry) => entry.id === doc.basedOnSourceId && !entry.deleted); if (!source) throw new Error('This source is no longer available to copy.'); doc.baseVersionId = source.currentVersionId }
     snapshot.docs.push(doc); return doc
-  })
+  }, !!input.basedOnSourceId)
 }
 export const conceptNoteId = (topicId: string) => 'concept-note:' + topicId
 
@@ -157,7 +157,7 @@ export function updateWritingDocument(id: string, patch: WritingDocumentPatch, o
       if (fields.length) (snapshot.edits ??= []).push({ documentId: id, at: next.updatedAt, fields })
     }
     Object.assign(original, next); return original
-  })
+  }, false)
 }
 export function archiveWritingDocument(id: string, archived = true): Promise<WritingDocument> { return mutate(async (snapshot, _corpus, scope) => { const doc = documentOf(snapshot, id); if (archived && !doc.archivedAt) await retainWritingRevision(doc, { ...scope, kind: 'automatic', label: 'Before moving to Trash' }); doc.archivedAt = archived ? Date.now() : null; return doc }) }
 export function saveWritingSnapshot(id: string, label: string) { return mutate(async (snapshot, _corpus, scope) => retainWritingRevision(documentOf(snapshot, id), { ...scope, kind: 'named', label })) }

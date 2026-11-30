@@ -24,6 +24,27 @@ it('keeps mixed page types through deep nesting, reload, and moves without cycle
   expect(folderTrail(useReading.getState().folders, parent)).toHaveLength(3)
   expect(useReading.getState().folders.at(-1)?.description).toBe('A nested concept page.')
 })
+it('creates distinct folders, edits descriptions, and files a blank document without fetching the corpus', async () => {
+  const store = await open()
+  const read = store.getKv.bind(store)
+  store.getKv = async <T>(key: string) => {
+    if (key === 'knowledge.v1') throw new Error('Corpus unavailable')
+    return read<T>(key)
+  }
+  await createFolder('NEW_folder')
+  const [first, second] = await Promise.all([createFolder(null, null), createFolder(null, null)])
+  expect([first.name, second.name]).toEqual(['New folder 2', 'New folder 3'])
+  const { createWritingDocument, updateWritingDocument } = await import('../../src/writing/store.ts')
+  const { bulkUpdateReadingItems } = await import('../../src/reading/store.ts')
+  const file = await createWritingDocument()
+  await bulkUpdateReadingItems(['writing:' + file.id], {folderId: second.id})
+  await updateWritingDocument(file.id, { title: 'My notes' })
+  await updateFolder(second.id, {description: 'First paragraph.\n\nSecond paragraph.'})
+  resetReading(); await initializeReading()
+  expect(useReading.getState().folders.find(folder => folder.id === second.id)?.description).toBe('First paragraph.\n\nSecond paragraph.')
+  expect(useReading.getState().items.find(item => item.sourceId === 'writing:' + file.id)?.folderId).toBe(second.id)
+})
+
 it('rejects invalid appearance and same-level name collisions atomically', async () => {
   const store = await open(), first = await createFolder('Books'), other = await createFolder('Elsewhere'), child = await createFolder('Books', other.id)
   const before = await store.getKv('reading.v1')

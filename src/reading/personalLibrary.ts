@@ -22,6 +22,11 @@ export function hasWriting(doc: WritingDocument) {
   return !!words && words !== plainTextFromWriting(writingTemplate(doc.format)).trim()
 }
 
+export function writingFilingItem(items: Map<string, ReadingItem>, doc: WritingDocument) {
+  const sourceId = doc.basedOnSourceId ?? doc.sourceId
+  return (sourceId ? items.get(sourceId) : undefined) ?? items.get('writing:' + doc.id)
+}
+
 export function personalLibrary(allSources: KnowledgeSource[], allNodes: Map<string, NodeRecord>, documents: WritingDocument[], items: ReadingItem[]) {
   const visibility = new Map(items.map(item => [item.sourceId, item.libraryVisible]))
   const sources: KnowledgeSource[] = [], earlierSources: KnowledgeSource[] = []

@@ -53,7 +53,7 @@ export async function initializeReading(): Promise<void> {
   await refreshReading()
 }
 
-function mutate<T>(change: (snapshot: ReadingSnapshot, corpus: KnowledgeSnapshot) => T): Promise<T> {
+function mutate<T>(change: (snapshot: ReadingSnapshot, corpus: KnowledgeSnapshot) => T, needsCorpus = true): Promise<T> {
   if (!isRepoReady()) return Promise.reject(new Error('Open a workspace before changing reading data.'))
   const initialization = initializeReading()
   void initialization.catch(() => {})
@@ -66,7 +66,7 @@ function mutate<T>(change: (snapshot: ReadingSnapshot, corpus: KnowledgeSnapshot
     if (useRepoStatus.getState().interruptedImport) throw new Error('Finish restore recovery before changing reading data.')
     useReading.setState({ busy: true, error: null })
     try {
-      const [snapshot, corpus] = await Promise.all([requestedStore.getKv(READING_KV).then(decodeReading), requestedStore.getKv<KnowledgeSnapshot>('knowledge.v1')])
+      const [snapshot, corpus] = await Promise.all([requestedStore.getKv(READING_KV).then(decodeReading), needsCorpus ? requestedStore.getKv<KnowledgeSnapshot>('knowledge.v1') : undefined])
       if (!current(active)) throw changed()
       const expected = snapshot.revision
       const before = JSON.stringify(snapshot)
@@ -96,16 +96,21 @@ function folderOf(snapshot: ReadingSnapshot, id: string) { const item = snapshot
 function topicOf(snapshot: ReadingSnapshot, id: string) { const item = snapshot.topics.find((entry) => entry.id === id); if (!item) throw new Error('This topic is no longer available.'); return item }
 const normalized = (value: string) => value.normalize('NFKC').trim().toLocaleLowerCase().replace(/[-_\s]+/g, ' ')
 
-export function createFolder(name: string, parentId: string | null = null, details: Partial<Pick<ReadingFolder, 'kind' | 'typeLabel' | 'description' | 'icon' | 'iconAssetId' | 'coverAssetId' | 'coverPreset' | 'coverPosition'>> = {}) {
+export function createFolder(name: string | null, parentId: string | null = null, details: Partial<Pick<ReadingFolder, 'kind' | 'typeLabel' | 'description' | 'icon' | 'iconAssetId' | 'coverAssetId' | 'coverPreset' | 'coverPosition'>> = {}) {
   return mutate((snapshot) => {
-    const clean = readingName(name)
+    let label = name ?? 'New folder'
+    if (name === null) {
+      const siblings = new Set(snapshot.folders.filter(folder => !folder.deletedAt && folder.parentId === parentId).map(folder => normalized(folder.name)))
+      for (let suffix = 2; siblings.has(normalized(label)); suffix++) label = 'New folder ' + suffix
+    }
+    const clean = readingName(label)
     if (parentId) folderOf(snapshot, parentId)
     const existing = snapshot.folders.find((entry) => entry.deletedAt == null && entry.parentId === parentId && normalized(entry.name) === normalized(clean))
     if (existing) return existing
     const folder: ReadingFolder = { ...details, id: crypto.randomUUID(), name: clean, parentId, createdAt: Date.now(), deletedAt: null }
     if (folder.kind === 'concept') { folder.linkedTopicId = folder.id; snapshot.topics.push({ id: folder.id, name: folder.name, createdAt: folder.createdAt }) }
     snapshot.folders.push(folder); return folder
-  })
+  }, false)
 }
 export function renameFolder(id: string, name: string) {
   return mutate((snapshot) => { const folder = folderOf(snapshot, id), clean = readingName(name); if (snapshot.folders.some((entry) => entry.id !== id && entry.deletedAt == null && entry.parentId === folder.parentId && normalized(entry.name) === normalized(clean))) throw new Error('A folder with this name already exists here.'); folder.name = clean; return folder })
@@ -128,7 +133,7 @@ export function updateFolder(id: string, patch: Partial<Omit<ReadingFolder, 'id'
       for (const item of snapshot.items) if (folderTrail(snapshot.folders, item.folderId).some(entry => entry.id === folder.id)) item.topicIds = [...new Set([...item.topicIds, folder.linkedTopicId])]
     }
     return folder
-  })
+  }, false)
 }
 export function deleteFolder(id: string): Promise<void> {
   return mutate((snapshot) => { const folder = folderOf(snapshot, id); const siblings = snapshot.folders.filter(entry => !entry.deletedAt && entry.id !== id && entry.parentId === folder.parentId); if (snapshot.folders.some(child => !child.deletedAt && child.parentId === id && siblings.some(sibling => normalized(sibling.name) === normalized(child.name)))) throw new Error('A child page has the same name as a page in the parent folder. Rename or move that child before removing this page.'); for (const entry of snapshot.items) if (entry.folderId === id) entry.folderId = folder.parentId; for (const child of snapshot.folders) if (child.parentId === id) child.parentId = folder.parentId; folder.deletedAt = Date.now() })
@@ -146,7 +151,7 @@ export function bulkUpdateReadingItems(sourceIds: string[], patch: ReadingItemPa
     }
     if (options.addTopicId) topicOf(snapshot, options.addTopicId)
     return ids.map((id) => applyReadingItem(snapshot, id, { ...patch, ...(options.addTopicId ? { topicIds: [...new Set([...(snapshot.items.find((item) => item.sourceId === id)?.topicIds ?? []), options.addTopicId])] } : {}) }))
-  })
+  }, sourceIds.some(id => !id.startsWith('writing:') && !id.startsWith('book:')))
 }
 export function saveReadingView(input: Omit<ReadingSavedView, 'id' | 'createdAt'>) {
   return mutate((snapshot) => {
