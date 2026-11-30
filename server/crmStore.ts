@@ -227,7 +227,7 @@ export class SqliteCrmStore {
     const companies = new Map((this.world.db.prepare("SELECT id,json_extract(body,'$.name') AS name FROM crm_rows WHERE collection='companies' AND archived=0").all() as SqlRow[]).map(row => [String(row.id), String(row.name)]))
     // Extract the search fields in SQLite; imported originals and source payloads never enter this response.
     const people = this.world.db.prepare(`SELECT json_object('id',id,'fullName',json_extract(body,'$.fullName'),'firstName',json_extract(body,'$.firstName'),'lastName',json_extract(body,'$.lastName'),'emails',json_extract(body,'$.emails'),'jobTitle',json_extract(body,'$.jobTitle'),'avatarAssetId',json_extract(body,'$.avatarAssetId'),'companyIds',json_extract(body,'$.companyIds'),'organizationNames',json((SELECT json_group_array(json_extract(role.value,'$.organization')) FROM json_each(body,'$.affiliations') role))) AS body FROM crm_rows WHERE collection='people' AND archived=0 AND json_extract(body,'$.mergedIntoId') IS NULL`).all() as SqlRow[]
-    return { revision: this.revision(), rows: people.map(row => {
+    return { revision: this.revision(), companies: [...companies].map(([id,name]) => ({id,name})), rows: people.map(row => {
       const person = readBody<CrmPerson & { organizationNames: string[] }>(row)!
       return { id: person.id, fullName: person.fullName, firstName: person.firstName, lastName: person.lastName, emails: person.emails, jobTitle: person.jobTitle, avatarAssetId: person.avatarAssetId, companyNames: unique([...(person.companyIds ?? []).flatMap(id => companies.get(id) ?? []), ...(person.organizationNames ?? []).filter(Boolean)]) }
     }) }

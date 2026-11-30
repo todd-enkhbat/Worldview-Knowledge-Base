@@ -1,6 +1,6 @@
 import { crmMentionHref } from './crmMentionModel.ts'
 import { WritingFileView } from './WritingFileView.tsx'
-import { CrmMention } from './crmMentionExtension.ts'
+import { CrmMention, CrmCompanyMention } from './crmMentionExtension.ts'
 import { parseSketchData } from './sketch.ts'
 import { WritingSketch } from './sketchExtension.tsx'
 import { savedQuote } from './quoteLink.ts'
@@ -61,14 +61,16 @@ export function sanitizeWritingPasteHTML(html: string): string {
     const sketch = element.tagName === 'FIGURE' ? parseSketchData(element.getAttribute('data-writing-sketch')) : null
     const href = element.tagName === 'A' ? element.getAttribute('href') : null
     const thinkerId = element.tagName === 'A' ? element.getAttribute('data-writing-thinker') : null
-    const personId = element.tagName === 'A' ? element.getAttribute('data-crm-person') : null
+    const company = element.hasAttribute("data-crm-company")
+    const mentionAttribute = company ? "data-crm-company" : "data-crm-person"
+    const personId = element.tagName === 'A' ? element.getAttribute(mentionAttribute) : null
     const colspan = ['TD', 'TH'].includes(element.tagName) ? element.getAttribute('colspan') : null
     const rowspan = ['TD', 'TH'].includes(element.tagName) ? element.getAttribute('rowspan') : null
     const start = element.tagName === 'OL' ? element.getAttribute('start') : null
     const language = element.tagName === 'CODE' ? /(?:^|\s)language-([\w-]{1,80})(?:\s|$)/.exec(element.className)?.[1] : null
     for (const attribute of [...element.attributes]) element.removeAttribute(attribute.name)
     if (thinkerId && thinkerId.length <= 1000 && ![...thinkerId].some(char => char.charCodeAt(0) < 32)) element.setAttribute('data-writing-thinker', thinkerId)
-    if (personId && personId.length <= 1000 && ![...personId].some(char => char.charCodeAt(0) < 32)) { element.setAttribute('data-crm-person', personId); element.setAttribute('href', crmMentionHref(personId)) }
+    if (personId && personId.length <= 1000 && ![...personId].some(char => char.charCodeAt(0) < 32)) { element.setAttribute(mentionAttribute, personId); element.setAttribute('href', crmMentionHref(personId,company)) }
     if (sketch) element.setAttribute('data-writing-sketch', JSON.stringify(sketch))
     if (safeStyles.length) element.setAttribute('style', safeStyles.join(';'))
     if (href && safeWritingLink(href)) { element.setAttribute('href', href); element.setAttribute('rel', 'noopener noreferrer'); element.setAttribute('target', '_blank') }
@@ -120,6 +122,11 @@ const WritingSourceLink = Mark.create({
     function open(event: MouseEvent | KeyboardEvent, editable: boolean) {
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
       if (!link || event.defaultPrevented || event instanceof MouseEvent && event.button !== 0) return false
+      if (link.dataset.crmCompany) {
+        event.preventDefault()
+        location.hash = crmMentionHref(link.dataset.crmCompany,true)
+        return true
+      }
       if (link.dataset.vaultTarget) {
         event.preventDefault()
         location.hash = '#/library?source=' + encodeURIComponent(link.dataset.vaultTarget)
@@ -169,7 +176,7 @@ export function writingExtensions(options: { topics?: () => ConceptTerm[]; place
     Highlight.configure({ multicolor: true }),
     Placeholder.configure({ placeholder: options.placeholder ?? 'Begin with a thought…', showOnlyCurrent: false }),
     TableKit.configure({ table: { resizable: true, cellMinWidth: 60, renderWrapper: true } }),
-    WritingSketch, WritingSourceLink, WritingFile, WritingMedia, WritingEmbed, WritingCitation, CrmMention, WritingTopicLink, WritingFootnote, ReadOnlyGate,
+    WritingSketch, WritingSourceLink, WritingFile, WritingMedia, WritingEmbed, WritingCitation, CrmMention, CrmCompanyMention, WritingTopicLink, WritingFootnote, ReadOnlyGate,
     Extension.create({ name: 'writingTopicInput', addInputRules() { return [new InputRule({ find: /\[\[([^\]\n]{1,100})\]\]$/, handler: ({ state, range, match }) => { if (state.selection.$from.parent.type.spec.code) return null; const label = String(match[1]).normalize('NFKC').trim().toLocaleLowerCase(); const topic = options.topics?.().find((entry) => [entry.label, ...(entry.aliases ?? [])].some(name => name.normalize('NFKC').trim().toLocaleLowerCase() === label)); if (!topic) return null; state.tr.replaceWith(range.from, range.to, state.schema.nodes.writingTopicLink.create({ topicId: topic.id, label: topic.label })); } })] } }),
   ]
 }

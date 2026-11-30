@@ -135,15 +135,16 @@ export async function discoverThinkerPortrait(name: unknown, request: typeof fet
   const { entities } = await wikidata<{entities:Record<string,WikidataEntity>}>({action:'wbgetentities',ids:hits[0].id,props:'claims'},request)
   const entity = entities[hits[0].id]
   if (!entity || !entityIds(entity,'P31').includes('Q5')) return null
+  const profile = {wikidataId:hits[0].id, description:(hits[0].description ?? '').slice(0,500)}
   const file = values(entity,'P18').find(f=>typeof f==='string' && /\.(jpe?g|png|webp)$/i.test(f))
-  if (typeof file !== 'string' || /[/\\]/.test(file)) return null
+  if (typeof file !== 'string' || /[/\\]/.test(file)) return profile
   const filename = file.replaceAll(' ','_')
   const {createHash} = await import('node:crypto')
   const hash = createHash('md5').update(filename).digest('hex')
   const encoded = encodeURIComponent(filename)
   const url = 'https://upload.wikimedia.org/wikipedia/commons/thumb/'+hash[0]+'/'+hash.slice(0,2)+'/'+encoded+'/250px-'+encoded
   const response = await request(url,{redirect:'error',signal:AbortSignal.timeout(12000),headers:{'user-agent':'Worldview portrait lookup/1.0'}})
-  if (response.status===404) return null
+  if (response.status===404) return profile
   if (!response.ok || !response.body) throw Error('Portrait lookup unavailable.')
   const reader=response.body.getReader(), chunks: Uint8Array[]=[]
   let size=0
@@ -156,5 +157,5 @@ export async function discoverThinkerPortrait(name: unknown, request: typeof fet
   }
   const sharp=(await import('sharp')).default
   const bytes=await sharp(Buffer.concat(chunks),{limitInputPixels:12000000}).resize(250,250,{fit:'cover',position:'attention'}).webp({quality:82}).toBuffer()
-  return {portrait:'data:image/webp;base64,'+bytes.toString('base64'),source:'https://commons.wikimedia.org/wiki/File:'+encoded}
+  return {...profile,portrait:'data:image/webp;base64,'+bytes.toString('base64'),source:'https://commons.wikimedia.org/wiki/File:'+encoded}
 }

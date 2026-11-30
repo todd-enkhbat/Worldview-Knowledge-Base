@@ -237,10 +237,15 @@ export function saveProfileEntry(name: string, input: { body: string; mentions?:
   })
 }
 
-export function saveThinkerPortrait(name: string, portrait?: string, source?: string) {
+export function saveThinkerPortrait(name: string, portrait?: string, source?: string, publicProfile?: {wikidataId:string;description:string}) {
   return mutate(snapshot => {
     const topic = resolveReadingTopic(snapshot, name)
     topic.thinker = true
+    if (publicProfile) {
+      topic.wikidataId = publicProfile.wikidataId
+      topic.publicDescription = publicProfile.description
+      if (!portrait) return
+    }
     if (source && (topic.portrait || topic.skipPortraitLookup)) return
     topic.skipPortraitLookup = !portrait
     if (source) topic.portraitSource = source

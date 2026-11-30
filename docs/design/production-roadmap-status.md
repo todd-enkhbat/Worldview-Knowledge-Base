@@ -22,6 +22,8 @@ The installed Design Review bookshelf changed a card to Reading by keyboard at 3
 
 Reader’s current-company card was checked in Chrome at 320 and 480 px with two equivalent Thinking Machines Lab titles and a separate Board Member role. It showed the expanded executive title once, retained Board Member, and opened the row menu with Enter. A SQLite regression test verified editing, removal and undo across both equivalent entries while preserving a former role and an interim role. The CRM suites passed all 433 tests.
 
+In the installed Design Review app, a saved @company mention reopened its CRM company. The deep-red mention was checked at 320 and 1280 px. Importing Thomas More.md created a thinker profile with a portrait and a Stanford Encyclopedia of Philosophy reference. Saving Utopia on the shelf linked a plain-text mention to the original note. Its graph node opened the thinker profile. On the disposable workspace, live Wikimedia lookup also found portraits for Ludwig Boltzmann, James Clerk Maxwell, Virginia Woolf and Simone de Beauvoir. Evidence is in `data/design-review/run-S13LDy`.
+
 | Evidence | Meaning | Items |
 | --- | --- | ---: |
 | Observed in package | The release app, its packaged web/runtime files, or the installed Dia Reader exercised the stated behavior on a disposable workspace. | 37 |

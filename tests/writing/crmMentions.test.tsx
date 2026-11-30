@@ -61,7 +61,7 @@ it('preserves stable CRM mentions when copying rich content between documents', 
 it('filters each keystroke locally without refetching and shows a clear no-match result', async () => {
   await wait(() => mocks.get.mock.calls.length === 1)
   await act(async () => { editor.commands.insertContent('@rohan') })
-  await wait(() => !!document.querySelector('.writing-crm-picker [role="status"]')?.textContent?.includes('No saved contact'))
+  await wait(() => !!document.querySelector('.writing-crm-picker [role="status"]')?.textContent?.includes('No person or company'))
   expect(document.querySelector('.writing-crm-picker')?.textContent).not.toContain('Finding people')
   await act(async () => { editor.commands.selectAll(); editor.commands.insertContent('@Todd') })
   await wait(() => !!document.querySelector('[role="option"]'))
@@ -90,4 +90,16 @@ it('shows the saved CRM portrait in mention suggestions and falls back when it f
   await act(async () => { document.querySelector('.writing-crm-picker img')!.dispatchEvent(new Event('error')) })
   expect(document.querySelector('.writing-crm-picker img')).toBeNull()
   expect(document.querySelector('.writing-crm-picker .crm-avatar')?.textContent).toBe('RA')
+})
+
+it('inserts a company independently of people, including after rich paste', async () => {
+  mocks.get.mockResolvedValue({rows:[],companies:[{id:'lab',name:'Thinking Machines Lab'}]})
+  await act(async () => { window.dispatchEvent(new Event('worldview:crm-changed')); editor.commands.insertContent('@Thinking') })
+  await wait(()=>!!document.querySelector('[role=option]'))
+  await act(async()=>{ editor.view.dom.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})) })
+  const content=validateWritingContent(normalizedWritingJSON(editor.getJSON()))
+  expect([...mentionedPeople(content)]).toEqual([])
+  expect(plainTextFromWriting(content)).toBe('@Thinking Machines Lab ')
+  await act(async()=>{editor.commands.setContent(sanitizeWritingPasteHTML(editor.getHTML()))})
+  expect(host.querySelector('.writing-company-mention')?.getAttribute('href')).toBe('#/people?tab=companies&company=lab')
 })

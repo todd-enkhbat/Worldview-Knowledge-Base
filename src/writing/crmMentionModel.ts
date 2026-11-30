@@ -1,5 +1,5 @@
 import type { WritingNode } from './types.ts'
-export const crmMentionHref = (id: string) => '#/people?person=' + encodeURIComponent(id)
+export const crmMentionHref = (id: string, company = false) => (company ? '#/people?tab=companies&company=' : '#/people?person=') + encodeURIComponent(id)
 export function mentionedPeople(content: WritingNode): Set<string> {
   const ids = new Set<string>(), stack = [content]
   let count = 0

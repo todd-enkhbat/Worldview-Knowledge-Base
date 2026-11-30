@@ -1,4 +1,4 @@
-export interface MentionPerson { id: string; fullName: string; firstName: string; lastName: string; emails: string[]; jobTitle: string; companyNames?: string[]; avatarAssetId?: string | null }
+export interface MentionPerson { company?: boolean; id: string; fullName: string; firstName: string; lastName: string; emails: string[]; jobTitle: string; companyNames?: string[]; avatarAssetId?: string | null }
 export const mentionName = (person: MentionPerson) => person.fullName.trim() || [person.firstName, person.lastName].filter(Boolean).join(' ') || person.emails[0] || 'Unnamed contact'
 const fold = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase().replace(/[^\p{L}\p{N}@.]+/gu, ' ').trim()
 function nearby(a: string, b: string) {

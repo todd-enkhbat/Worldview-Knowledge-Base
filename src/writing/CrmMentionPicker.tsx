@@ -44,7 +44,7 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
       finally { inserting.current = false }
       return
     }
-    editor.chain().focus().insertContentAt({ from: range.from, to: range.to }, [{ type: 'crmMention', attrs: { personId: person.id, label: mentionName(person).slice(0, 300) } }, { type: 'text', text: ' ' }]).run()
+    editor.chain().focus().insertContentAt({ from: range.from, to: range.to }, [{ type: person.company ? 'crmCompanyMention' : 'crmMention', attrs: { [person.company ? 'companyId' : 'personId']: person.id, label: mentionName(person).slice(0, 300) } }, { type: 'text', text: ' ' }]).run()
     setQuery(null)
   }
   const insertRef = useRef(insert); insertRef.current = insert
@@ -84,9 +84,9 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
     let timedOut = false, alive = true
     setLoading(true); setMessage('')
     const timeout = setTimeout(() => { if (!alive) return; timedOut = true; controller.abort(); setLoading(false); setMessage('Contact search took too long. Retry to reconnect.') }, 4000)
-    void crmGet<{ rows: MentionPerson[] }>('mention-people', { signal: controller.signal }).then(page => {
+    void crmGet<{ rows: MentionPerson[]; companies?: {id:string;name:string}[] }>('mention-people', { signal: controller.signal }).then(page => {
       if (!alive || controller.signal.aborted) return
-      setIndex(page.rows); setLoading(false)
+      setIndex([...page.rows,...(page.companies ?? []).map(c=>({id:c.id,company:true,fullName:c.name,firstName:"",lastName:"",emails:[],jobTitle:"Company"}))]); setLoading(false)
     }).catch(error => { if (alive && (!controller.signal.aborted || timedOut)) { setLoading(false); setMessage(timedOut ? 'Contact search took too long. Retry to reconnect.' : error instanceof Error ? error.message : 'CRM is unavailable.') } }).finally(() => clearTimeout(timeout))
     return () => { alive = false; clearTimeout(timeout); controller.abort() }
   }, [reload])
@@ -111,7 +111,7 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
     }
   }, [editor, query])
   if (!query) return null
-  return createPortal(<div className="writing-crm-picker" style={{ top: position.top, left: position.left }} onMouseDown={event => event.preventDefault()}><header>{query.thinker ? 'Authors & thinkers' : 'People in your CRM'} <small>↑ ↓ · Enter · Esc</small></header><div id={id} role="listbox" aria-label={query.thinker ? 'Mention an author or thinker' : 'Mention a CRM contact'}>{people.map((person, index) => <button type="button" role="option" aria-selected={selected === index} id={`${id}-${index}`} key={person.id} onMouseEnter={() => { live.current.selected = index; setSelected(index) }} onClick={() => insert(person)}>{query.thinker ? <ThinkerIcon name={person.fullName} /> : <CrmAvatar name={mentionName(person)} assetId={person.avatarAssetId} size={32} />}<span><strong>{mentionName(person)}</strong><small>{person.jobTitle || person.emails[0] || 'CRM contact'}</small></span></button>)}</div>{!query.thinker && loading && !people.length && <p role="status">Opening your contacts…</p>}{!query.thinker && !loading && !message && !people.length && <p role="status">No saved contact matches “{query.query.trim()}”. <a href="#/people">Open CRM to add them</a></p>}{query.thinker && thinkerError && <p role="alert">{thinkerError}</p>}{!query.thinker && message && <p role="alert">{message}<button type="button" onClick={() => setReload(value => value + 1)}>Retry search</button></p>}</div>, editor.view.dom.closest('dialog[open]') ?? document.body)
+  return createPortal(<div className="writing-crm-picker" style={{ top: position.top, left: position.left }} onMouseDown={event => event.preventDefault()}><header>{query.thinker ? 'Authors & thinkers' : 'People & companies'} <small>↑ ↓ · Enter · Esc</small></header><div id={id} role="listbox" aria-label={query.thinker ? 'Mention an author or thinker' : 'Mention a person or company'}>{people.map((person, index) => <button type="button" role="option" aria-selected={selected === index} id={`${id}-${index}`} key={(('company' in person && person.company) ? 'company:' : 'person:')+person.id} onMouseEnter={() => { live.current.selected = index; setSelected(index) }} onClick={() => insert(person)}>{query.thinker ? <ThinkerIcon name={person.fullName} /> : <CrmAvatar name={mentionName(person)} assetId={person.avatarAssetId} size={32} />}<span><strong>{mentionName(person)}</strong><small>{person.jobTitle || person.emails[0] || 'CRM contact'}</small></span></button>)}</div>{!query.thinker && loading && !people.length && <p role="status">Opening your contacts…</p>}{!query.thinker && !loading && !message && !people.length && <p role="status">No person or company matches “{query.query.trim()}”. <a href="#/people">Open CRM to add them</a></p>}{query.thinker && thinkerError && <p role="alert">{thinkerError}</p>}{!query.thinker && message && <p role="alert">{message}<button type="button" onClick={() => setReload(value => value + 1)}>Retry search</button></p>}</div>, editor.view.dom.closest('dialog[open]') ?? document.body)
 }
 
 function ThinkerIcon({name}: {name:string}) {

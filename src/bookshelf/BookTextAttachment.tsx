@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { bookNoteMatches } from './bookNoteMatches.ts'
+import { useBookshelf } from './store.ts'
+import { useEffect, useMemo, useState } from 'react'
 import { refreshKnowledge, useKnowledge } from '../knowledge/index.ts'
 import type { SourceVersion } from '../knowledge/types.ts'
 import { attachBookText } from './store.ts'
@@ -18,6 +20,8 @@ export function BookTextAttachment({ book, disabled, onSaved, onBusyChange }: { 
     void refreshKnowledge().catch(() => { if (active) setError('Could not load retained Library texts.') })
     return () => { active = false }
   }, [open])
+  const books=useBookshelf(s=>s.books)
+  const notes=useMemo(()=>bookNoteMatches(books,sources,versions).get(book.id) ?? [],[books,sources,versions,book.id])
   const source = sources.find((entry) => entry.id === book.sourceId)
   const versionOptions = versions.filter((entry) => entry.sourceId === sourceId && entry.text.trim()).sort((a,b) => b.createdAt - a.createdAt)
   const version = versionOptions.find((entry) => entry.id === versionId)
@@ -39,6 +43,7 @@ export function BookTextAttachment({ book, disabled, onSaved, onBusyChange }: { 
     finally { setBusy(false); onBusyChange(false) }
   }
   return <section className="book-text-attachment" aria-label="Retained edition text">
+    {notes.length>0 && <div><h3>Connected notes</h3><ul>{notes.map(note=><li key={note.id}><a href={'#/library?source='+encodeURIComponent(note.id)}>{note.title}</a></li>)}</ul></div>}
     <h3>Reading text</h3>
     {book.sourceId ? <p><a href={'#/library?' + link}>{source?.title || 'Open attached Library text'}</a>{pinned ? ' · ' + versionLabel(pinned) : book.sourceVersionId ? ' · Saved version ' + book.sourceVersionId : ' · Version unpinned'}</p>
       : <p>Attach your copy from Library to check quotations against the text of this edition.</p>}

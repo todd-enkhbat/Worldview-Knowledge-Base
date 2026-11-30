@@ -12,6 +12,7 @@ export function seedFixture(db, CrmStore = SqliteCrmStore) {
   for (const density of ['compact', 'comfortable']) {
     create('groups', { id: density, name: 'Design ' + density, entityType: 'person', color: '#345f52', icon: 'leaf', appearanceDensity: density, coverStyle: 'grid', titleFont: 'serif' })
   }
+  create('companies',{id:'fixture-lab',name:'Fixture Press'})
   const names = ['Ari Example', 'Болор Жишээ', 'Sol Example With A Long Hyphenated-Family-Name']
   for (let i = 0; i < 48; i++) {
     const id = 'sample-' + i

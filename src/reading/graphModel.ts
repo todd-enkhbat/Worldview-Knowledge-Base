@@ -1,3 +1,4 @@
+import type {ShelfBook} from '../bookshelf/types.ts'
 import { thinkerPortrait } from './thinkerPortraits.ts'
 import { topicHref } from './topics.ts'
 import { writingPassages, writingReferenceStructure, type WritingPassage } from '../writing/concepts.ts'
@@ -9,13 +10,13 @@ import type { ReadingConnection, ReadingItem, ReadingTopic } from './types.ts'
 import { normalizeTopicName, resolveTopics } from './topics.ts'
 
 type Endpoint = ReadingConnection['from']
-export type GraphNode = { key: string; title: string; kind: 'source' | 'topic'; endpoint: Endpoint | null; source?: KnowledgeSource; writingId?: string; tag?: string; thinker?: boolean; portrait?: string; at?: number }
+export type GraphNode = { key: string; title: string; kind: 'source' | 'topic'; endpoint: Endpoint | null; source?: KnowledgeSource; writingId?: string; tag?: string; thinker?: boolean; portrait?: string; bookId?: string; profileId?: string; at?: number }
 export type GraphEdge = { id: string; from: string; to: string; label: string; profileNote?: {text:string;href:string}; relationship?: string; origin: 'profile' | 'assigned' | 'tag' | 'manual' | 'world' | 'writing'; passage?: WritingPassage; writingId?: string; writingHref?: string; at?: number; connection?: ReadingConnection; worldLink?: { recordId: string; relation: ReadingConnection['relation']; directed: boolean } }
 export type GraphModel = { nodes: GraphNode[]; byKey: Map<string, GraphNode>; edges: GraphEdge[]; adjacent: Map<string, Set<string>> }
 const endpointKey = (endpoint: Endpoint) => `${endpoint.kind}:${endpoint.id}`
 const relationLabel = (relation: ReadingConnection['relation']) => relation.replaceAll('-', ' ')
 
-export function buildGraphModel(sources: KnowledgeSource[], topics: ReadingTopic[], items: ReadingItem[], connections: ReadingConnection[], worldRecords: ReadonlyMap<string, NodeRecord> = new Map(), writings: WritingDocument[] = []): GraphModel {
+export function buildGraphModel(sources: KnowledgeSource[], topics: ReadingTopic[], items: ReadingItem[], connections: ReadingConnection[], worldRecords: ReadonlyMap<string, NodeRecord> = new Map(), writings: WritingDocument[] = [], books: ShelfBook[] = [], matches = new Map<string,KnowledgeSource[]>()): GraphModel {
   const byKey = new Map<string, GraphNode>(), edges = new Map<string, GraphEdge>()
   const canonical = resolveTopics(sources, topics, items), names = new Map(canonical.map((topic) => [normalizeTopicName(topic.name), topic]))
   const topicsById = new Map(topics.map((topic) => [topic.id, topic]))
@@ -41,12 +42,35 @@ export function buildGraphModel(sources: KnowledgeSource[], topics: ReadingTopic
   }
   for (const source of sources.filter((entry) => !entry.excluded && !entry.deleted)) {
     const key = `source:${source.id}`
-    byKey.set(key, { key, title: source.title || 'Untitled source', kind: 'source', source, at: (source.nodeId ? worldRecords.get(source.nodeId)?.temporalOrigin : undefined) ?? source.createdAt, endpoint: { kind: 'source', id: source.id } })
+    const profile = names.get(normalizeTopicName(source.title.replace(/\.(md|markdown)$/i,'')))
+    const target = profile && byKey.get('topic:'+profile.id)
+    if (target?.thinker) {
+      const id='profile-source:'+key
+      edges.set(id,{id,from:key,to:target.key,label:'profile note',origin:'profile'})
+    }
+    byKey.set(key, { ...(target?.thinker ? {portrait:target.portrait,profileId:target.endpoint?.id} : {}), key, title: source.title || 'Untitled source', kind: 'source', source, at: (source.nodeId ? worldRecords.get(source.nodeId)?.temporalOrigin : undefined) ?? source.createdAt, endpoint: { kind: 'source', id: source.id } })
     for (const tag of source.tags) {
       const topic = names.get(normalizeTopicName(tag))
       if (!topic) continue
       const target = topic.readingTopicIds.length ? `topic:${topic.id}` : topic.id
       edges.set(`membership:${key}:${target}`, { id: `membership:${key}:${target}`, from: key, to: target, label: 'source tag', origin: 'tag' })
+    }
+  }
+  for (const book of books) {
+    const notes = matches.get(book.id)
+    if (!notes?.length || book.archivedAt) continue
+    const key='book:'+book.id
+    byKey.set(key,{key,bookId:book.id,title:book.title,kind:'source',endpoint:null})
+    for(const note of notes) {
+      const from='source:'+note.id, id='book-note:'+book.id+':'+note.id
+      if(byKey.has(from)) edges.set(id,{id,from,to:key,label:'book note',origin:'assigned'})
+    }
+    for(const author of book.authors) {
+      const topic=names.get(normalizeTopicName(author)), to='topic:'+topic?.id
+      if(byKey.get(to)?.thinker) {
+        const id='book-author:'+book.id+':'+topic!.id
+        edges.set(id,{id,from:key,to,label:'written by',origin:'assigned'})
+      }
     }
   }
   for (const item of items) {

@@ -33,9 +33,9 @@ function attrs(value: unknown, validators: Record<string, (value: unknown) => bo
 }
 const textAlign = (value: unknown) => ['left', 'center', 'right', 'justify'].includes(String(value))
 const bounded = (max: number) => (value: unknown) => typeof value === 'string' && value.length <= max && !value.includes('\0')
-const nodes = new Set(['doc', 'paragraph', 'text', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'codeBlock', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingFile', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'crmMention', 'writingFootnote', 'table', 'tableRow', 'tableCell', 'tableHeader'])
-const leaf = new Set(['text', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingFile', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'crmMention', 'writingFootnote'])
-const inline = new Set(['text', 'hardBreak', 'writingTopicLink', 'crmMention', 'writingFootnote'])
+const nodes = new Set(['doc', 'paragraph', 'text', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'codeBlock', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingFile', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'crmMention', 'crmCompanyMention', 'writingFootnote', 'table', 'tableRow', 'tableCell', 'tableHeader'])
+const leaf = new Set(['text', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingFile', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'crmMention', 'crmCompanyMention', 'writingFootnote'])
+const inline = new Set(['text', 'hardBreak', 'writingTopicLink', 'crmMention', 'crmCompanyMention', 'writingFootnote'])
 const identifier = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 1000 && !value.includes('\0')
 const offset = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0
 const span = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 1 && Number(value) <= 100
@@ -66,6 +66,9 @@ export function validateWritingContent(value: unknown): WritingNode {
       if (!citation || !identifier(citation.sourceId) || !identifier(citation.versionId) || typeof citation.sourceTitle !== 'string' || typeof citation.quote !== 'string' || !citation.quote.trim() || !offset(citation.start) || !offset(citation.end) || Number(citation.end) - Number(citation.start) !== citation.quote.length) throw invalid()
     } else if (type === 'writingSketch') {
       if (!object(raw.attrs) || !validWritingSketch(raw.attrs)) throw invalid()
+    } else if (type === 'crmCompanyMention') {
+      attrs(raw.attrs, { companyId: identifier, label: bounded(300) })
+      if (!object(raw.attrs) || !identifier(raw.attrs.companyId) || typeof raw.attrs.label !== 'string' || !raw.attrs.label.trim()) throw invalid()
     } else if (type === 'crmMention') {
       attrs(raw.attrs, { personId: identifier, label: bounded(300) })
       if (!object(raw.attrs) || !identifier(raw.attrs.personId) || typeof raw.attrs.label !== 'string' || !raw.attrs.label.trim()) throw invalid()
@@ -133,7 +136,7 @@ export function plainTextFromWriting(node: WritingNode): string {
   if (node.type === 'horizontalRule') return '---'
   if (node.type === 'writingCitation') return `${String(node.attrs?.quote ?? '')}\n— ${String(node.attrs?.sourceTitle ?? 'Source')}`
   if (node.type === 'writingSketch') return `[Sketch: ${String(node.attrs?.title || 'Drawing')}]`
-  if (node.type === 'crmMention') return '@' + String(node.attrs?.label ?? '')
+  if (node.type === 'crmMention' || node.type === 'crmCompanyMention') return '@' + String(node.attrs?.label ?? '')
   if (node.type === 'writingTopicLink' && node.attrs?.thinker) return String(node.attrs.label)
   if (node.type === 'writingTopicLink') return `[[${String(node.attrs?.label ?? '')}]]`
   if (node.type === 'writingFootnote') return `[Note: ${String(node.attrs?.text ?? '')}]`
