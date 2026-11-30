@@ -1,6 +1,8 @@
 # Worldview production design roadmap
 
-Updated November 29, 2026. This ledger keeps the original 315 acceptance checks across 21 workstreams. The current 0.1.3 review was built on the local capture-recovery branch, bringing together the work verified at `616637a` and the Mac accessibility fixes. The installed comparison version was 0.1.2.
+Updated November 30, 2026. This ledger keeps the original 315 acceptance checks across 21 workstreams. The current 0.1.3 review was built on the local capture-recovery branch, bringing together the work verified at `616637a` and the Mac accessibility fixes. The installed comparison version was 0.1.2.
+
+Portrait headers were exercised in Electron on a disposable workspace. At 1280 px Hannah Arendt’s menu showed her name and decoded bundled portrait above the two actions. At 320 px a contact without a photo showed initials. After a portrait was saved on the contact’s profile, reopening the mention showed the saved image. Hover dismissal, Escape, keyboard activation, and links back to the selected chapter and draft mentions passed. Screenshots are in `data/design-review/run-S8dqyt`. All 920 related tests passed.
 
 In the installed Design Review app, hovering a contact at 320 px or Hannah Arendt at 1280 px revealed profile and passage choices. Moving away and pressing Escape each dismissed the choices in place. Enter opened them from the keyboard. Both profiles listed passages from the same disposable draft and chapter, and each of the four links selected the matching mention in its editor. A philosopher mention in a saved profile note also offered both choices and linked back to the original note. Screenshots are in `data/design-review/run-GZsUhH`. The writing, reading, bookshelf, CRM and workspace suites passed all 920 tests on a four-worker run after an initial company-merge assertion failed under higher concurrency.
 

@@ -4,6 +4,34 @@ import { createPortal } from 'react-dom'
 import { topicHref } from '../reading/topics.ts'
 import { crmMentionHref } from './crmMentionModel.ts'
 
+import { CrmAvatar } from '../crm/CrmControls.tsx'
+import { personName, useCrmQuery, type CrmDetail } from '../crm/client.ts'
+import { useReading } from '../reading/store.ts'
+import { thinkerPortrait } from '../reading/thinkerPortraits.ts'
+
+function ContactHeader({ id, label }: { id: string; label: string }) {
+  const { data } = useCrmQuery<CrmDetail | null>('people/' + encodeURIComponent(id), null)
+  const contact = data?.record
+  const name = contact ? personName(contact) : label
+  return <div className="mention-identity">
+    <CrmAvatar name={name} assetId={contact?.avatarAssetId} size={44} />
+    <strong>{name}</strong>
+  </div>
+}
+
+function ThinkerHeader({ id, label }: { id: string; label: string }) {
+  const topic = useReading(state => state.topics.find(entry => entry.id === id))
+  const name = topic?.name || label
+  const image = topic?.portrait || thinkerPortrait(name)?.image
+  const [failed, setFailed] = useState<string>()
+  return <div className="mention-identity">
+    {image && image !== failed
+      ? <img className="mention-portrait" alt="" src={image} onError={() => setFailed(image)} />
+      : <CrmAvatar name={name} size={44} />}
+    <strong>{name}</strong>
+  </div>
+}
+
 export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
   const [anchor, setAnchor] = useState<HTMLAnchorElement | null>(null)
   const origin = useRef<HTMLAnchorElement | null>(null)
@@ -77,11 +105,14 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
   const passagesHref = href + (writingThinker ? '&tab=mentions' : '&pane=mentions')
   const width = Math.min(240, innerWidth - 12)
   const left = Math.max(6, Math.min(rect.left, innerWidth - width - 6))
-  const above = innerHeight - rect.bottom < 130 && rect.top > innerHeight - rect.bottom
+  const label = (anchor.textContent || '').replace(/^@+/, '').trim()
+  const above = innerHeight - rect.bottom < (crmCompany ? 130 : 200) && rect.top > innerHeight - rect.bottom
   const placement = above ? { bottom: innerHeight - rect.top + 3 } : { top: rect.bottom + 3 }
   return createPortal(
     <div ref={menu} role="group" aria-label={kind + ' mention options'} className="mention-options"
       onPointerEnter={cancel} onPointerLeave={leave} style={{ left, width, ...placement }}>
+      {crmPerson && <ContactHeader key={crmPerson} id={crmPerson} label={label} />}
+      {writingThinker && <ThinkerHeader key={writingThinker} id={writingThinker} label={label} />}
       <a href={href}>Open {kind.toLowerCase()} profile</a>
       <a href={passagesHref}>View mentioned passages</a>
     </div>,
