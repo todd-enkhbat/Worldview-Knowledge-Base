@@ -83,7 +83,7 @@
 .writing-rich-editor.is-notebook .writing-rich-body p.is-editor-empty:first-child::before { color:var(--shelf-muted,var(--kb-muted,#70695d)); }
 
 @media (max-width:600px) {
-  .writing-rich-editor.is-notebook:has(> .writing-selection-menu) .writing-notebook-toolbar { display:none; }
+
   .writing-rich-editor.is-notebook > .writing-selection-menu {
     position:sticky; inset:0 auto auto; width:100%; max-width:100%; padding:4px 0;
     border:0; border-bottom:1px solid var(--shelf-line,var(--kb-line)); border-radius:0;
@@ -173,3 +173,7 @@
 .writing-company-mention {color:#842f40!important;background:#f6e6e8;border-radius:.2em;font-weight:700;text-decoration:underline;text-underline-offset:.17em;cursor:pointer;}
 [data-theme=dark] .writing-company-mention {color:#ffbbc5!important;background:#512532;}
 .writing-tools-line { flex-wrap: wrap; }
+
+.writing-notebook-toolbar .writing-selection-concepts { margin-inline-start:auto; width:auto; max-width:100%; }
+.writing-notebook-toolbar .writing-make-concept { display:inline-flex; align-items:center; gap:4px; padding:4px 7px; min-height:30px; color:inherit; background:transparent; border:0; border-radius:5px; font:inherit; cursor:pointer; }
+.writing-notebook-toolbar .writing-make-concept:hover { background:var(--shelf-hover); color:var(--shelf-ink); }

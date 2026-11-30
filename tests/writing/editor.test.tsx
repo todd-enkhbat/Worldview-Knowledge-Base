@@ -404,7 +404,7 @@ describe('concepts in the writing editor', () => {
     const actions = { terms: [], resolve: vi.fn(async () => ({ id: 'virtù', name: 'Virtù' })), onQuote: vi.fn() }
     await render({ variant: 'notebook', content: doc('Virtù and fortune.'), conceptActions: actions })
     expect(byLabel('Reading note')).toBe(editor.view.dom)
-    expect(byLabel('Note formatting').textContent).toContain('Select words to make a concept.')
+    expect(byLabel('Note formatting').textContent).toContain('Make concept')
     expect(host.querySelector('.writing-rich-toolbar')).toBeNull()
     range(1, 6)
     await act(async () => editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'K', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })))
@@ -418,6 +418,19 @@ describe('concepts in the writing editor', () => {
     expect(location.hash).toBe('#/bookshelf')
     act(() => link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
     expect(location.hash).toBe('#/topics?topic=virt%C3%B9')
+  })
+
+  it('finishes linking the original words when the selection menu closes during a save', async () => {
+    let finish!: (topic: {id: string; name: string}) => void
+    const pending = new Promise<{id: string; name: string}>(resolve => { finish = resolve })
+    await render({ conceptActions: { terms: [], resolve: () => pending, onQuote: vi.fn() } })
+    range(1, 6)
+    act(() => host.querySelector<HTMLButtonElement>('.writing-make-concept')!.click())
+    range(10, 10)
+    expect(host.querySelector('.writing-selection-menu')).toBeNull()
+    await act(async () => finish({id: 'alpha', name: 'Alpha'}))
+    expect(writingPassages(editor.getJSON())).toEqual([expect.objectContaining({text: 'Alpha', topicId: 'alpha'})])
+    expect(editor.state.selection.from).toBe(10)
   })
 
   it('saves the exact selected sentence as an example of a named entity', async () => {

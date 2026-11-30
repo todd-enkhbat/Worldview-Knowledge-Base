@@ -101,7 +101,7 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
       // fixed positioning origin when an ancestor establishes its own coordinate space.
       const modal = menu.closest('dialog[open]')?.getBoundingClientRect()
       const left = Math.max(0, modal?.left ?? 0) + 8, right = Math.min(window.innerWidth, modal?.right ?? window.innerWidth) - 8
-      const tools = menu.parentElement?.querySelector('.writing-tools')?.getBoundingClientRect()
+      const tools = menu.parentElement?.querySelector('.writing-tools,.writing-notebook-toolbar')?.getBoundingClientRect()
       const top = Math.max(0, modal?.top ?? 0, tools?.bottom ?? 0) + 8
       const bottom = Math.min(window.innerHeight, modal?.bottom ?? window.innerHeight) - 8
       menu.style.maxWidth = Math.max(0, right - left) + 'px'
@@ -207,7 +207,7 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
       created.view.dispatch(created.state.tr.setMeta('writing:ready', true))
       if (mounted.current) callbacks.current.onReady?.(created)
     },
-    onBlur({ event }) { const target = event.relatedTarget; if (!(target instanceof Element) || !target.closest('.writing-selection-menu,.writing-rich-toolbar,.writing-editor-link-form,.writing-slash-menu')) { setBubble(null); setSlashMenu(null) } },
+    onBlur({ event }) { const target = event.relatedTarget; if (!(target instanceof Element) || !target.closest('.writing-selection-menu,.writing-notebook-toolbar,.writing-rich-toolbar,.writing-editor-link-form,.writing-slash-menu')) { setBubble(null); setSlashMenu(null) } },
     onSelectionUpdate({ editor: current }) { remember(current); updateOverlays(current) },
     onTransaction({ editor: current, transaction }) { if (transaction.docChanged && mounted.current) { updateOverlays(current); if (sectionOpen.current) setSectionVersion((version) => version + 1) } },
     onUpdate({ editor: current }) {
@@ -334,7 +334,7 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
   return <div className={`writing-rich-editor ${notebook ? 'is-notebook' : source ? 'is-source' : ''} ${preview ? 'is-preview' : ''}`}>
     {editor && <MentionOptions scope={editor.view.dom}/>}
     {editor && editable && !preview && <CrmMentionPicker editor={editor} />}
-    {!preview && <WritingToolbar notebook={notebook} hasConcepts={hasConcepts} editor={editor} disabled={!editable} uploading={uploading} canUpload={!!onUpload} remember={() => { if (editor) remember(editor) }} apply={apply} onLink={openLink} onFootnote={footnote} onSketch={insertSketch} showSections={showSections} onSections={() => setShowSections((value) => !value)} onPickMedia={pickMedia} onEmbed={() => {
+    {!preview && <WritingToolbar notebook={notebook} conceptControl={notebook && editor && conceptActions && editable && <SelectionConcepts editor={editor} actions={conceptActions} primaryRef={conceptButton} onMessage={setNotice} mode="primary" />} editor={editor} disabled={!editable} uploading={uploading} canUpload={!!onUpload} remember={() => { if (editor) remember(editor) }} apply={apply} onLink={openLink} onFootnote={footnote} onSketch={insertSketch} showSections={showSections} onSections={() => setShowSections((value) => !value)} onPickMedia={pickMedia} onEmbed={() => {
       if (!editor) return
       remember(editor)
       if (callbacks.current.onInsertEmbed) { restore(editor); callbacks.current.onInsertEmbed(editor) }
@@ -343,7 +343,7 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
     {bubble && editable && !preview && !dialog && <div ref={selectionMenu} className={`writing-selection-menu ${hasConcepts ? 'has-concepts' : ''}`} role="toolbar" aria-label="Selection formatting" onPointerDownCapture={() => { if (editor) remember(editor) }} onKeyDown={event => {
       if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); editor?.commands.focus(undefined, { scrollIntoView: false }); setBubble(null) }
     }}>
-      {editor && conceptActions && <SelectionConcepts editor={editor} actions={conceptActions} primaryRef={conceptButton} onMessage={setNotice} />}
+      {editor && conceptActions && <SelectionConcepts editor={editor} actions={conceptActions} primaryRef={notebook ? undefined : conceptButton} onMessage={setNotice} mode={notebook ? 'secondary' : 'all'} />}
       {(!notebook || !hasConcepts) && <div className="writing-selection-format">{[['Bold', TextB, () => apply((chain) => chain.toggleBold())], ['Italic', TextItalic, () => apply((chain) => chain.toggleItalic())], ['Highlight', Highlighter, () => apply((chain) => chain.toggleHighlight({ color: '#fff2a8' }))]].map(([label, Icon, action]) => {
         const Symbol = Icon as typeof TextB
         return <button key={String(label)} type="button" aria-label={`Selection ${label}`} aria-pressed={label === 'Bold' ? editor?.isActive('bold') : label === 'Italic' ? editor?.isActive('italic') : label === 'Highlight' ? editor?.isActive('highlight') : undefined} title={String(label)} onMouseDown={event => event.preventDefault()} onClick={action as () => void}><Symbol size={17} aria-hidden="true" /></button>
@@ -382,7 +382,7 @@ function selectionTypography(editor: Editor) {
   return { family: family ?? '', size: size ?? '' }
 }
 
-function WritingToolbar({ notebook, hasConcepts, editor, disabled, uploading, canUpload, remember, apply, onLink, onFootnote, onSketch, showSections, onSections, onPickMedia, onEmbed }: { notebook: boolean; hasConcepts: boolean; editor: Editor | null; disabled: boolean; uploading: boolean; canUpload: boolean; remember: () => void; apply: (action: (chain: ChainedCommands) => ChainedCommands) => void; onLink: () => void; onFootnote: () => void; onSketch: () => void; showSections: boolean; onSections: () => void; onPickMedia: (kind: 'file' | 'image' | 'video' | 'audio') => void; onEmbed: () => void }) {
+function WritingToolbar({ notebook, conceptControl, editor, disabled, uploading, canUpload, remember, apply, onLink, onFootnote, onSketch, showSections, onSections, onPickMedia, onEmbed }: { notebook: boolean; conceptControl: ReactNode; editor: Editor | null; disabled: boolean; uploading: boolean; canUpload: boolean; remember: () => void; apply: (action: (chain: ChainedCommands) => ChainedCommands) => void; onLink: () => void; onFootnote: () => void; onSketch: () => void; showSections: boolean; onSections: () => void; onPickMedia: (kind: 'file' | 'image' | 'video' | 'audio') => void; onEmbed: () => void }) {
   const [expanded, setExpanded] = useState(false)
   const tools = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null), trayId = useId()
   useEffect(() => {
@@ -411,7 +411,7 @@ function WritingToolbar({ notebook, hasConcepts, editor, disabled, uploading, ca
     {icon('Italic', TextItalic, () => apply(chain => chain.toggleItalic()), state?.italic)}
     {icon('Bullet list', ListBullets, () => apply(chain => chain.toggleBulletList()), state?.bullet)}
     {attach}
-    {hasConcepts && !disabled && <small>Select words to make a concept.</small>}
+    {conceptControl}
   </div>
   const fonts = [{ value: '', label: 'Document font' }, { value: 'Georgia, serif', label: 'Georgia' }, { value: 'Palatino, serif', label: 'Palatino' }, { value: 'Alte Haas, Helvetica, sans-serif', label: 'Alte Haas' }, { value: 'Helvetica Neue, sans-serif', label: 'Helvetica Neue' }, { value: 'Menlo, monospace', label: 'Menlo' }]
   const sizes = ['', '8px', '10px', '11px', '12px', '14px', '16px', '18px', '20px', '24px', '28px', '32px', '40px', '48px', '64px', '72px', '96px']
