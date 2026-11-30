@@ -6,9 +6,9 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import type { ChainedCommands } from '@tiptap/core'
 import { Selection } from '@tiptap/pm/state'
-import { ArrowClockwise, ArrowCounterClockwise, Code, Image, Link as LinkIcon, LinkBreak, ListBullets, ListNumbers, Minus, MusicNote, TextAlignCenter, TextAlignJustify, TextAlignLeft, TextAlignRight, TextB, TextItalic, TextStrikethrough, TextUnderline, VideoCamera, X, ArrowUp, ArrowDown, DotsSixVertical, Highlighter, Scribble, ListDashes, TextAa, CaretDown } from '@phosphor-icons/react'
+import { ArrowClockwise, ArrowCounterClockwise, Code, Image, Paperclip, Link as LinkIcon, LinkBreak, ListBullets, ListNumbers, Minus, MusicNote, TextAlignCenter, TextAlignJustify, TextAlignLeft, TextAlignRight, TextB, TextItalic, TextStrikethrough, TextUnderline, VideoCamera, X, ArrowUp, ArrowDown, DotsSixVertical, Highlighter, Scribble, ListDashes, TextAa, CaretDown } from '@phosphor-icons/react'
 import { emptyWritingContent, safeWritingLink, validateWritingContent } from './model.ts'
-import { parseWritingEmbed } from './media.ts'
+import { insertWritingMedia, parseWritingEmbed } from './media.ts'
 import type { WritingNode } from './types.ts'
 import { normalizedWritingJSON, sanitizeWritingPasteHTML, WRITING_EXTERNAL_UPDATE, writingExtensions, writingSections, moveWritingSection } from './extensions.ts'
 import './richEditor.css'
@@ -46,7 +46,7 @@ function signature(content: WritingNode): string {
 export function RichEditor(props: RichEditorProps) { return <EditorSession key={props.documentId} {...props} /> }
 export default RichEditor
 
-function EditorSession({ content, onChange, ariaLabel, variant = 'document', editable = true, preview = false, header, footer, onReady, onUpload, onInsertEmbed, topics = [], conceptActions }: RichEditorProps) {
+function EditorSession({ content, onChange, ariaLabel, variant = 'document', editable = true, preview = false, header, footer, onReady, onUpload = insertWritingMedia, onInsertEmbed, topics = [], conceptActions }: RichEditorProps) {
   const notebook = variant === 'notebook'
   const source = variant === 'source'
   const hasConcepts = !!conceptActions
@@ -127,7 +127,6 @@ function EditorSession({ content, onChange, ariaLabel, variant = 'document', edi
   }
   async function upload(files: File[], editor: Editor) {
     if (!files.length || editor.isDestroyed || !callbacks.current.canEdit) return
-    if (!callbacks.current.onUpload) { setError('Media uploads are unavailable in this view.'); return }
     if (files.length > 32) { setError('Insert up to 32 files at a time.'); return }
     restore(editor); setUploading(true); setError(''); setNotice('')
     try { for (let index = 0; index < files.length; index++) { if (!mounted.current || editor.isDestroyed || !callbacks.current.canEdit) throw new Error('Reopen this document before inserting more media.'); setUploadProgress({ complete: index, total: files.length, name: files[index].name }); await callbacks.current.onUpload([files[index]], editor); if (mounted.current) setUploadProgress({ complete: index + 1, total: files.length, name: files[index].name }) } if (mounted.current && !editor.isDestroyed) setNotice(`${files.length === 1 ? 'Media' : `${files.length} media files`} inserted.`) }
@@ -282,9 +281,9 @@ function EditorSession({ content, onChange, ariaLabel, variant = 'document', edi
     }
     setError(''); closeDialog()
   }
-  function pickMedia(kind: 'image' | 'video' | 'audio') {
+  function pickMedia(kind: 'file' | 'image' | 'video' | 'audio') {
     if (!editor || !fileInput.current) return
-    remember(editor); fileInput.current.accept = `${kind}/*`; fileInput.current.click()
+    remember(editor); fileInput.current.accept = kind === 'file' ? '' : `${kind}/*`; fileInput.current.click()
   }
   function footnote() { if (!editor) return; remember(editor); setUrl(String(editor.getAttributes('writingFootnote').text ?? '')); setDialog('footnote'); setError('') }
   function insertSketch() {
@@ -382,7 +381,7 @@ function selectionTypography(editor: Editor) {
   return { family: family ?? '', size: size ?? '' }
 }
 
-function WritingToolbar({ notebook, hasConcepts, editor, disabled, uploading, canUpload, remember, apply, onLink, onFootnote, onSketch, showSections, onSections, onPickMedia, onEmbed }: { notebook: boolean; hasConcepts: boolean; editor: Editor | null; disabled: boolean; uploading: boolean; canUpload: boolean; remember: () => void; apply: (action: (chain: ChainedCommands) => ChainedCommands) => void; onLink: () => void; onFootnote: () => void; onSketch: () => void; showSections: boolean; onSections: () => void; onPickMedia: (kind: 'image' | 'video' | 'audio') => void; onEmbed: () => void }) {
+function WritingToolbar({ notebook, hasConcepts, editor, disabled, uploading, canUpload, remember, apply, onLink, onFootnote, onSketch, showSections, onSections, onPickMedia, onEmbed }: { notebook: boolean; hasConcepts: boolean; editor: Editor | null; disabled: boolean; uploading: boolean; canUpload: boolean; remember: () => void; apply: (action: (chain: ChainedCommands) => ChainedCommands) => void; onLink: () => void; onFootnote: () => void; onSketch: () => void; showSections: boolean; onSections: () => void; onPickMedia: (kind: 'file' | 'image' | 'video' | 'audio') => void; onEmbed: () => void }) {
   const [expanded, setExpanded] = useState(false)
   const tools = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null), trayId = useId()
   useEffect(() => {
@@ -404,10 +403,13 @@ function WritingToolbar({ notebook, hasConcepts, editor, disabled, uploading, ca
   function icon(label: string, Icon: typeof TextB, action: () => void, pressed?: boolean, unavailable = false) {
     return <button type="button" className="writing-format-button" aria-label={label} title={label} aria-pressed={pressed} disabled={off || unavailable} onMouseDown={(event) => event.preventDefault()} onClick={action}><Icon size={18} aria-hidden="true" /></button>
   }
+  const attach = <button type="button" className="writing-tool-label" aria-label="Attach photos or files" disabled={off || uploading}
+    onMouseDown={event => event.preventDefault()} onClick={() => onPickMedia('file')}><Paperclip size={17} aria-hidden="true" />Attach</button>
   if (notebook) return <div className="writing-notebook-toolbar" role="group" aria-label="Note formatting" onPointerDownCapture={remember}>
     {icon('Bold', TextB, () => apply(chain => chain.toggleBold()), state?.bold)}
     {icon('Italic', TextItalic, () => apply(chain => chain.toggleItalic()), state?.italic)}
     {icon('Bullet list', ListBullets, () => apply(chain => chain.toggleBulletList()), state?.bullet)}
+    {attach}
     {hasConcepts && !disabled && <small>Select words to make a concept.</small>}
   </div>
   const fonts = [{ value: '', label: 'Document font' }, { value: 'Georgia, serif', label: 'Georgia' }, { value: 'Palatino, serif', label: 'Palatino' }, { value: 'Alte Haas, Helvetica, sans-serif', label: 'Alte Haas' }, { value: 'Helvetica Neue, sans-serif', label: 'Helvetica Neue' }, { value: 'Menlo, monospace', label: 'Menlo' }]
@@ -422,6 +424,7 @@ function WritingToolbar({ notebook, hasConcepts, editor, disabled, uploading, ca
         return block === 'quote' ? chain.setParagraph().setBlockquote() : block === 'code' ? chain.setCodeBlock() : block.startsWith('h') ? chain.setHeading({ level: Number(block.slice(1)) as 1 | 2 | 3 }) : chain.setParagraph()
       })
     }}><option value="paragraph">Normal text</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option>{state?.block && /^h[4-6]$/.test(state.block) && <option value={state.block}>Heading {state.block.slice(1)}</option>}<option value="quote">Blockquote</option><option value="code">Code block</option></select>
+      {attach}
       <button ref={toggle} type="button" className="writing-tool-label" aria-label="Format text" aria-expanded={expanded} aria-controls={trayId} disabled={off} onClick={() => setExpanded(!expanded)}><TextAa size={17} />Format<CaretDown size={11} /></button>
       <button className="writing-tool-label" type="button" disabled={off} onMouseDown={e => e.preventDefault()} onClick={onSketch}><Scribble size={17} />Sketch</button>
       <button className="writing-tool-label" type="button" aria-label="Reorder sections" aria-expanded={showSections} disabled={off} onMouseDown={e => e.preventDefault()} onClick={onSections}><ListDashes size={16} />Sections</button>

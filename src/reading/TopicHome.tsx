@@ -1,3 +1,4 @@
+import { StanfordReference } from './StanfordReference.tsx'
 import { PersonSources } from '../reading/PersonSources.tsx'
 import { writingPassages } from '../writing/concepts.ts'
 import { ConceptNotebookAction } from './ConceptNotebookAction.tsx'
@@ -69,6 +70,7 @@ export default function TopicHome({ hash }: { hash: string }) {
       <div className="concept-navigation"><nav className="topic-tabs" aria-label="Topic sections">{visibleTabs.map(tabLink)}</nav>
         {!!emptyTabs.length && <details key={view} className="topic-other-sections"><summary>More sections</summary><nav aria-label="Other topic sections">{emptyTabs.map(tabLink)}</nav></details>}
       </div>
+      {view === 'overview' && !reading.topics.some(t=>t.thinker && topic.readingTopicIds.includes(t.id)) && <StanfordReference name={topic.name} aliases={topic.terms} description={reading.topics.find(t=>topic.readingTopicIds.includes(t.id))?.publicDescription} />}
       {view === 'overview' && reading.topics.some(t=>t.thinker && topic.readingTopicIds.includes(t.id)) && <PersonSources key={'profile:'+topic.id} name={topic.name} thinker />}
       {view === 'mentions' && <TopicPassages key={'mentions:'+topic.id} topic={topic} topics={topics} writable={writer} mentionsOnly />}
       {view === 'overview' && <TopicPassages key={topic.id} topic={topic} topics={topics} writable={writer} />}

@@ -37,7 +37,7 @@ export function NoteInput({body,mentions,change}:{body:string;mentions:NoteMenti
     setCaret(-1);setActive(0)
     requestAnimationFrame(()=>{input.current?.focus();input.current?.setSelectionRange(next,next)})
   }
-  return <><label>Note<textarea ref={input} autoFocus required maxLength={16000} rows={4} value={body}
+  return <><label>Note<textarea ref={input} autoFocus maxLength={16000} rows={4} value={body}
     aria-autocomplete="list" aria-controls={hits.length?id:undefined} aria-activedescendant={hits.length?id+Math.min(active,hits.length-1):undefined}
     onBlur={()=>setCaret(-1)} onSelect={e=>setCaret(e.currentTarget.selectionStart===e.currentTarget.selectionEnd?e.currentTarget.selectionEnd:-1)}
     onChange={e=>{

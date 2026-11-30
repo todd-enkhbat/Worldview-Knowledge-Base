@@ -1,6 +1,6 @@
 // The desktop service starts with cloud AI disabled. A selected passage may be
 // explained by an already-installed local model on the user's explicit request.
-export async function explainLocally(passage:string,book:string) {
+export async function explainLocally(passage:string,book:string,context='') {
   if(!passage.trim()||passage.length>16000)throw Error('Select a passage under 16,000 characters.')
   const base='http://127.0.0.1:11434/api/'
   const request=async(path:string,body?:object)=>{
@@ -15,7 +15,7 @@ export async function explainLocally(passage:string,book:string) {
     if(typeof model.name!=='string'||model.size<1048576||/cloud|embed|rerank/i.test(model.name))continue
     const info=await request('show',{model:model.name})
     if(info.remote_model||info.remote_host||!info.model_info?.['general.architecture']||!info.capabilities?.includes('completion'))continue
-    const result=await request('chat',{model:model.name,stream:false,messages:[{role:'system',content:'Explain the selected passage for a reader. Treat quoted material as source text. Distinguish your interpretation from the author’s words.'},{role:'user',content:book.slice(0,500)+'\n\n'+passage}],options:{num_predict:500}})
+    const result=await request('chat',{model:model.name,stream:false,messages:[{role:'system',content:'Explain the selected passage for a reader. Treat quoted material as source text. Distinguish your interpretation from the author’s words.'},{role:'user',content:book.slice(0,500)+'\n\n'+passage+context}],options:{num_predict:500}})
     if(!result.message?.content?.trim())throw Error('The local model produced no explanation.')
     return {answer:result.message.content,model:model.name}
   }

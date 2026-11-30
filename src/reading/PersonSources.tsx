@@ -1,3 +1,4 @@
+import { StanfordReference } from './StanfordReference.tsx'
 import { ThinkerNotebook } from './ThinkerNotebook.tsx'
 import { epicFigure, thinkerPortrait, philosophyEntries } from './thinkerPortraits.ts'
 import { useMemo, useState } from 'react'
@@ -64,7 +65,8 @@ export function PersonSources({name, thinker = false, works}: {name:string; thin
     {figure && <p>{figure.description} <a href={'https://www.wikidata.org/wiki/'+figure.id} target="_blank" rel="noreferrer">Wikidata ↗</a>
       {!topic?.portrait && <> · Photo by {figure.credit}, <a href={figure.licenseUrl} target="_blank" rel="noreferrer">{figure.license}</a></>}</p>}
     {!entry && !figure && topic?.wikidataId && <p>{topic.publicDescription} <a href={'https://www.wikidata.org/wiki/'+topic.wikidataId} target="_blank" rel="noreferrer">Wikidata profile ↗</a></p>}
-    {entry && <p>{entry.summary} <a href={"https://plato.stanford.edu/entries/"+entry.slug+"/"} target="_blank" rel="noreferrer">Stanford Encyclopedia of Philosophy ↗</a></p>}
+    {entry && <p>{entry.summary}</p>}
+    {thinker && <StanfordReference name={name} aliases={topic?.aliases} description={topic?.publicDescription} />}
     {thinker && <ThinkerNotebook name={name} topic={topic} />}
     <h3>Library timeline</h3>{entries.length ? <ol>{entries.slice(0,limit).map(entry=><li key={entry.href}><small>Saved {new Date(entry.at).toLocaleDateString()} · {entry.kind}</small><a href={entry.href}>{entry.title}</a></li>)}</ol> : <p>No saved works or library mentions found for {name}.</p>}
     {entries.length>limit && <button onClick={()=>setLimit(n=>n+24)}>Show more sources</button>}

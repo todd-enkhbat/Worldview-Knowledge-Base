@@ -55,7 +55,7 @@ async function inspect() {
     }
     const step = async (route, fn) => {
       try { await go(route); results.journeys[route] = { passed: true, ...await fn() } }
-      catch (error) { results.journeys[route] = { passed: false, error: error.message.split('\n').slice(0,5).join('\n') } }
+      catch (error) { console.error(error.stack); results.journeys[route] = { passed: false, error: error.message.split('\n').slice(0,5).join('\n') } }
       console.log(route, results.journeys[route].passed ? 'passed' : results.journeys[route].error)
       await save()
     }
@@ -114,6 +114,26 @@ async function inspect() {
       await addChapter('Labor')
       const notebook = page.locator('.book-linked-writing .tiptap')
       await notebook.fill('Keep this passage when its chapter is removed.')
+      const attach = button('Attach photos or files')
+      const chooser = page.waitForEvent('filechooser')
+      await attach.focus()
+      await attach.press('Enter')
+      await (await chooser).setFiles([
+        {name:'Passage.png', mimeType:'image/png', buffer:await readFile(path.join(__dirname,'../../public/brand/worldview-192.png'))},
+        {name:'Transcription.txt', mimeType:'text/plain', buffer:Buffer.from('Synthetic transcription')}
+      ])
+      const image = notebook.locator('.writing-media-block img').first()
+      await image.waitFor()
+      assert.ok(await image.evaluate(img => img.decode().then(() => img.naturalWidth > 0)))
+      await notebook.getByText('Transcription.txt',{exact:true}).waitFor()
+      for (const width of [1280,320]) {
+        await page.setViewportSize({width,height:800})
+        await attach.scrollIntoViewIfNeeded()
+        const box = await attach.boundingBox()
+        assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1)
+        await page.screenshot({path:path.join(evidence,'book-attachment-'+width+'.png')})
+      }
+      await page.setViewportSize(viewport ?? {width:1280,height:800})
       await addChapter('Work')
       await page.reload({waitUntil:'domcontentloaded'})
       await chapter.waitFor()
@@ -130,6 +150,23 @@ async function inspect() {
       await button('Confirm deletion').click()
       await page.waitForFunction(() => document.querySelector('[aria-label="Active chapter"]')?.value === '')
       await text(notebook, 'Keep this passage')
+      await image.waitFor()
+      await notebook.evaluate(el=>{
+        const transfer = new DataTransfer()
+        transfer.items.add(new File(['Retained clipboard file'],'Clipboard.txt',{type:'text/plain'}))
+        el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:transfer}))
+      })
+      await notebook.getByText('Clipboard.txt',{exact:true}).waitFor()
+      await notebook.evaluate(el=>{
+        const transfer = new DataTransfer()
+        transfer.items.add(new File(['Retained dropped file'],'Dropped.txt',{type:'text/plain'}))
+        const target = el.querySelector('p')
+        target.scrollIntoView({block:'center',behavior:'instant'})
+        const rect = target.getBoundingClientRect()
+        target.dispatchEvent(new DragEvent('drop',{clientX:rect.left+5,clientY:rect.top+5,bubbles:true,cancelable:true,dataTransfer:transfer}))
+      })
+      await notebook.getByText('Dropped.txt',{exact:true}).waitFor()
+      await notebook.getByText('Transcription.txt',{exact:true}).waitFor()
       assert.deepEqual(await chapter.locator('option').allTextContents(), ['Book notes', 'The work'])
       await chapter.selectOption('The work')
       await page.waitForFunction(()=>document.querySelector('[aria-label="Active chapter"]')?.value==='The work')
@@ -177,7 +214,7 @@ async function inspect() {
       await status.waitFor()
       assert.equal(await status.inputValue(),'unread')
       await page.setViewportSize(originalSize ?? {width:1280,height:800})
-      return { checked: 'Changed reading status on the card by keyboard at 320 pixels and by selection at 1280 pixels, verified reload persistence. Entered a book manually with an author, saved it and found it again after reload.' }
+      return { checked: 'Attached a PNG and text original from the keyboard, reopened the chapter, and pasted and dropped additional files. Changed reading status on the card by keyboard at 320 pixels and by selection at 1280 pixels, verified reload persistence. Entered a book manually with an author, saved it and found it again after reload.' }
     })
     await step('write', async () => {
       const editor = page.locator('.tiptap:visible').first()
@@ -325,7 +362,12 @@ async function inspect() {
       const notebook=page.getByRole('region',{name:'Profile notebook'})
       await notebook.getByRole('button',{name:'Add note'}).click()
       await notebook.getByLabel('Note',{exact:true}).fill('Compare the two passages.')
+      const profileChooser = page.waitForEvent('filechooser')
+      await notebook.getByRole('button',{name:'Attach photos or files'}).press('Enter')
+      await (await profileChooser).setFiles(path.join(__dirname,'../../public/brand/worldview-192.png'))
+      await notebook.getByRole('button',{name:'Remove worldview-192.png'}).waitFor()
       await button('Save note').click()
+      await notebook.getByRole('img',{name:'worldview-192.png'}).waitFor()
       await button('Add relationship').click()
       await notebook.getByLabel('Person or character').fill('Edmund Husserl')
       await notebook.getByLabel('How are they connected?').fill('Compare their accounts of experience.')
@@ -406,9 +448,18 @@ async function inspect() {
         await page.keyboard.press('Escape')
       }
       await page.setViewportSize(mentionSize ?? {width:1280,height:800})
-      await enkidu.hover()
+      await enkidu.click()
       await figureMenu.getByRole('link',{name:'Open profile'}).click()
       await page.getByRole('heading',{name:'Enkidu',exact:true}).waitFor()
+      assert.match(await page.getByRole('region',{name:'Encyclopedia reference'}).getByRole('link').getAttribute('href'), /entries\/fictional-entities\/$/)
+      const reference = page.getByRole('region',{name:'Encyclopedia reference'})
+      await reference.locator('blockquote').waitFor({timeout:15000})
+      assert.match(await reference.textContent(),/Fred Kroon/)
+      for (const width of [320,1280]) {
+        await page.setViewportSize({width,height:820})
+        await reference.screenshot({path:path.join(evidence,'enkidu-stanford-'+width+'.png')})
+      }
+      await page.setViewportSize(mentionSize ?? {width:1280,height:800})
       await button('Add note').click()
       await notebook.locator('textarea').fill('Travels with @@gilgamesh')
       await notebook.getByRole('option',{name:'Gilgamesh',exact:true}).click()

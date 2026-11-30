@@ -46,6 +46,7 @@ function ThinkerHeader({ id, label }: { id: string; label: string }) {
 
 export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
   const [anchor, setAnchor] = useState<HTMLAnchorElement | null>(null)
+  const [, updatePlacement] = useState(0)
   const origin = useRef<HTMLAnchorElement | null>(null)
   const menu = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -105,9 +106,23 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
     document.addEventListener('focusin', outside, { signal, capture: true })
     document.addEventListener('keydown', escape, { signal, capture: true })
     window.addEventListener('resize', close, { signal })
-    window.addEventListener('scroll', close, { signal, capture: true })
     return () => { cancel(); listeners.abort() }
   }, [scope, cancel, close, leave])
+
+  useEffect(() => {
+    if (!anchor) return
+    let frame = 0
+    function track() {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const rect = anchor!.getBoundingClientRect()
+        if (!anchor!.isConnected || rect.bottom <= 0 || rect.top >= innerHeight) close()
+        else updatePlacement(value => value + 1)
+      })
+    }
+    window.addEventListener('scroll', track, true)
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', track, true) }
+  }, [anchor, close])
 
   if (!anchor?.isConnected) return null
   const rect = anchor.getBoundingClientRect()

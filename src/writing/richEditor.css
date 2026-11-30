@@ -172,3 +172,4 @@
 
 .writing-company-mention {color:#842f40!important;background:#f6e6e8;border-radius:.2em;font-weight:700;text-decoration:underline;text-underline-offset:.17em;cursor:pointer;}
 [data-theme=dark] .writing-company-mention {color:#ffbbc5!important;background:#512532;}
+.writing-tools-line { flex-wrap: wrap; }

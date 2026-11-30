@@ -48,9 +48,13 @@ export function referencedWorldAssets(snapshot: WorldSnapshot): Set<string> {
 export function writingOriginalReferences(kv: Record<string, unknown>): Set<string> {
   const result = new Set<string>(), assetId = /^writing-[a-f0-9]{64}$/
   const add = (value: unknown) => { if (typeof value !== 'string' || !assetId.test(value)) throw new Error('Writing contains an invalid original media reference. The backup was not completed.'); result.add(value) }
-  if (kv['reading.v1'] !== undefined) for (const folder of decodeReading(kv['reading.v1']).folders) {
+  if (kv['reading.v1'] !== undefined) {
+    const reading = decodeReading(kv['reading.v1'])
+    for (const topic of reading.topics) for (const note of topic.profileNotes ?? []) for (const file of note.attachments ?? []) add(file.assetId)
+    for (const folder of reading.folders) {
     if (folder.iconAssetId) add(folder.iconAssetId)
     if (folder.coverAssetId) add(folder.coverAssetId)
+    }
   }
   const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
   function content(value: unknown) {

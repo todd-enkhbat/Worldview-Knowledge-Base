@@ -204,7 +204,7 @@ export function saveThinker(name: string) {
     return topic
   })
 }
-export function saveProfileEntry(name: string, input: { body: string; mentions?: import('./types.ts').NoteMention[]; target?: string; edit?: {id:string; original:string} }) {
+export function saveProfileEntry(name: string, input: { body: string; attachments?: import('./types.ts').ProfileAttachment[]; mentions?: import('./types.ts').NoteMention[]; target?: string; edit?: {id:string; original:string; originalAssets?:string[]} }) {
   return mutate(snapshot => {
     const owner = resolveReadingTopic(snapshot, name)
     owner.thinker = true
@@ -221,11 +221,15 @@ export function saveProfileEntry(name: string, input: { body: string; mentions?:
       const items = input.target === undefined ? owner.profileNotes : owner.connections
       const index = items?.findIndex(item => item.id === input.edit!.id) ?? -1
       if (!items || index < 0 || items[index].body !== input.edit.original) throw Error('This entry changed. Reopen it before saving.')
-      if (body) { items[index].body = body; if(input.target === undefined) Object.assign(items[index],{mentions}) }
+      if (input.edit.originalAssets && JSON.stringify(input.edit.originalAssets) !== JSON.stringify(owner.profileNotes?.find(n => n.id === input.edit!.id)?.attachments?.map(a => a.assetId) ?? [])) throw Error('Attachments changed. Reopen this note before saving.')
+      if (body || input.attachments?.length) {
+        items[index].body = body
+        if(input.target === undefined) Object.assign(items[index],{mentions,...(input.attachments && {attachments:input.attachments})})
+      }
       else items.splice(index,1)
     } else {
-      if (!body) throw Error('Write something before saving.')
-      if (input.target === undefined) (owner.profileNotes ??= []).push({id:crypto.randomUUID(),body,mentions})
+      if (!body && !input.attachments?.length) throw Error('Add text or a file before saving.')
+      if (input.target === undefined) (owner.profileNotes ??= []).push({id:crypto.randomUUID(),body,mentions,attachments:input.attachments})
       else {
         const target = resolveReadingTopic(snapshot,input.target)
         if (target.id === owner.id) throw Error('Choose a different person.')

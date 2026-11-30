@@ -25,6 +25,10 @@ export async function studyHttp(
     const v = await readMemoryBody(req,action==='application'?2*1024*1024:128*1024)
     if (generation !== db.getReplacementGeneration() || db.getKv('importInProgress') !== undefined)
       throw Error('The workspace changed. Reopen capture.')
+    if (action === 'stanford-entry') {
+      const { stanfordEntry } = await import('./stanfordEntry.ts')
+      return sendMemoryJson(res, 200, await stanfordEntry(v.slug))
+    }
     if(action==='thinker-portrait') {
       const { discoverThinkerPortrait } = await import('./crmProfileDiscovery.ts')
       return sendMemoryJson(res,200,await discoverThinkerPortrait(v.name))
@@ -36,7 +40,7 @@ export async function studyHttp(
     }
     if(action==='explain-local'){
       if(!['localhost','127.0.0.1','[::1]'].includes(new URL('http://'+req.headers.host).hostname))throw Error('Local explanations require the desktop workspace.')
-      return sendMemoryJson(res,200,await explainLocally(String(v.text??''),String(v.book??'')))
+      return sendMemoryJson(res,200,await explainLocally(String(v.text??''),String(v.book??''), String(v.context??'').slice(0,1500)))
     }
     if(action==='lookup'){
       const term=String(v.term??''),language=String(v.language??'en')

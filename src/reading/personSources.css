@@ -22,3 +22,6 @@
 .thinker-notebook .is-linked-note { border-inline-start:3px solid #5285cb; }
 .thinker-notebook .note-thinkers { display:flex;flex-direction:column;align-items:stretch;max-height:13rem;overflow:auto; }
 .note-thinkers [aria-selected=true] { outline:2px solid var(--kb-accent);outline-offset:-2px; }
+
+.profile-attachment {display:grid;justify-items:start;gap:.4rem;margin-block:.65rem;overflow-wrap:anywhere}
+.profile-attachment img {max-width:100%;max-height:20rem;object-fit:contain;border-radius:.4rem}

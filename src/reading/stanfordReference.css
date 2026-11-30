@@ -1,0 +1,7 @@
+.stanford-reference { margin: 16px 0; padding: 10px 16px; border-inline-start: 3px solid #a95349; overflow-wrap: anywhere; }
+.stanford-reference > a, .stanford-reference small { font-size: .82rem; }
+.stanford-entry-title { display:block; margin: 6px 0; }
+.stanford-reference blockquote, .stanford-reference p { margin: 6px 0; line-height: 1.55; }
+.stanford-reference blockquote { font-family: Georgia, serif; }
+.stanford-reference blockquote::before { content: '“'; }
+.stanford-reference blockquote::after { content: '”'; }
