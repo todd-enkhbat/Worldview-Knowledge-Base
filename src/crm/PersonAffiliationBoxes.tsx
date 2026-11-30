@@ -1,3 +1,4 @@
+import { preferredEmploymentTitles } from './employmentTitles.ts'
 import { ActionMenu } from '../ui/ActionMenu.tsx'
 import { Buildings, GraduationCap, CaretRight } from '@phosphor-icons/react'
 import { groupRoles } from './AffiliationTimeline.tsx'
@@ -23,7 +24,7 @@ export function PersonAffiliationBoxes({ affiliations = [], organizations = [], 
       const details = group.map(row => row.kind === 'education'
         ? [educationLabels[educationStatus(row)], row.degree, row.field].filter(Boolean).join(' · ')
         : row.role || '')
-      return { name: company?.name || group[0].organization, id, company, logo: group.find(row => row.organizationLogoUrl)?.organizationLogoUrl, details: [...new Set(details.filter(Boolean))] }
+      return { name: company?.name || group[0].organization, id, company, logo: group.find(row => row.organizationLogoUrl)?.organizationLogoUrl, details: group[0].kind === 'employment' ? preferredEmploymentTitles(details) : [...new Set(details.filter(Boolean))] }
     })
   }
   const workplaces = entries(affiliations.filter(row => row.kind === 'employment' && employmentStatus(row) === 'current'))

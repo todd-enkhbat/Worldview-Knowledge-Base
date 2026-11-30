@@ -1,3 +1,4 @@
+import { employmentTitleKey, preferredEmploymentTitles } from '../src/crm/employmentTitles.ts'
 import { educationStatus, employmentStatus } from '../src/crm/affiliationStatus.ts'
 import { normalizeProfileUrl } from '../src/crm/model.ts'
 import type { CrmAffiliation, CrmCompany, CrmCompanyRoster, CrmPerson } from '../src/crm/types.ts'
@@ -107,7 +108,7 @@ export class CrmOrganizations {
   }
 
   consolidateHeaders(roles: CrmAffiliation[]) {
-    const normalizeRole = (entry: CrmAffiliation) => nameKey(entry.role ?? '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const normalizeRole = (entry: CrmAffiliation) => employmentTitleKey(entry.role ?? '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
     const hidden = new Set<string>(), replacements = new Map<string, CrmAffiliation>()
     for (const header of roles) {
       if (header.kind !== 'employment' || header.startDate || header.endDate || header.current !== true) continue
@@ -131,6 +132,7 @@ export class CrmOrganizations {
       const evidence = [...new Map([...header.evidence, ...previous.evidence].map(item => [JSON.stringify(item), item])).values()]
       // Fill missing facts in the dated role while preserving its title, dates, and evidence.
       const restored = { ...previous, evidence }
+      if (header.role && previous.role && headerName === normalizeRole(previous)) restored.role = preferredEmploymentTitles([previous.role,header.role])[0]
       for (const field of ['organizationLogoUrl','organizationUrl','organizationId','description'] as const) {
         if (!restored[field] && header[field]) restored[field] = header[field]
       }

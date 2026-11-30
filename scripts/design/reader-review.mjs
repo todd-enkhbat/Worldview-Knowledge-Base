@@ -22,7 +22,11 @@ for (const [label, root] of Object.entries(builds)) {
     const create = (collection, record) => db.crm.command({ operation: 'create', collection, record, requestId: randomUUID() })
     db.putSettings({ T0: 1, yPerYear: 12, stepsPerYear: 600, physicsSeed: 42, qualityTier: 'auto', firstRunComplete: true, lastBackupAt: null, autoBackupEnabled: false, createdAt: 1, schemaVersion: 1 })
     create('people', { id: 'ada', fullName: 'Ada Example', jobTitle: 'Researcher', profileCaptureIds: ['profile'],
-      affiliations: [{ id: 'school', kind: 'education', organization: 'University of Toronto', degree: 'BA', evidence: [] }] })
+      affiliations: [
+        ...['Co-Founder & CEO','Co-Founder and Chief Executive Officer','Board Member'].map((role,index) => ({
+          id:'job-'+index, kind:'employment', current:true, organization:'Thinking Machines Lab', role, evidence:[],
+        })),
+        { id: 'school', kind: 'education', organization: 'University of Toronto', degree: 'BA', evidence: [] }] })
     create('candidates', {id: 'profile', provider: 'profile-capture', kind: 'person', status: 'accepted', targetId: 'ada', profileCapture: {profile: {entityType: 'person', headline: 'Researcher | Columbia SEAS'}, source: { url: 'https://example.test/ada' }}})
     const request = input => readerOrganization(db.crm, 'ada', input, 1, () => {}, 'person')
     models.initial = request({})
@@ -68,6 +72,12 @@ Reader.mountOrganizationEditor(document.querySelector('#organization-editor'), {
       await new Promise(resolve => setImmediate(resolve))
       const details = doc.querySelector('section[aria-label="Details"]')
       assert.ok(details?.textContent.includes('University of Toronto'))
+      if (label === 'candidate') {
+        const entries = [...details.querySelectorAll('.reader-affiliation-cards article:first-child li')]
+        assert.equal(entries.length,2)
+        assert.ok(entries.some(entry => entry.textContent.includes('Co-Founder and Chief Executive Officer')))
+        assert.ok(entries.some(entry => entry.textContent.includes('Board Member')))
+      }
       const review = details.querySelector('.crm-school-review')
       if (decision) {
         assert.equal(review.querySelector('strong').textContent, 'Columbia SEAS')

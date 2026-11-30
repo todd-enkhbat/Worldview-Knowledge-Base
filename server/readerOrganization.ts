@@ -1,3 +1,6 @@
+import { employmentTitleKey, preferredEmploymentTitles } from '../src/crm/employmentTitles.ts'
+import { employmentStatus } from '../src/crm/affiliationStatus.ts'
+import { organizationNameKey, organizationUrlKey } from './crmOrganizations.ts'
 import { normalizeChannels } from '../src/crm/contactChannels.ts'
 import { companyDomain, savedCompanyDomain } from './crmCompanySuggestions.ts'
 import { readerEnrichmentEvidence } from './readerEnrichment.ts'
@@ -10,6 +13,23 @@ const listFields = new Set(['emails', 'phones', 'urls', 'tags', 'addresses'])
 const numericFields = new Set(['foundationYear', 'fundingRaised'])
 const companyFields = new Set([...textFields, ...listFields, ...numericFields].filter(field => !['fullName','firstName','lastName','jobTitle'].includes(field)))
 const personFields = new Set(['fullName','firstName','lastName','jobTitle','description','location','emails','phones','urls','tags','status','addresses'])
+
+// Reader edits use a single affiliation ID. Keep the source rows in storage and
+// resolve that ID to the equivalent current roles for edit, removal and undo.
+function readerRoleGroups(roles: CrmAffiliation[]) {
+  const groups = new Map<string, CrmAffiliation[]>()
+  for (const role of roles) {
+    const title = employmentTitleKey(role.role ?? '')
+    const org = role.organizationId ? 'id:' + role.organizationId : role.organizationUrl
+      ? 'url:' + organizationUrlKey(role.organizationUrl) + ':' + organizationNameKey(role.organization) : 'name:' + organizationNameKey(role.organization)
+    const key = role.kind === 'employment' && employmentStatus(role) === 'current' && title
+      ? JSON.stringify([org,title]) : 'row:' + role.id
+    const group = groups.get(key)
+    if (group) group.push(role)
+    else groups.set(key,[role])
+  }
+  return [...groups.values()]
+}
 
 function valid(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message)
@@ -31,7 +51,9 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
     return { people: store.list('people', { q, limit: 12 }).rows.filter(person => !person.mergedIntoId).map(personSummary) }
   }
 
-  const { related } = store.detail(collection, id)
+  const { related, record: resolved } = store.detail(collection, id)
+  const groups = readerRoleGroups((resolved as CrmPerson).affiliations ?? [])
+  const groupIds = (roleId: string, rows = groups) => new Set(rows.find(group => group.some(role => role.id === roleId))?.map(role => role.id) ?? [roleId])
   const membershipFields = related.fields.filter(field => field.entityType === type && !field.archivedAt)
   if (input.action !== undefined) {
     const requestId = input.requestId
@@ -49,7 +71,8 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
         const person = ((record as CrmPerson).affiliations?.some(role => role.id === input.affiliationId) ? record : retained?.before ?? record) as CrmPerson
         const roles = person.affiliations ?? [], role = roles.find(value => value.id === input.affiliationId)
         valid(role, 'This company or school entry is no longer on the contact.')
-        const affiliations = roles.filter(value => value.id !== role.id)
+        const removed = groupIds(role.id, person === record ? groups : readerRoleGroups(roles))
+        const affiliations = roles.filter(value => !removed.has(value.id))
         const companyIds = person.companyIds.filter(id => id !== role.organizationId || affiliations.some(value => value.organizationId === id && value.kind === 'employment' && value.current))
         command = { requestId, operation: 'update', collection: 'people', id, expectedRecordRevision: Number(input.revision), patch: { affiliations, companyIds } }
         break
@@ -117,7 +140,18 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
           if (website) role.organizationUrl = 'https://' + website
           if (company?.logoUrl) role.organizationLogoUrl = company.logoUrl
         }
-        const affiliations = existing ? roles.map(value => value.id === existing.id ? role : value) : [...roles, role]
+        const editing = existing && groupIds(existing.id)
+        const affiliations = existing ? roles.map(value => {
+          if (!editing?.has(value.id)) return value
+          if (value.id === existing.id) return role
+          const updated = { ...value, organization: role.organization }
+          for (const field of ['organizationId','organizationUrl','organizationLogoUrl'] as const) {
+            if (role[field]) updated[field] = role[field]
+            else delete updated[field]
+          }
+          if (!same) { updated.evidence = []; delete updated.excerpt }
+          return updated
+        }) : [...roles, role]
         const companyIds = person.companyIds.filter(id => id !== existing?.organizationId || affiliations.some(value => value.organizationId === id && value.kind === 'employment' && value.current))
         if (organizationId && role.kind === 'employment' && role.current && !companyIds.includes(organizationId)) companyIds.push(organizationId)
         command = { requestId, operation: 'update', collection: 'people', id, expectedRecordRevision: Number(input.revision), patch: { affiliations, companyIds } }
@@ -210,7 +244,10 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
     groups: store.rows('groups', false).filter(group => store.groupSupports(group, type)).map(group => ({ id: group.id, name: group.name, emoji: group.emoji })),
     people: [...people.values()],
     connections: type === 'person' ? [...new Map([...related.companies, ...(related.affiliationOrganizations || [])].map(company => [company.id, { id: company.id, name: company.name, type: company.organizationType, logoUrl: company.logoUrl || '', logoAssetId: company.logoAssetId }])).values()] : [],
-    affiliations: type === 'person' && 'affiliations' in record ? record.affiliations ?? [] : [],
+    affiliations: groups.map(group => {
+      const first = group[0]
+      return group.length === 1 ? first : { ...first, role: preferredEmploymentTitles(group.map(row => row.role!))[0] }
+    }),
     history: related.history.map(({ id, actor, operation, createdAt }) => ({ id, actor, operation, createdAt })),
     fields: membershipFields.map(field => {
       const saved = related.fieldValues.find(value => value.fieldId === field.id)

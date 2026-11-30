@@ -20,6 +20,8 @@ The installed Design Review graph was exercised on a disposable workspace. Selec
 
 The installed Design Review bookshelf changed a card to Reading by keyboard at 320 px and to Read at 1280 px. Both persisted after reload. Moving the title from Read to Wishlist and then Unread removed it from each active filter and showed it on the destination shelf. All 31 bookshelf tests passed. In the same disposable workspace, clicking Arendt focused her graph neighborhood, clicking Husserl exposed Marx, Enter centered Marx, and Back returned to Husserl. Screenshots are in `data/design-review/run-pDR36U`.
 
+Reader’s current-company card was checked in Chrome at 320 and 480 px with two equivalent Thinking Machines Lab titles and a separate Board Member role. It showed the expanded executive title once, retained Board Member, and opened the row menu with Enter. A SQLite regression test verified editing, removal and undo across both equivalent entries while preserving a former role and an interim role. The CRM suites passed all 433 tests.
+
 | Evidence | Meaning | Items |
 | --- | --- | ---: |
 | Observed in package | The release app, its packaged web/runtime files, or the installed Dia Reader exercised the stated behavior on a disposable workspace. | 37 |

@@ -139,3 +139,22 @@ it('ignores employment prose and a capture accepted for a different person', () 
   create('candidates', { id: 'someone', kind: 'person', provider: 'profile-capture', status: 'accepted', targetId: 'another', profileCapture: { profile: {entityType: 'person', headline: 'UofT'} } })
   expect(store.detail('people', 'ada').educationSuggestions).toEqual([])
 })
+
+it('shows the expanded current title once and edits or removes the whole equivalent group', () => {
+  create('companies', { id:'tml', name:'Thinking Machines Lab' })
+  const role = { organization:'Thinking Machines Lab', organizationId:'tml', kind:'employment', current:true, evidence:[] }
+  create('people', { id:'example', fullName:'Example', affiliations:[
+    {...role,id:'short',role:'Co-Founder & CEO'}, {...role,id:'long',role:'Co-Founder and Chief Executive Officer'},
+    {...role,id:'interim',role:'Interim CEO'}, {...role,id:'ended',role:'CEO',current:false,endDate:'2020'},
+  ] })
+  const call = (input:Record<string,unknown>) => readerOrganization(store,'example',input,2000,()=>{},'person')
+  const revision = () => store.get('people','example')!.revision
+  expect(call({}).affiliations).toEqual([expect.objectContaining({id:'short',role:'Co-Founder and Chief Executive Officer'}),
+    expect.objectContaining({id:'interim'}),expect.objectContaining({id:'ended'})])
+  call({action:'affiliation',affiliationId:'short',kind:'employment',organization:'Another Lab',requestId:randomUUID(),revision:revision()})
+  expect(store.get('people','example')!.affiliations!.map(row=>row.organization)).toEqual(['Another Lab','Another Lab','Thinking Machines Lab','Thinking Machines Lab'])
+  const result = call({action:'remove-affiliation',affiliationId:'short',requestId:randomUUID(),revision:revision()})
+  expect(store.get('people','example')!.affiliations!.map(row=>row.id)).toEqual(['interim','ended'])
+  call({...result.undo as object,requestId:randomUUID()})
+  expect(store.get('people','example')!.affiliations).toHaveLength(4)
+})
