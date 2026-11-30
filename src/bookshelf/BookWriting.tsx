@@ -1,7 +1,7 @@
 import {clearBookNote, pendingBookNotes, rememberBookNote, type PendingBookNote} from './bookDraftRecovery.ts'
 import {DeskAction,deskPref,putDeskPref} from './DeskActions.tsx'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowSquareOut, BookOpen, CaretDown, Check, Notebook, Plus, Quotes } from '@phosphor-icons/react'
+import { ArrowSquareOut, BookOpen, CaretDown, Check, CornersOut, DotsThree, Plus, Quotes } from '@phosphor-icons/react'
 import type { Editor } from '@tiptap/core'
 import { useKnowledge } from '../knowledge/index.ts'
 import { createTopic, initializeReading, useReading } from '../reading/store.ts'
@@ -128,27 +128,24 @@ function NotebookSession({ book, hash, disabled, onCapture, beforeClose }: Noteb
         localStorage.removeItem(key);setRecovery(items=>items.filter(item=>item.key!==key));setChosenId(saved.id);location.hash=bookHref(book.id,saved.id)
       } catch(e){setChapterError(e instanceof Error?e.message:String(e))} finally{setSwitching(false)}
     }}>Recover as a separate note</button></div>)}
-    <header className="book-notebook-bar">
-      <div className="book-notebook-label"><Notebook size={18} aria-hidden="true" /><h3>Notebook</h3></div>
-      <div className="book-notebook-actions">
-        <button type="button" aria-pressed={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?'Exit expanded view':'Expand notebook'}</button>
-        {version && <button type="button" aria-pressed={read} onClick={() => {setRead(!read);setPane('read')}}><BookOpen size={15} />{read ? 'Hide text' : 'Read alongside'}</button>}
-        <button type="button" disabled={disabled} onClick={onCapture}><Quotes size={15} />Capture a quote</button>
-        <button type="button" disabled={disabled || switching} onClick={() => void choose()}><Plus size={15} />New note</button>
-      </div>
-    </header>
     <div className="desk-chapter"><label>Chapter <select ref={chapterSelect} aria-label="Active chapter" value={shownChapter} disabled={switching} onChange={event => {
       setMode(null); setChapterError('')
       const value = event.target.value
       void choose(linked.find(doc => (doc.chapter ?? '') === value), value)
     }}><option value="">Book notes</option>{chapters.map(c => <option key={c}>{c}</option>)}</select></label>
       <button type="button" className="chapter-add" disabled={disabled || switching} onClick={() => {setMode('add'); setName(''); setChapterError('')}}><Plus size={15} />Add chapter</button>
-      {shownChapter && <details className="chapter-options" key={shownChapter}><summary>Chapter options</summary><div>
+      {shownChapter && <details className="chapter-options" key={shownChapter}><summary aria-label="Chapter options" title="Chapter options"><DotsThree size={18} weight="bold"/></summary><div>
         <button type="button" disabled={disabled || switching} onClick={() => {setMode('rename'); setName(shownChapter); setChapterError('')}}>Rename chapter</button>
         <button type="button" disabled={disabled || switching || chapters.indexOf(shownChapter) <= 0} onClick={() => void change('up')}>Move up</button>
         <button type="button" disabled={disabled || switching || chapters.indexOf(shownChapter) >= chapters.length - 1} onClick={() => void change('down')}>Move down</button>
         <button type="button" disabled={disabled || switching} onClick={() => {setMode('delete'); setChapterError('')}}>Delete chapter</button>
       </div></details>}
+      <div className="book-notebook-actions">
+        <button type="button" aria-label={expanded?'Exit expanded view':'Expand notebook'} title={expanded?'Exit expanded view':'Expand notebook'} aria-pressed={expanded} onClick={()=>setExpanded(!expanded)}><CornersOut size={17}/></button>
+        {version && <button type="button" aria-pressed={read} onClick={() => {setRead(!read);setPane('read')}}><BookOpen size={15} />{read ? 'Hide text' : 'Read alongside'}</button>}
+        <button type="button" disabled={disabled} aria-label="Capture a quote" title="Capture a quote" onClick={onCapture}><Quotes size={15} /><span>Capture a quote</span></button>
+        <button type="button" className="notebook-new-note" disabled={disabled || switching} onClick={() => void choose()}><Plus size={15} />New note</button>
+      </div>
       {mode && <form key={mode} className="chapter-edit" onSubmit={event => {event.preventDefault(); void change(mode)}}>
         {mode === 'delete' ? <p>Delete “{shownChapter}”? Its notes will move to Book notes.</p> : <label>Chapter name<input autoFocus maxLength={500} value={name} onChange={event => setName(event.target.value)} /></label>}
         <button type="submit" disabled={disabled || switching || (mode !== 'delete' && !name.trim())}>{mode === 'delete' ? 'Confirm deletion' : mode === 'rename' ? 'Save name' : 'Create chapter'}</button>

@@ -500,3 +500,54 @@ dialog:has(.book-linked-writing[data-expanded=true]) .book-detail-content{width:
 @media (pointer:coarse) { .bookshelf .shelf-stage-picker select { min-height:44px; } }
 
 .article-file-drop{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;border:1px dashed currentColor;border-radius:.6rem;padding:.8rem 1rem;margin:.8rem 0}.article-file-drop button{margin-inline-start:auto}.is-file-drop .article-file-drop{outline:3px solid currentColor}
+
+
+/* A centered reading desk with a single row of chapter and note actions. */
+.bookshelf-dialog { margin:auto; inset:0; }
+.bookshelf-dialog[data-view=notes]:not(:has(.book-linked-writing[data-expanded=true])) {
+  width:min(58rem,calc(100vw - 24px)); max-height:calc(100dvh - 24px);
+}
+.bookshelf-dialog[data-view=notes] .book-detail-top {
+  position:absolute; top:12px; right:12px; z-index:2; padding:0; border:0;
+}
+.bookshelf-dialog[data-view=notes] .book-detail-top > span {display:none}
+.bookshelf-dialog[data-view=notes] .book-detail-layout { --desk-gutter:clamp(12px,2.5vw,28px); padding:18px var(--desk-gutter); }
+.bookshelf-dialog[data-view=notes] .book-detail-cover { top:18px; left:var(--desk-gutter); }
+.bookshelf-dialog[data-view=notes] .book-detail-content > h2 {
+  margin:0; padding:0 36px 0 54px; font:500 clamp(22px,2.5vw,32px)/1.18 Georgia,serif; letter-spacing:-.025em;
+}
+.bookshelf-dialog[data-view=notes] .book-notes-edition { padding-inline:54px 28px; margin:4px 0 0; min-height:20px; }
+.bookshelf-dialog[data-view=notes] .book-detail-tabs { margin:10px 0 0; gap:18px; }
+.bookshelf-dialog[data-view=notes] .book-detail-tabs button { padding-block:8px; }
+.book-linked-writing .desk-chapter { gap:6px; margin:10px 0; align-items:center; }
+.book-linked-writing .book-notebook-actions { margin-inline-start:auto; gap:4px; }
+.book-linked-writing .desk-chapter .chapter-add,.book-linked-writing .desk-chapter summary,.book-linked-writing .book-notebook-actions button {
+  color:var(--shelf-ink); background:transparent; border:1px solid transparent; min-height:32px; padding:4px 7px;
+}
+.book-linked-writing .desk-chapter .chapter-add:hover,.book-linked-writing .desk-chapter summary:hover,.book-linked-writing .book-notebook-actions button:hover { background:var(--shelf-hover); }
+.book-linked-writing .book-notebook-actions .notebook-new-note { background:var(--stage-ink); color:#fff; border-radius:6px; }
+.book-linked-writing .book-notebook-actions .notebook-new-note:hover { background:color-mix(in srgb,var(--stage-ink) 88%,black); }
+.book-linked-writing .desk-chapter label select { width:auto; max-width:min(36vw,20rem); padding:4px 8px; min-height:32px; }
+.book-linked-writing .desk-chapter .chapter-edit,.book-linked-writing .desk-chapter .chapter-options[open] { flex-basis:100%; }
+.book-notebook-sheet {padding:10px clamp(12px,2vw,20px) 0;}
+.book-notebook-sheet > .book-notebook-title,.book-notebook-sheet > .writing-rich-editor,.book-notebook-sheet > details,.book-notebook-sheet > footer {
+  width:100%; max-width:var(--write-width); margin-inline:auto; box-sizing:border-box;
+}
+.book-notebook-sheet .writing-notebook-toolbar { padding:2px 0; }
+.book-notebook-sheet .writing-rich-editor.is-notebook .writing-editor-page { padding:12px 0; }
+.book-notebook-sheet .writing-rich-editor.is-notebook .writing-rich-body { min-height:4.5em; }
+.book-linked-writing[data-expanded=true] .writing-rich-editor.is-notebook .writing-rich-body {min-height:33dvh}
+@media(max-width:660px) {
+  .bookshelf-dialog[data-view=notes] .book-detail-tabs {gap:12px}
+  .book-linked-writing .book-notebook-actions {margin-inline-start:0}
+  .book-linked-writing .book-notebook-actions button[aria-label="Capture a quote"] span {display:none}
+  .book-linked-writing .desk-chapter {row-gap:4px}
+  .book-linked-writing .desk-chapter label select {max-width:48vw}
+  .book-notebook-sheet .writing-notebook-toolbar small {display:none}
+}
+
+.book-note-references {margin-top:6px;border-top:1px solid var(--shelf-line);color:var(--shelf-muted);}
+.book-note-references > summary {padding:8px 3px;cursor:pointer;font-size:12px;}
+.book-note-references .book-text-attachment {margin:0;border:0;padding:4px 3px 10px;color:var(--shelf-ink);}
+.bookshelf-dialog:has(.book-linked-writing[data-expanded=true]) .book-note-references {display:none;}
+.bookshelf-dialog[data-view=notes]:not(:has(.book-notes-edition)) .book-detail-content > h2 {min-height:58px;}
