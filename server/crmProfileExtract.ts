@@ -3,6 +3,8 @@ import type { CrmAffiliation } from '../src/crm/types.ts'
 import { CrmError } from './crmStore.ts'
 import { organizationHomepageHost, type CatalogCompanyWebsite } from './crmProfileUrls.ts'
 
+import { isProfileMediaLabel } from './crmOrganizations.ts'
+
 export type ExtractedCrmProfile = Omit<CrmProfileCaptureInput, 'requestId'>
 const MAX_BYTES = 512 * 1024
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -36,7 +38,7 @@ function readableHtml(source: string, url: string) {
 }
 function readableText(html: string) { return decode(html.replace(/<\/(?:p|div|li|h[1-6]|section|dt|dd|tr|blockquote)>|<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')).split(/\n+/).map(line => clean(line, MAX_BYTES)).filter(Boolean).join('\n') }
 function affiliation(kind: CrmAffiliation['kind'], organization: unknown, row: Record<string, unknown> = {}): Omit<CrmAffiliation, 'id' | 'evidence'> | null {
-  const name = textValue(organization); if (!name) return null
+  const name = textValue(organization); if (!name || isProfileMediaLabel(name) && !row.organizationUrl) return null
   const section = row.sourceSection
   const sourceSection: CrmAffiliation['sourceSection'] = kind === 'education' && (section === 'Education' || section === 'Profile introduction' || section === 'Highlights') ? section : undefined
   return { kind, ...(sourceSection ? { sourceSection } : {}), organization: name.slice(0, 300), ...Object.fromEntries(['role', 'degree', 'field', 'startDate', 'endDate', 'organizationUrl', 'organizationLogoUrl', 'description', 'excerpt'].flatMap(key => clean(row[key], key === 'description' ? 12000 : key === 'excerpt' ? 4000 : 500) ? [[key, clean(row[key], key === 'description' ? 12000 : key === 'excerpt' ? 4000 : 500)]] : [])), ...(row.current === true ? { current: true } : {}) }

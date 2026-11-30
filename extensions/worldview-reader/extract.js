@@ -420,7 +420,7 @@ export function extractProfile(doc = document, reportError = false) {
   const addImage = (value, label, isProfile = false) => { const next = url(value); if (next && profile.images.length < 8 && !profile.images.some(image => image.url === next)) profile.images.push({ url: next, label: clean(label).slice(0, 200), isProfile, subjectName: name }) }
   const addAffiliation = value => {
     const organization = clean(value.organization).slice(0, 300)
-    if (!organization || profile.affiliations.length >= 60) return
+    if (!organization || profile.affiliations.length >= 60 || !value.organizationUrl && /^(?:(?:view|open|edit|change) )?(?:cover|background|profile) (?:photo|picture|image)$/i.test(organization)) return
     const description = typeof value.description === 'string' ? clean(value.description).slice(0, 12_000) : ''
     const row = { kind: value.kind, organization, ...(value.sourceSection ? { sourceSection: value.sourceSection } : {}), ...(description ? { description } : {}), ...Object.fromEntries(['role', 'degree', 'field', 'startDate', 'endDate', 'excerpt'].flatMap(key => clean(value[key]) ? [[key, clean(value[key]).slice(0, key === 'excerpt' ? 2000 : 300)]] : [])), ...(value.current === true ? { current: true } : {}), ...(url(value.organizationUrl) ? { organizationUrl: url(value.organizationUrl) } : {}), ...(url(value.organizationLogoUrl) ? { organizationLogoUrl: url(value.organizationLogoUrl) } : {}) }
     if (!profile.affiliations.some(old => JSON.stringify(old) === JSON.stringify(row))) profile.affiliations.push(row)
@@ -637,7 +637,7 @@ export function extractProfile(doc = document, reportError = false) {
           // Portrait and cover controls also contain images with accessible names.
           const logoName = alt.match(/^(.+?)(?:['’]s)?\s+logo$/i)?.[1] || alt.match(/^logo (?:of|for) (.+)$/i)?.[1] || ''
           const mediaLabel = /\b(?:cover|background|profile)\s+(?:photo|image|picture)\b/i
-          if (!companyLink && !currentLabel && [label, accessible, alt].some(value => mediaLabel.test(value))) continue
+          if (!companyLink && [label, accessible, alt].some(value => mediaLabel.test(value))) continue
           const raw = label || currentLabel?.[1] || logoName || (companyLink ? alt : '')
           const count = raw.match(/\s*\+\s*(\d{1,3})\s+more$/i)
           const organization = (count ? raw.slice(0, count.index) : raw).trim()

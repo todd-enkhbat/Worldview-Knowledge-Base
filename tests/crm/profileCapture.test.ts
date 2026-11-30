@@ -33,6 +33,15 @@ async function savedReader() {
 }
 
 describe('private profile capture and review', () => {
+  it('rejects a banner sent as a current employer by an older Reader while saving the real school', async () => {
+    const data = input()
+    const banner = {kind: 'employment', organization: 'Cover photo', current: true, excerpt: 'Cover photo', organizationLogoUrl: 'https://media.licdn.com/profile-displaybackgroundimage-shrink_350_1400/banner'}
+    const draft = await capture.stage({...data, profile: {...data.profile, affiliations: [banner, ...data.profile.affiliations]}})
+    expect(draft.profile.affiliations.map(role => role.organization)).toEqual(['Example University'])
+    await capture.apply(draft.id, {requestId:'save-school-only', createNew:true, fields:['name','affiliations']})
+    expect(db.crm.rows('companies').map(company => company.name)).toEqual(['Example University'])
+  })
+
   it('retains an original and draft without altering people or knowledge, and deduplicates identical captures across requests', async () => {
     const before = person(), draft = await capture.stage(input('capture-one'))
     expect(draft).toMatchObject({ status: 'pending', cloudAiUsed: false, matches: [{ id: 'ada', reason: 'profile-url' }], targetId: 'ada' })

@@ -6,7 +6,7 @@ import { normalizeEmail, normalizePhone } from '../src/crm/model.ts'
 import { PROFILE_CAPTURE_FIELDS, type CrmCapturedProfile, type CrmProfileCaptureApplyResult, type CrmProfileCaptureDraft, type CrmProfileCaptureList, type CrmProfileCaptureMatch, type CrmProfileCaptureSource } from '../src/crm/profileCaptureTypes.ts'
 import type { CrmAffiliation, CrmCandidate, CrmCompany, CrmPerson, CrmSourceRef } from '../src/crm/types.ts'
 import type { KnowledgeSnapshot, SourceVersion } from '../src/knowledge/types.ts'
-import { organizationUrlKey } from './crmOrganizations.ts'
+import { isProfileMediaLabel, organizationUrlKey } from './crmOrganizations.ts'
 import { organizationHomepageHost, savedProfileUrl } from './crmProfileUrls.ts'
 import { CrmError, type SqliteCrmStore } from './crmStore.ts'
 import { profileLinkIdentity, publicProfileUrl } from './crmProfileMedia.ts'
@@ -106,7 +106,7 @@ export class CrmProfileCapture {
       const sourceSection: CrmAffiliation['sourceSection'] = row.kind === 'education' && (section === 'Education' || section === 'Profile introduction' || section === 'Highlights') ? section : undefined
       const result = { ...(sourceSection ? { sourceSection } : {}), kind: row.kind as CrmAffiliation['kind'], organization, ...fields, ...(description ? { description } : {}), ...(organizationUrl ? { organizationUrl } : {}), ...(organizationLogoUrl && organizationLogoUrl.length <= 2048 ? { organizationLogoUrl } : {}), ...(row.current === undefined ? {} : { current: row.current }), ...(excerpt ? { excerpt } : {}), evidence: [] }
       return { ...result, id: `affiliation-${hash(affiliationKey(result)).slice(0, 40)}` }
-    }), affiliationKey)
+    }).filter(row => !isProfileMediaLabel(row.organization) || !!row.organizationUrl), affiliationKey)
     const rawImages = value.images ?? []; check(Array.isArray(rawImages) && rawImages.length <= 8, 'Capture at most eight named profile image references.')
     const images = rawImages.flatMap(row => { if (!object(row)) return []; const url = publicProfileUrl(row.url); return url ? [{ url, label: text(row.label, 200), isProfile: row.isProfile === true, subjectName: text(row.subjectName, 400) }] : [] })
     const profile: CrmCapturedProfile = { entityType: value.entityType, name, headline: text(value.headline, 2000), description: text(value.description, 20000), location: text(value.location, 2000), industry: text(value.industry, 2000), emails, phones, urls: unique([sourceUrl, ...urls], profileLinkIdentity), affiliations, images }
@@ -203,7 +203,7 @@ export class CrmProfileCapture {
     }
     if (collection === 'people' && fields.has('affiliations')) {
       check(input.affiliationIds === undefined || Array.isArray(input.affiliationIds) && input.affiliationIds.length <= 60 && input.affiliationIds.every(value => typeof value === 'string' && profile.affiliations.some(row => row.id === value)), 'Select affiliations from this captured profile only.')
-      const selected = profile.affiliations.filter(row => !Array.isArray(input.affiliationIds) || input.affiliationIds.includes(row.id)).map(row => ({ ...row, evidence: affiliationEvidence(row, draft.source) }))
+      const selected = profile.affiliations.filter(row => (!isProfileMediaLabel(row.organization) || !!row.organizationUrl) && (!Array.isArray(input.affiliationIds) || input.affiliationIds.includes(row.id))).map(row => ({ ...row, evidence: affiliationEvidence(row, draft.source) }))
       const merged = [...((target as CrmPerson | undefined)?.affiliations ?? [])]
       for (const row of selected) {
         let index = merged.findIndex(role => affiliationKey(role) === affiliationKey(row))

@@ -208,6 +208,14 @@ export function mountOrganizationEditor(host, { request, personLink, companyLink
       if (!live) return
       inlineActive = null
       model = updated
+      // Older servers can return a retained banner and its generated company link.
+      if (person && updated.affiliations) {
+        const banner = role => !role.organizationUrl && /^(?:cover|background|profile) (?:image|photo|picture)$/i.test(role.organization.trim()) &&
+          (role.evidence?.some(entry => entry.sourceRef?.provider === 'profile-capture') || /profile-displaybackgroundimage/i.test(role.organizationLogoUrl || ''))
+        const roles = updated.affiliations.filter(role => !banner(role))
+        const ids = new Set(updated.affiliations.filter(banner).map(role => role.organizationId).filter(Boolean))
+        if (ids.size || roles.length !== updated.affiliations.length) model = { ...updated, affiliations: roles, connections: (updated.connections || []).filter(company => !ids.has(company.id) || roles.some(role => role.organizationId === company.id)) }
+      }
       nav.hidden = !!model.deleted
       deleteRecord.setAttribute('aria-label', person ? 'Contact actions' : 'Company actions')
       if (payload?.action === 'link-event') eventState.attached.add(payload.eventId)

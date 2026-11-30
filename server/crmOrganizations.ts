@@ -5,6 +5,16 @@ import type { CrmAffiliation, CrmCompany, CrmCompanyRoster, CrmPerson } from '..
 
 const nameKey = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
 
+// LinkedIn photo controls can be exposed as organization badges by older Readers.
+export function isProfileMediaLabel(label: string) {
+  return /^(?:(?:view|open|edit|change) )?(?:cover|background|profile) (?:photo|picture|image)$/i.test(nameKey(label))
+}
+
+export function isCapturedMediaRole(role: CrmAffiliation) {
+  return isProfileMediaLabel(role.organization) && !role.organizationUrl &&
+    role.evidence.some(entry => entry.sourceRef?.provider === 'profile-capture')
+}
+
 export function organizationNameKey(raw: string) {
   const match = raw.trim().match(/^(.+?)\s*\(([A-Z][A-Z0-9.-]{1,10})\)$/)
   if (match) {
@@ -145,7 +155,12 @@ export class CrmOrganizations {
   person(person: CrmPerson) {
     const current = new Set(person.companyIds)
     const former = new Set<string>(), confirmed = new Set<string>()
-    const affiliations = person.affiliations?.map(affiliation => {
+    const roles = person.affiliations ?? []
+    const retained = roles.filter(role => !isCapturedMediaRole(role))
+    for (const role of roles) {
+      if (isCapturedMediaRole(role) && role.organizationId && !retained.some(other => other.organizationId === role.organizationId)) current.delete(role.organizationId)
+    }
+    const affiliations = person.affiliations && retained.map(affiliation => {
       const company = this.match(affiliation)
       if (!company) return affiliation
       const status = roleStatus(affiliation)
