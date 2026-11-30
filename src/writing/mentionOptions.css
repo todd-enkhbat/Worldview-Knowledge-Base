@@ -24,3 +24,7 @@
   color: var(--crm-avatar-color);
 }
 .mention-identity img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.mention-identity .is-organization, .mention-identity .crm-org-mark { border-radius: 6px; }
+.mention-identity .crm-org-mark { width: 44px; height: 44px; flex: none; }
+.mention-identity .is-organization img, .mention-identity .crm-org-mark { object-fit: contain; }
