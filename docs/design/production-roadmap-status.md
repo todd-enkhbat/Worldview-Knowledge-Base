@@ -2,6 +2,8 @@
 
 Updated November 30, 2026. This ledger keeps the original 315 acceptance checks across 21 workstreams. The current 0.1.3 review was built on the local capture-recovery branch, bringing together the work verified at `616637a` and the Mac accessibility fixes. The installed comparison version was 0.1.2.
 
+Character profiles were checked in the installed Design Review app. Selecting Enkidu from a lowercase double-at mention opened an editable profile with a credited depiction. From its notebook, Gilgamesh and a newly named character both opened their own profiles after reload and linked back to the original note. Enkidu’s passage opened the original selected writing mention. Keyboard menu screenshots at 320 and 1280 px are in `data/design-review/run-qxU1Dx`. A live lookup also returned sourced images for Sherlock Holmes and Virginia Woolf. All 922 related tests passed.
+
 Reader profile capture was checked against a synthetic LinkedIn header and Experience section. The original extractor added “Cover photo” alongside Stealth Startup and Columbia University. In desktop Chrome, the updated extractor from the unpacked Reader folder returned only the employer and school. Regression fixtures also exercised a portrait-only button and genuine employer badges. All 126 Reader tests passed.
 
 Company mention headers were verified in Electron with a disposable company. The menu displayed the company name and initials at 320 and 1280 pixels. After a logo was uploaded through the company profile, hovering the same mention showed the decoded logo above both navigation links. The profile and exact chapter and draft passage links worked, as did keyboard activation and Escape. Screenshots are in `data/design-review/run-IlnHvE`. All 920 related tests passed.

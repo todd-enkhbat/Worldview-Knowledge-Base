@@ -10,7 +10,7 @@ import type { WritingDocument } from '../writing/types.ts'
 import { topicMatches, type CanonicalTopic } from './topics.ts'
 import type { ReadingSnapshot } from './types.ts'
 
-export interface ConceptExcerpt { text: string; href: string; relation: 'Thinker mention' | 'Linked passage' | 'Example' | 'Mention' | 'Wiki link' | 'Quotation' | 'Highlight' | 'Quoted in this note' | 'Assigned topic' }
+export interface ConceptExcerpt { text: string; href: string; relation: 'Profile mention' | 'Linked passage' | 'Example' | 'Mention' | 'Wiki link' | 'Quotation' | 'Highlight' | 'Quoted in this note' | 'Assigned topic' }
 export interface ConceptReference {
   id: string
   kind: 'note' | 'quote'
@@ -99,7 +99,7 @@ export function conceptReferences(topic: CanonicalTopic, topics: CanonicalTopic[
           text = text.slice(0,position) + words + text.slice(position+1)
           if (other.at < at) offset += words.length-1
         }
-        excerpts.push({ text: around(text, offset, offset + label.length), relation: attrs.thinker ? 'Thinker mention' : 'Wiki link', href: href + '&atom=' + at + '&topic=' + encode(String(attrs.topicId)) + (attrs.mentionId ? '&mention=' + encode(String(attrs.mentionId)) : '') })
+        excerpts.push({ text: around(text, offset, offset + label.length), relation: attrs.thinker ? 'Profile mention' : 'Wiki link', href: href + '&atom=' + at + '&topic=' + encode(String(attrs.topicId)) + (attrs.mentionId ? '&mention=' + encode(String(attrs.mentionId)) : '') })
       }
       if (node.type === 'writingCitation' && visibleSources.has(String(attrs.sourceId))) {
         const text = String(attrs.quote ?? '')
@@ -121,7 +121,7 @@ export function conceptReferences(topic: CanonicalTopic, topics: CanonicalTopic[
     for (const hit of recognizedPassages(doc.content, term, match)) {
       excerpts.push({ relation: 'Mention', text: hit.text.trim(), href: href + '&from=' + hit.from + '&term=' + encode(hit.label) })
     }
-    excerpts.sort((a,b)=>Number(b.relation==='Thinker mention')-Number(a.relation==='Thinker mention'))
+    excerpts.sort((a,b)=>Number(b.relation==='Profile mention')-Number(a.relation==='Profile mention'))
     if (!excerpts.length) excerpts.push(...mentions(doc.title, href))
     if (!excerpts.length && (topicMatches(topic, doc.topicIds) || topicMatches(topic, corpus.reading.items.find(item => item.sourceId === 'writing:' + doc.id)?.topicIds))) {
       excerpts.push({ text: snapshot(plainTextFromWriting(doc.content).trim()) || doc.title, relation: 'Assigned topic', href })

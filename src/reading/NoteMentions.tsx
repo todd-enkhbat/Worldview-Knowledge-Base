@@ -1,3 +1,4 @@
+import { epicNames } from './thinkerPortraits.ts'
 import {useId,useRef,useState} from 'react'
 import {useBookshelf} from '../bookshelf/store.ts'
 import {useReading} from './store.ts'
@@ -21,7 +22,7 @@ export function NoteInput({body,mentions,change}:{body:string;mentions:NoteMenti
   const topics=useReading(s=>s.topics),books=useBookshelf(s=>s.books)
   const match=caret>=0 && /(?:^|\s)@@([\p{L}\p{N} .’'-]{0,80})$/u.exec(body.slice(0,caret))
   const term=match?match[1].trim():''
-  const names=[...new Set([...topics.filter(t=>t.thinker).map(t=>t.name),...books.filter(b=>!b.archivedAt).flatMap(b=>b.authors),'Hannah Arendt','Adam Smith','Karl Marx'])]
+  const names=[...new Set([...topics.filter(t=>t.thinker).map(t=>t.name),...books.filter(b=>!b.archivedAt).flatMap(b=>b.authors),'Hannah Arendt','Adam Smith','Karl Marx',...epicNames])]
   const hits=match?names.filter(n=>n.toLowerCase().includes(term.toLowerCase())).slice(0,8):[]
   if(match && term && !hits.some(n=>n.toLowerCase()===term.toLowerCase())) hits.push(term)
   function replace(start:number,end:number,value:string,mention?:NoteMention){
@@ -51,6 +52,6 @@ export function NoteInput({body,mentions,change}:{body:string;mentions:NoteMenti
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();setActive((active+(e.key==='ArrowDown'?1:-1)+hits.length)%hits.length)}
       if(e.key==='Enter'){e.preventDefault();choose(hits[Math.min(active,hits.length-1)])}
     }}/></label>
-    {!!hits.length && <div className="note-thinkers" role="listbox" id={id} aria-label="Authors and thinkers">{hits.map((n,i)=><button type="button" role="option" id={id+i} aria-selected={i===active} key={n} onMouseDown={e=>e.preventDefault()} onClick={()=>choose(n)}>{n}</button>)}</div>}
+    {!!hits.length && <div className="note-thinkers" role="listbox" id={id} aria-label="Authors, thinkers and characters">{hits.map((n,i)=><button type="button" role="option" id={id+i} aria-selected={i===active} key={n} onMouseDown={e=>e.preventDefault()} onClick={()=>choose(n)}>{n}</button>)}</div>}
   </>
 }

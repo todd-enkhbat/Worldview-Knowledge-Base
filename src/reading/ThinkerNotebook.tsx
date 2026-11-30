@@ -38,7 +38,7 @@ export function ThinkerNotebook({name,topic}:{name:string;topic?:ReadingTopic}) 
   function editor(){
     if(!draft)return null
     return <form onSubmit={e=>{e.preventDefault();void save()}}>
-      {draft.kind==='connection' && !draft.edit && <label>Person or thinker<input autoFocus list={list} required maxLength={160} value={draft.target} placeholder="Find or create a profile" onChange={e=>setDraft({...draft,target:e.target.value})}/><datalist id={list}>{topics.filter(t=>t.thinker && t.id!==topic?.id).map(t=><option key={t.id} value={t.name}/>)}</datalist></label>}
+      {draft.kind==='connection' && !draft.edit && <label>Person or character<input autoFocus list={list} required maxLength={160} value={draft.target} placeholder="Find or create a profile" onChange={e=>setDraft({...draft,target:e.target.value})}/><datalist id={list}>{topics.filter(t=>t.thinker && t.id!==topic?.id).map(t=><option key={t.id} value={t.name}/>)}</datalist></label>}
       {draft.kind==='note'?<NoteInput body={draft.body} mentions={draft.mentions??[]} change={(body,mentions)=>setDraft({...draft,body,mentions})}/>:<label>How are they connected?<textarea autoFocus={!!draft.edit} required maxLength={16000} rows={4} value={draft.body} onChange={e=>setDraft({...draft,body:e.target.value})}/></label>}
       {error && <p role="alert">{error}</p>}
       <div><button disabled={!writer || busy || !draft.body.trim() || draft.kind==='connection'&&!draft.target.trim()}>Save {draft.kind==='note'?'note':'relationship'}</button>

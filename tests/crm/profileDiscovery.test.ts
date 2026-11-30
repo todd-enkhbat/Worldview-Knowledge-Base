@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { discoverProfileWebsite } from '../../server/crmProfileDiscovery.ts'
+import { discoverProfileWebsite, discoverThinkerPortrait } from '../../server/crmProfileDiscovery.ts'
 
 const claim = (value: unknown, rank = 'normal') => ({ rank, mainsnak: { datavalue: { value } } })
 it('returns current official sites with disambiguating source links and keeps people distinct from companies', async () => {
@@ -45,4 +45,15 @@ it('coalesces http and www variants on the same item and keeps two same-named or
     ['Q1', 'https://www.example.org/'], ['Q1', 'https://another.example.org/'],
     ['Q2', 'https://www.example.org/'], ['Q2', 'https://another.example.org/'],
   ])
+})
+
+it('resolves a literary figure by type and leaves two matching characters unresolved', async () => {
+  const search = [{ id: 'Q1', label: 'Vale', description: 'fictional character from a novel' },
+    { id: 'Q2', label: 'Vale', description: 'film about a fictional character' }]
+  const claims = (type: string) => ({ claims: { P31: [claim({ id: type })] } })
+  const entities = { Q1: claims('Q3658341'), Q2: claims('Q11424') }
+  const request: typeof fetch = async url => Response.json(new URL(String(url)).searchParams.get('action') === 'wbsearchentities' ? { search } : { entities })
+  expect(await discoverThinkerPortrait('Vale', request)).toMatchObject({ wikidataId: 'Q1' })
+  entities.Q2 = claims('Q95074')
+  expect(await discoverThinkerPortrait('Vale', request)).toBeNull()
 })

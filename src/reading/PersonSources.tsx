@@ -1,5 +1,5 @@
 import { ThinkerNotebook } from './ThinkerNotebook.tsx'
-import { thinkerPortrait, philosophyEntries } from './thinkerPortraits.ts'
+import { epicFigure, thinkerPortrait, philosophyEntries } from './thinkerPortraits.ts'
 import { useMemo, useState } from 'react'
 import { useBookshelf } from '../bookshelf/store.ts'
 import type { ShelfBook } from '../bookshelf/types.ts'
@@ -29,6 +29,7 @@ export function PersonSources({name, thinker = false, works}: {name:string; thin
   const canonical = name.trim().toLowerCase()
   const topic = thinker ? topics.find(t=>t.thinker && [t.name,...t.aliases ?? []].some(n=>n.toLowerCase()===canonical)) : undefined
   const entry = thinker && philosophyEntries.get(canonical)
+  const figure = thinker ? epicFigure(name) : undefined
   const original = thinker ? thinkerPortrait(name) : undefined
   const image = topic?.portrait || original?.image
   const entries = useMemo(() => {
@@ -60,7 +61,9 @@ export function PersonSources({name, thinker = false, works}: {name:string; thin
     {thinker && <div className="person-source-portrait">{image && <img src={image} alt={'Portrait of '+name}/>}
       <label className="person-source-upload">{image?'Change portrait':'Add portrait'}<input type="file" aria-label={'Portrait of '+name} accept="image/jpeg,image/png,image/webp" disabled={!writer||busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void portrait(file)}}/></label>
       {topic?.portrait && <button disabled={!writer||busy} onClick={()=>void portrait()}>{original ? 'Restore original portrait' : 'Remove portrait'}</button>}{(topic?.portraitSource || original && !topic?.portrait) && <a href={topic?.portraitSource || original?.source} target="_blank" rel="noreferrer">Portrait source</a>}{error && <p role="alert">{error}</p>}</div>}
-    {!entry && topic?.wikidataId && <p>{topic.publicDescription} <a href={'https://www.wikidata.org/wiki/'+topic.wikidataId} target="_blank" rel="noreferrer">Wikidata profile ↗</a></p>}
+    {figure && <p>{figure.description} <a href={'https://www.wikidata.org/wiki/'+figure.id} target="_blank" rel="noreferrer">Wikidata ↗</a>
+      {!topic?.portrait && <> · Photo by {figure.credit}, <a href={figure.licenseUrl} target="_blank" rel="noreferrer">{figure.license}</a></>}</p>}
+    {!entry && !figure && topic?.wikidataId && <p>{topic.publicDescription} <a href={'https://www.wikidata.org/wiki/'+topic.wikidataId} target="_blank" rel="noreferrer">Wikidata profile ↗</a></p>}
     {entry && <p>{entry.summary} <a href={"https://plato.stanford.edu/entries/"+entry.slug+"/"} target="_blank" rel="noreferrer">Stanford Encyclopedia of Philosophy ↗</a></p>}
     {thinker && <ThinkerNotebook name={name} topic={topic} />}
     <h3>Library timeline</h3>{entries.length ? <ol>{entries.slice(0,limit).map(entry=><li key={entry.href}><small>Saved {new Date(entry.at).toLocaleDateString()} · {entry.kind}</small><a href={entry.href}>{entry.title}</a></li>)}</ol> : <p>No saved works or library mentions found for {name}.</p>}

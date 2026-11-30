@@ -13,7 +13,7 @@ type Filter = 'writing' | 'all' | 'note' | 'quote'
 const when = (value: number) => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 function ReferenceRow({ reference }: { reference: ConceptReference }) {
   const [first, ...rest] = reference.excerpts
-  const chapterAsTitle = first.relation === 'Thinker mention' && reference.detail.startsWith('Reading note · ') && reference.title.trim() === first.text.trim()
+  const chapterAsTitle = first.relation === 'Profile mention' && reference.detail.startsWith('Reading note · ') && reference.title.trim() === first.text.trim()
   const quoted = reference.kind === 'quote' || first.relation === 'Quoted in this note'
   const Icon = reference.kind === 'quote' ? Quotes : BookOpen
   return <article className="concept-reference">
@@ -40,7 +40,7 @@ export function TopicPassages({ topic, topics, writable, mentionsOnly = false }:
   const references = useMemo(() => conceptReferences(topic, topics, { docs: writings, sources, nodes, versions, books, quotes: quotes.library.quotes, reading: { items, notes, highlights, pdfHighlights } }),
     [topic, topics, writings, sources, nodes, versions, books, quotes.library.quotes, items, notes, highlights, pdfHighlights])
   const writing = references.flatMap(reference => {
-    const excerpts = reference.excerpts.filter(p => p.relation === 'Thinker mention')
+    const excerpts = reference.excerpts.filter(p => p.relation === 'Profile mention')
     return excerpts.length ? [{...reference,excerpts}] : []
   })
   if (mentionsOnly) {
@@ -53,7 +53,7 @@ export function TopicPassages({ topic, topics, writable, mentionsOnly = false }:
       {notes.map(({ owner, note }) => <a className="mention-passage" key={note.id} href={topicHref(owner.id) + '&note=' + encodeURIComponent(note.id)}>
         <small>{owner.name}’s note</small><span>{note.body}</span>
       </a>)}
-      {!writing.length && !notes.length && <p>No saved notes mention this thinker yet.</p>}
+      {!writing.length && !notes.length && <p>No saved notes mention this profile yet.</p>}
     </section>
   }
   const noteCount = references.filter(ref => ref.kind === 'note').length

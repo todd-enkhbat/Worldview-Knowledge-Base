@@ -1,4 +1,4 @@
-import { thinkerPortrait } from '../reading/thinkerPortraits.ts'
+import { epicNames, thinkerPortrait } from '../reading/thinkerPortraits.ts'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
@@ -19,10 +19,10 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
   const topics = useReading(state => state.topics)
   const thinkers = useMemo(() => {
     const term = query?.query.trim() ?? ''
-    const names = new Set(['Adam Smith', 'Hannah Arendt', 'Karl Marx', ...topics.filter(topic => topic.thinker).map(topic => topic.name), ...books.filter(book => !book.archivedAt).flatMap(book => book.authors)])
+    const names = new Set(['Adam Smith', 'Hannah Arendt', 'Karl Marx', ...epicNames, ...topics.filter(topic => topic.thinker).map(topic => topic.name), ...books.filter(book => !book.archivedAt).flatMap(book => book.authors)])
     const hits = [...names].filter(name => name.toLocaleLowerCase().includes(term.toLocaleLowerCase())).slice(0, 8)
     if (term && !hits.some(name => name.toLocaleLowerCase() === term.toLocaleLowerCase())) hits.push(term)
-    return hits.map(fullName => ({ id: fullName, fullName, firstName: '', lastName: '', jobTitle: 'Author or thinker', emails: [], avatarAssetId: null }))
+    return hits.map(fullName => ({ id: fullName, fullName, firstName: '', lastName: '', jobTitle: epicNames.includes(fullName) ? 'Epic of Gilgamesh' : !names.has(fullName) ? 'Create profile' : 'Profile', emails: [], avatarAssetId: null }))
   }, [books, topics, query?.query])
   const contacts = useMemo(() => searchMentionPeople(index, query?.query ?? ''), [index, query?.query])
   const people = query?.thinker ? thinkers : contacts
@@ -40,7 +40,7 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
         if (editor.isDestroyed || !editor.isEditable || JSON.stringify(mentionQuery(editor)) !== JSON.stringify(current)) return
         editor.chain().focus().insertContentAt({ from: current.from, to: current.to }, [{ type: 'writingTopicLink', attrs: { topicId: topic.id, label: topic.name, thinker: true, mentionId: crypto.randomUUID() } }, { type: 'text', text: ' ' }]).run()
         setQuery(null)
-      } catch { setThinkerError('Could not save this thinker. Choose the name again to retry.') }
+      } catch { setThinkerError('Could not save this profile. Choose the name again to retry.') }
       finally { inserting.current = false }
       return
     }
@@ -111,7 +111,7 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
     }
   }, [editor, query])
   if (!query) return null
-  return createPortal(<div className="writing-crm-picker" style={{ top: position.top, left: position.left }} onMouseDown={event => event.preventDefault()}><header>{query.thinker ? 'Authors & thinkers' : 'People & companies'} <small>↑ ↓ · Enter · Esc</small></header><div id={id} role="listbox" aria-label={query.thinker ? 'Mention an author or thinker' : 'Mention a person or company'}>{people.map((person, index) => <button type="button" role="option" aria-selected={selected === index} id={`${id}-${index}`} key={(('company' in person && person.company) ? 'company:' : 'person:')+person.id} onMouseEnter={() => { live.current.selected = index; setSelected(index) }} onClick={() => insert(person)}>{query.thinker ? <ThinkerIcon name={person.fullName} /> : <CrmAvatar name={mentionName(person)} assetId={person.avatarAssetId} size={32} />}<span><strong>{mentionName(person)}</strong><small>{person.jobTitle || person.emails[0] || 'CRM contact'}</small></span></button>)}</div>{!query.thinker && loading && !people.length && <p role="status">Opening your contacts…</p>}{!query.thinker && !loading && !message && !people.length && <p role="status">No person or company matches “{query.query.trim()}”. <a href="#/people">Open CRM to add them</a></p>}{query.thinker && thinkerError && <p role="alert">{thinkerError}</p>}{!query.thinker && message && <p role="alert">{message}<button type="button" onClick={() => setReload(value => value + 1)}>Retry search</button></p>}</div>, editor.view.dom.closest('dialog[open]') ?? document.body)
+  return createPortal(<div className="writing-crm-picker" style={{ top: position.top, left: position.left }} onMouseDown={event => event.preventDefault()}><header>{query.thinker ? 'Authors, thinkers & characters' : 'People & companies'} <small>↑ ↓ · Enter · Esc</small></header><div id={id} role="listbox" aria-label={query.thinker ? 'Mention an author, thinker or character' : 'Mention a person or company'}>{people.map((person, index) => <button type="button" role="option" aria-selected={selected === index} id={`${id}-${index}`} key={(('company' in person && person.company) ? 'company:' : 'person:')+person.id} onMouseEnter={() => { live.current.selected = index; setSelected(index) }} onClick={() => insert(person)}>{query.thinker ? <ThinkerIcon name={person.fullName} /> : <CrmAvatar name={mentionName(person)} assetId={person.avatarAssetId} size={32} />}<span><strong>{mentionName(person)}</strong><small>{person.jobTitle || person.emails[0] || 'CRM contact'}</small></span></button>)}</div>{!query.thinker && loading && !people.length && <p role="status">Opening your contacts…</p>}{!query.thinker && !loading && !message && !people.length && <p role="status">No person or company matches “{query.query.trim()}”. <a href="#/people">Open CRM to add them</a></p>}{query.thinker && thinkerError && <p role="alert">{thinkerError}</p>}{!query.thinker && message && <p role="alert">{message}<button type="button" onClick={() => setReload(value => value + 1)}>Retry search</button></p>}</div>, editor.view.dom.closest('dialog[open]') ?? document.body)
 }
 
 function ThinkerIcon({name}: {name:string}) {

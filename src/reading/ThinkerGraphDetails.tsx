@@ -13,7 +13,7 @@ export function ThinkerGraphDetails({node,model,edges,onSelect}:{node:GraphNode;
     const topics=resolveTopics(sources,reading.topics,reading.items),topic=topics.find(t=>t.id===node.endpoint?.id)
     if(!topic)return []
     const references=conceptReferences(topic,topics,{docs:writings,books,quotes:[],sources,nodes:new Map(),versions:[],reading:{items:reading.items,notes:[],highlights:[]}})
-    return references.flatMap(ref=>ref.excerpts.filter(p=>p.relation==='Thinker mention').map(p=>({href:p.href,text:p.text,title:ref.detail==='Writing Studio'?ref.title:ref.detail.replace(/^Reading note · /,'')})))
+    return references.flatMap(ref=>ref.excerpts.filter(p=>p.relation==='Profile mention').map(p=>({href:p.href,text:p.text,title:ref.detail==='Writing Studio'?ref.title:ref.detail.replace(/^Reading note · /,'')})))
   },[sources,writings,reading.topics,reading.items,books,node.endpoint])
   const links=edges.filter(e=>e.relationship)
   const passages=[...excerpts,...edges.filter(e=>e.to===node.key && e.profileNote).map(e=>({...e.profileNote!,title:model.byKey.get(e.from)!.title+'’s note'}))]

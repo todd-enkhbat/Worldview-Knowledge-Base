@@ -1,4 +1,13 @@
-// Public-domain originals, bundled so opening a profile works offline.
+// Offline depictions of the two figures from the Epic of Gilgamesh.
+export const epicFigures = {
+  enkidu: { name: 'Enkidu', id: 'Q463220', description: 'Companion of Gilgamesh in the Epic of Gilgamesh.', file: "Enkidu, Gilgamesh's friend. From Ur, Iraq, 2027-1763 BCE. Iraq Museum.jpg", credit: 'Osama Shukir Muhammed Amin', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+  gilgamesh: { name: 'Gilgamesh', id: 'Q159709', description: 'King of Uruk and protagonist of the Epic of Gilgamesh. The Louvre relief is traditionally associated with Gilgamesh.', file: 'Hérosmaîtrisantunlion.jpg', credit: 'Urban', license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/' },
+}
+export const epicNames = Object.values(epicFigures).map(figure => figure.name)
+export function epicFigure(name: string) {
+  return Object.hasOwn(epicFigures, name.trim().toLowerCase()) ? epicFigures[name.trim().toLowerCase() as keyof typeof epicFigures] : undefined
+}
+// Bundled historical portraits.
 const portraits: Record<string, [string,string]> = {
   'edmund husserl': ['edmund-husserl','Edmund_Husserl_1910s.jpg'],
   'hannah arendt': ['hannah-arendt','Hannah_Arendt_1924.jpg'],
@@ -11,6 +20,8 @@ const portraits: Record<string, [string,string]> = {
 }
 export function thinkerPortrait(name: string) {
   const key = name.trim().toLowerCase()
+  const figure = epicFigure(key)
+  if (figure) return {image:'/portraits/'+key+'.jpg',source:'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(figure.file.replaceAll(' ','_'))}
   const entry = portraits[key === 'michel de nostredame' ? 'nostradamus' : key]
   return Array.isArray(entry) ? {image:'/portraits/'+entry[0]+'.jpg',source:'https://commons.wikimedia.org/wiki/File:'+entry[1]} : undefined
 }

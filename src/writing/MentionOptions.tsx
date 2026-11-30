@@ -112,7 +112,7 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
   if (!anchor?.isConnected) return null
   const rect = anchor.getBoundingClientRect()
   const { crmCompany, crmPerson, writingThinker } = anchor.dataset
-  const kind = crmCompany ? 'Company' : crmPerson ? 'Person' : 'Philosopher'
+  const kind = crmCompany ? 'Company' : crmPerson ? 'Person' : 'Profile'
   const href = writingThinker ? topicHref(writingThinker) : crmMentionHref((crmCompany || crmPerson)!, !!crmCompany)
   const passagesHref = href + (writingThinker ? '&tab=mentions' : '&pane=mentions')
   const width = Math.min(240, innerWidth - 12)
@@ -126,7 +126,7 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
       {crmCompany && <CompanyHeader key={crmCompany} id={crmCompany} label={label} />}
       {crmPerson && <ContactHeader key={crmPerson} id={crmPerson} label={label} />}
       {writingThinker && <ThinkerHeader key={writingThinker} id={writingThinker} label={label} />}
-      <a href={href}>Open {kind.toLowerCase()} profile</a>
+      <a href={href}>{writingThinker ? 'Open profile' : 'Open '+kind.toLowerCase()+' profile'}</a>
       <a href={passagesHref}>View mentioned passages</a>
     </div>,
     anchor.closest('dialog[open]') ?? document.body,

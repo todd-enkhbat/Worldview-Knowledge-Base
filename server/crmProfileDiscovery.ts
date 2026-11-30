@@ -130,12 +130,23 @@ export async function selectedWikidataProfile(sourceUrl: unknown, website: unkno
 export async function discoverThinkerPortrait(name: unknown, request: typeof fetch = fetch) {
   if (typeof name !== 'string' || !name.trim() || name.length > 200) throw Error('Invalid author name.')
   const { search } = await wikidata<{search: Hit[]}>({action:'wbsearchentities',language:'en',type:'item',limit:'15',search:name},request)
-  const hits = search.filter(hit => /^Q\d+$/.test(hit.id) && [hit.label,hit.match?.text].some(label => label && nameKey(label)===nameKey(name)) && /\b(author|philosopher|writer|poet|novelist|essayist|historian|theologian|scholar|playwright|economist|sociologist|scientist|mathematician|physicist)\b/i.test(hit.description ?? ''))
-  if (hits.length !== 1) return null
-  const { entities } = await wikidata<{entities:Record<string,WikidataEntity>}>({action:'wbgetentities',ids:hits[0].id,props:'claims'},request)
-  const entity = entities[hits[0].id]
-  if (!entity || !entityIds(entity,'P31').includes('Q5')) return null
-  const profile = {wikidataId:hits[0].id, description:(hits[0].description ?? '').slice(0,500)}
+  const creator = /\b(author|philosopher|writer|poet|novelist|essayist|historian|theologian|scholar|playwright|economist|sociologist|scientist|mathematician|physicist)\b/i
+  const character = /\b(character|protagonist|antagonist|mythological|mythical|legendary|fictional)\b/i
+  const hits = search.filter(hit => /^Q\d+$/.test(hit.id) && [hit.label,hit.match?.text].some(label => label && nameKey(label)===nameKey(name)) && (creator.test(hit.description ?? '') || character.test(hit.description ?? '')))
+  if (!hits.length) return null
+  const { entities } = await wikidata<{entities:Record<string,WikidataEntity>}>({action:'wbgetentities',ids:hits.map(hit=>hit.id).join('|'),props:'claims'},request)
+  // Character, literary character, mythical character, mythological king, fictional human.
+  const characterTypes = new Set(['Q95074','Q3658341','Q4271324','Q6949213','Q15632617','Q1569167','Q22988604'])
+  const matches = hits.filter(hit => {
+    const entity = entities[hit.id]
+    if (!entity) return false
+    const types = entityIds(entity,'P31')
+    return (types.includes('Q5') && creator.test(hit.description ?? '')) ||
+      (character.test(hit.description ?? '') && (types.some(type => characterTypes.has(type)) || entityIds(entity,'P1441').length > 0))
+  })
+  if (matches.length !== 1) return null
+  const hit = matches[0], entity = entities[hit.id]
+  const profile = {wikidataId:hit.id, description:(hit.description ?? '').slice(0,500)}
   const file = values(entity,'P18').find(f=>typeof f==='string' && /\.(jpe?g|png|webp)$/i.test(f))
   if (typeof file !== 'string' || /[/\\]/.test(file)) return profile
   const filename = file.replaceAll(' ','_')

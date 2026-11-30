@@ -145,7 +145,7 @@ const WritingTopicLink = Node.create({
     const topicId = el.getAttribute('data-writing-thinker'), label = el.textContent?.replace(/^@@/, '').trim()
     return topicId && topicId.length <= 1000 && label && label.length <= 300 ? { topicId, label, thinker: true } : false
   } }] },
-  renderHTML({ node }) { return ['a', { 'data-writing-thinker': node.attrs.thinker ? node.attrs.topicId : null, href: topicHref(node.attrs.topicId), 'data-writing-concept': node.attrs.topicId, tabindex: 0, class: node.attrs.thinker ? 'writing-topic-link writing-thinker' : 'writing-topic-link', title: node.attrs.thinker ? 'Philosopher mention options' : 'Open concept' }, node.attrs.thinker ? String(node.attrs.label) : `[[${node.attrs.label}]]`] },
+  renderHTML({ node }) { return ['a', { 'data-writing-thinker': node.attrs.thinker ? node.attrs.topicId : null, href: topicHref(node.attrs.topicId), 'data-writing-concept': node.attrs.topicId, tabindex: 0, class: node.attrs.thinker ? 'writing-topic-link writing-thinker' : 'writing-topic-link', title: node.attrs.thinker ? 'Profile mention options' : 'Open concept' }, node.attrs.thinker ? String(node.attrs.label) : `[[${node.attrs.label}]]`] },
   renderText({ node }) { return node.attrs.thinker ? String(node.attrs.label) : `[[${node.attrs.label}]]` },
 })
 const WritingFootnote = Node.create({

@@ -26,11 +26,11 @@ export function useAuthorPortraits(enabled:boolean) {
       if(!(s.kind==='obsidian' || s.externalId.startsWith('obsidian-vault:') || /\.(md|markdown)$/i.test(version?.originalName ?? ''))) continue
       if(philosophyEntries.has(title.toLowerCase()) || thinkerPortrait(title)) {all.add(title);explicit.add(title)}
       const note=parseVaultMetadata(version?.text ?? '')
-      for(const key of ['author','authors','philosopher','philosophers','thinkers']) {
+      for(const key of ['author','authors','philosopher','philosophers','thinkers','character','characters']) {
         const value=note.properties[key]
         for(const entry of Array.isArray(value)?value:[value]) if(typeof entry==='string') {const name=entry.replace(/^\[+|\]+$/g,'').split('|')[0].trim();explicit.add(name);all.add(name)}
       }
-      for(const link of note.links) if(/^\p{Lu}[\p{L}.'’-]+(?: (?:de|van|von|du|da|del|la|di|der|\p{Lu}[\p{L}.'’-]+)){1,6}$/u.test(link.target)) all.add(link.target)
+      for(const link of note.links) if(thinkerPortrait(link.target) || /^\p{Lu}[\p{L}.'’-]+(?: (?:de|van|von|du|da|del|la|di|der|\p{Lu}[\p{L}.'’-]+)){1,6}$/u.test(link.target)) all.add(link.target)
     }
     const skip=new Set(topics.filter(t=>t.portrait || t.skipPortraitLookup).flatMap(t=>[t.name,...t.aliases??[]]).map(n=>n.toLowerCase()))
     const known=new Set(topics.filter(t=>t.thinker).flatMap(t=>[t.name,...t.aliases??[]]).map(n=>n.toLowerCase()))
