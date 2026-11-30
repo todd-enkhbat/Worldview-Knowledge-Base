@@ -498,3 +498,5 @@ dialog:has(.book-linked-writing[data-expanded=true]) .book-detail-content{width:
 .shelf-stage-picker svg { right:7px; }
 .shelf-format { color:var(--shelf-muted);font-size:12px; }
 @media (pointer:coarse) { .bookshelf .shelf-stage-picker select { min-height:44px; } }
+
+.article-file-drop{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;border:1px dashed currentColor;border-radius:.6rem;padding:.8rem 1rem;margin:.8rem 0}.article-file-drop button{margin-inline-start:auto}.is-file-drop .article-file-drop{outline:3px solid currentColor}

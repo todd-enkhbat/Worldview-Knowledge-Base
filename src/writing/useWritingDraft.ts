@@ -8,7 +8,7 @@ const value = (document: WritingDocument) => JSON.stringify(writingPublicationVa
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
 /** A pending save may advance its baseline, but can never erase a more recent edit. */
-export function useWritingDraft(document: WritingDocument, createOnEdit = false) {
+export function useWritingDraft(document: WritingDocument, createOnEdit = false, onCommitted?: (saved:WritingDocument) => void) {
   const [draft, setDraft] = useState(document), [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved'), [error, setError] = useState('')
   const local = useRef(document), baseline = useRef(document), epoch = useRef(0), savedEpoch = useRef(0)
   const pending = useRef<Promise<void> | null>(null), failed = useRef(false), mounted = useRef(true)
@@ -33,7 +33,7 @@ export function useWritingDraft(document: WritingDocument, createOnEdit = false)
       if (!current()) return
       needsCreation.current = false
       baseline.current = saved; savedEpoch.current = version; failed.current = false; lastError.current = ''
-      if (epoch.current === version) { local.current = saved; if (mounted.current) { setDraft(saved); setStatus('saved') } }
+      if (epoch.current === version) { onCommitted?.(saved); local.current = saved; if (mounted.current) { setDraft(saved); setStatus('saved') } }
       else if (mounted.current) setStatus('dirty')
     }).catch((cause: unknown) => {
       failed.current = true
@@ -43,7 +43,7 @@ export function useWritingDraft(document: WritingDocument, createOnEdit = false)
     }).finally(() => { pending.current = null })
     pending.current = action
     await action
-  }, [current])
+  }, [current,onCommitted])
   const update = useCallback((patch: WritingDocumentPatch) => {
     const previous = local.current
     const next: WritingDocument = { ...previous, ...patch, appearance: { ...previous.appearance, ...patch.appearance } }

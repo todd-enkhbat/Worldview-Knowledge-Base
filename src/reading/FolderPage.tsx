@@ -2,6 +2,7 @@ import { crmRichContent } from '../crm/richText.ts'
 import { CrmRichText } from '../crm/CrmRichText.tsx'
 import { createWritingDocument, validateWritingContent } from '../writing/store.ts'
 import { bulkUpdateReadingItems } from './store.ts'
+import { FolderEmoji } from './FolderEmoji.tsx'
 import { useState } from 'react'
 import { Book, Books, Brain, CalendarBlank, CaretRight, Code, Compass, FolderSimple, GearSix, GlobeHemisphereWest, GraduationCap, Heart, Image, Leaf, Lightbulb, NotePencil, Palette, Plus, Star, Users } from '@phosphor-icons/react'
 import { Markdown } from '../hud/markdown.ts'
@@ -22,9 +23,9 @@ export function defaultCover(folder: ReadingFolder): keyof typeof COVER_PRESETS 
 export function FolderIcon({ folder, size = 18 }: { folder: ReadingFolder; size?: number }) {
   const { url } = useWritingAssetUrl(folder.iconAssetId ?? null)
   const Icon = icons[(folder.icon ?? suggestedFolderIcon(folder.name)) as keyof typeof icons] ?? FolderSimple
-  return url ? <img className="hierarchy-icon-photo" src={url} alt="" width={size} height={size} /> : <Icon size={size} aria-hidden="true" />
+  return url ? <img className="hierarchy-icon-photo" src={url} alt="" width={size} height={size} /> : folder.icon && !Object.hasOwn(icons,folder.icon) ? <span aria-hidden="true" style={{fontSize:size}}>{folder.icon}</span> : <Icon size={size} aria-hidden="true" />
 }
-export function FolderEditor({ folder, parentId = null, onClose, onSaved }: { folder?: ReadingFolder; parentId?: string | null; onClose: () => void; onSaved?: (folder: ReadingFolder) => void }) {
+export function FolderEditor({ folder, parentId = null, onClose, onSaved, inline = false }: { inline?:boolean; folder?: ReadingFolder; parentId?: string | null; onClose: () => void; onSaved?: (folder: ReadingFolder) => void }) {
   const folders = useReading(state => state.folders), writer = useRepoStatus(state => state.writer)
   const [name, setName] = useState(folder?.name ?? ''), [parent, setParent] = useState(folder?.parentId ?? parentId ?? '')
   const [kind, setKind] = useState(folder?.kind ?? 'folder'), [typeLabel, setTypeLabel] = useState(folder?.typeLabel ?? '')
@@ -46,44 +47,63 @@ export function FolderEditor({ folder, parentId = null, onClose, onSaved }: { fo
     try { const id = await uploadWritingBackground(file, scope); if (target === 'icon') setIconAsset(id); else setCoverAsset(id) }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) } finally { setBusy(false) }
   }
-  return <ReadingDialog title={folder ? 'Customize page' : 'Create a page'} onClose={() => { if (!busy) onClose() }}><form className="hierarchy-editor" onSubmit={event => {
+  const form = <form className="hierarchy-editor" onSubmit={event => {
     event.preventDefault(); setBusy(true); setError('')
     const details = { kind, typeLabel, description, icon, iconAssetId, coverAssetId, coverPreset, coverPosition: position }
     if (!folder && folders.some(entry => !entry.deletedAt && entry.parentId === (parent || null) && entry.name.normalize('NFKC').trim().toLocaleLowerCase().replace(/[-_\s]+/g, ' ') === name.normalize('NFKC').trim().toLocaleLowerCase().replace(/[-_\s]+/g, ' '))) { setError('A page with this name already exists here. Choose another name or parent.'); setBusy(false); return }
-    const task = folder ? updateFolder(folder.id, { ...details, name, parentId: parent || null }) : createFolder(name, parent || null, details)
+    const task = folder ? updateFolder(folder.id, inline ? {kind,typeLabel,parentId:parent || null} : { ...details, name, parentId: parent || null }) : createFolder(name, parent || null, details)
     void task.then(result => { onSaved?.(result); onClose() }).catch(cause => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false))
   }}>
-    <label>Name<input required maxLength={160} value={name} onChange={event => { setName(event.target.value); if (!folder && icon === 'folder') setIcon(suggestedFolderIcon(event.target.value)); if (!coverChosen) setPreset(defaultCover({ name: event.target.value } as ReadingFolder)) }} placeholder="A subject, a project, an idea…" /></label>
+    {!inline && <label>Name<input required maxLength={160} value={name} onChange={event => { setName(event.target.value); if (!folder && icon === 'folder') setIcon(suggestedFolderIcon(event.target.value)); if (!coverChosen) setPreset(defaultCover({ name: event.target.value } as ReadingFolder)) }} placeholder="A subject, a project, an idea…" /></label>}
     <label>Inside<select value={parent} onChange={event => setParent(event.target.value)}><option value="">Library · top level</option>{folders.filter(entry => !entry.deletedAt && (!folder || canMoveFolder(folders, folder.id, entry.id))).map(entry => <option key={entry.id} value={entry.id}>{folderTrail(folders, entry.id).map(item => item.name).join(' / ')}</option>)}</select></label>
-    <div className="hierarchy-page-composer"><span>Page text <small>Optional</small></span><CrmRichText label="Page text" value={description} onChange={setDescription} disabled={!writer || busy} /></div>
-    <details className="hierarchy-options"><summary>Page options</summary>    <div className="hierarchy-form-pair"><label>Page type<select value={kind} onChange={event => setKind(event.target.value as typeof kind)}>{FOLDER_KINDS.map(kind => <option key={kind} value={kind}>{kind[0].toUpperCase() + kind.slice(1)}</option>)}</select></label><label>Custom type label<input value={typeLabel} maxLength={80} onChange={event => setTypeLabel(event.target.value)} placeholder="Chapter, collection, question…" /></label></div>
+    {!inline && <div className="hierarchy-page-composer"><span>Page text <small>Optional</small></span><CrmRichText label="Page text" value={description} onChange={setDescription} disabled={!writer || busy} /></div>}
+    <details className="hierarchy-options" open={inline || undefined}><summary>Page type</summary>    <div className="hierarchy-form-pair"><label>Page type<select value={kind} onChange={event => setKind(event.target.value as typeof kind)}>{FOLDER_KINDS.map(kind => <option key={kind} value={kind}>{kind[0].toUpperCase() + kind.slice(1)}</option>)}</select></label><label>Custom type label<input value={typeLabel} maxLength={80} onChange={event => setTypeLabel(event.target.value)} placeholder="Chapter, collection, question…" /></label></div>
 </details>
-    <details className="hierarchy-options"><summary>Icon &amp; cover</summary>
-    <fieldset className="hierarchy-icon-picker"><legend>Icon</legend><div>{FOLDER_ICONS.map(value => { const Icon = icons[value]; return <button type="button" key={value} aria-label={`${value} icon`} aria-pressed={icon === value && !iconAssetId} onClick={() => { setIcon(value); setIconAsset(null) }}><Icon size={22} /></button> })}</div><label>Or upload an icon picture<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" disabled={busy} onChange={event => { void upload(event.target.files?.[0], 'icon'); event.target.value = '' }} /></label></fieldset>
+    {!inline && <details className="hierarchy-options"><summary>Icon &amp; cover</summary>
+    <fieldset className="hierarchy-icon-picker"><legend>Icon</legend><FolderEmoji disabled={busy} choose={value=>{setIcon(value);setIconAsset(null)}}/><div>{FOLDER_ICONS.map(value => { const Icon = icons[value]; return <button type="button" key={value} aria-label={`${value} icon`} aria-pressed={icon === value && !iconAssetId} onClick={() => { setIcon(value); setIconAsset(null) }}><Icon size={22} /></button> })}</div><label>Or upload an icon picture<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" disabled={busy} onChange={event => { void upload(event.target.files?.[0], 'icon'); event.target.value = '' }} /></label></fieldset>
     <fieldset className="hierarchy-cover-picker"><legend>Cover</legend><div>{Object.entries(COVER_PRESETS).map(([value, url]) => <button type="button" key={value} aria-label={`${value} cover`} aria-pressed={coverPreset === value && !coverAssetId} onClick={() => { setPreset(value as keyof typeof COVER_PRESETS); setCoverAsset(null); setCoverChosen(true) }}>{url ? <img src={url} alt="" loading="lazy" width={160} height={54} /> : <Image size={20} />}<span>{value === 'none' ? 'No cover' : value}</span></button>)}</div><label>Upload your own cover<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" disabled={busy} onChange={event => { void upload(event.target.files?.[0], 'cover'); event.target.value = '' }} /></label>{(cover.url || COVER_PRESETS[coverPreset]) && <><img width={1600} height={240} className="hierarchy-cover-preview" src={cover.url || COVER_PRESETS[coverPreset]} alt="Cover position preview" style={{ objectPosition: `center ${position}%` }} /><label>Cover position · {position}%<input type="range" min="0" max="100" value={position} onChange={event => setPosition(Number(event.target.value))} /></label></>}</fieldset>
-    </details>
-    <p className="hierarchy-form-note">Every page can contain more pages and files, whatever its type. Your original files stay intact.</p>
+    </details>}
+    {!inline && <p className="hierarchy-form-note">Every page can contain more pages and files, whatever its type. Your original files stay intact.</p>}
     {removing && <p role="status">This permanently deletes the page. Its files and nested pages will move to {folders.find(entry => entry.id === folder?.parentId)?.name ?? 'My library'}.</p>}
     {error && <p role="alert" className="knowledge-error">{error}</p>}
     <footer>{!folder && <button type="button" className="knowledge-button hierarchy-start-note" disabled={!writer || busy} onClick={() => void startWriting()}><NotePencil size={16} />Start a note instead</button>}{folder && <button type="button" className="knowledge-button" disabled={!writer || busy} onClick={() => {
       if (!removing) { setRemoving(true); return }
       setBusy(true); setError(''); void deleteFolder(folder.id).then(() => { location.hash = folderHref(folder.parentId); onClose() }).catch(cause => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false))
     }}>{removing ? 'Confirm removal; keep contents' : 'Remove page, keep contents'}</button>}<button type="button" className="knowledge-button" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="knowledge-button is-primary" disabled={!writer || busy || !name.trim()}>{busy ? 'Saving…' : folder ? 'Save changes' : 'Create page'}</button></footer>
-  </form></ReadingDialog>
+  </form>
+  return inline ? form : <ReadingDialog title={folder ? 'Customize page' : 'Create a page'} onClose={()=>{if(!busy)onClose()}}>{form}</ReadingDialog>
 }
 export function FolderPageHeader({ folder }: { folder: ReadingFolder }) {
   const folders = useReading(state => state.folders), writer = useRepoStatus(state => state.writer)
   const [editing, setEditing] = useState(false), [creating, setCreating] = useState(false), [createError, setCreateError] = useState('')
   const cover = useWritingAssetUrl(folder.coverAssetId ?? null)
   const image = cover.url || COVER_PRESETS[folder.coverPreset ?? defaultCover(folder)]
+  const [panel,setPanel]=useState<'emoji'|'cover'|null>(null), [saving,setSaving]=useState(false)
+  const [title,setTitle]=useState<string|null>(null), [description,setDescription]=useState<string|null>(null)
+  async function save(patch:Parameters<typeof updateFolder>[1]) {
+    setSaving(true);setCreateError('')
+    try {await updateFolder(folder.id,patch);return true}
+    catch(e){setCreateError(e instanceof Error?e.message:String(e));return false}
+    finally {setSaving(false)}
+  }
+  async function photo(file:File|undefined, key:'iconAssetId'|'coverAssetId') {
+    if (!file) return
+    const generation=getWorldGeneration(),store=getStore()
+    setSaving(true)
+    try {const id=await uploadWritingBackground(file,{store,generation});if(getWorldGeneration()===generation && getStore()===store && await save({[key]:id})) setPanel(null)}
+    catch(e){setCreateError(e instanceof Error?e.message:String(e))}finally{setSaving(false)}
+  }
   return <section className="hierarchy-page-header" aria-label={`${folder.name} page`}>
     <nav className="hierarchy-breadcrumbs" aria-label="Folder breadcrumbs"><a href="#/library">Library</a>{folderTrail(folders, folder.id).map(entry => <span key={entry.id}><CaretRight size={12} /><a href={folderHref(entry.id)} aria-current={entry.id === folder.id ? 'page' : undefined}>{entry.name}</a></span>)}</nav>
-    {image && <div className="hierarchy-cover"><img width={1600} height={240} src={image} alt="" style={{ objectPosition: `center ${folder.coverPosition ?? 50}%` }} /><button type="button" className="knowledge-button" disabled={!writer} onClick={() => setEditing(true)}><Image size={15} />Change cover</button></div>}
-    <div className="hierarchy-page-identity"><div className="hierarchy-page-symbol"><FolderIcon folder={folder} size={38} /></div><div><h2>{folder.name}</h2><p>{folder.typeLabel || folder.kind || 'Folder'} · {folders.filter(entry => !entry.deletedAt && entry.parentId === folder.id).length} nested pages</p></div><div className="hierarchy-page-actions"><button className="knowledge-button" disabled={!writer} onClick={() => setEditing(true)}><GearSix size={16} />Customize</button><button className="knowledge-button" disabled={!writer || creating} onClick={() => { const store = getStore(), generation = getWorldGeneration(); setCreating(true); setCreateError(''); void createWritingDocument({ title: 'Nameless file' }).then(async doc => { if (getStore() !== store || getWorldGeneration() !== generation) return; await bulkUpdateReadingItems(['writing:' + doc.id], { folderId: folder.id }); if (getStore() === store && getWorldGeneration() === generation) location.hash = '#/write?doc=' + encodeURIComponent(doc.id) }).catch(cause => setCreateError(cause instanceof Error ? cause.message : String(cause))).finally(() => setCreating(false)) }}><Plus size={16} />New file</button></div></div>
+    <div className={image?"hierarchy-cover":"folder-no-cover"}>{image && <img width={1600} height={240} src={image} alt="" style={{ objectPosition: `center ${folder.coverPosition ?? 50}%` }} />}<button type="button" className="knowledge-button" disabled={!writer} onClick={() => setPanel(panel==='cover'?null:'cover')} aria-expanded={panel==='cover'}><Image size={15} />{image?'Change cover':'Add cover'}</button></div>
+    <div className="hierarchy-page-identity"><button className="hierarchy-page-symbol" aria-label="Choose page emoji" title="Choose emoji or photo" disabled={!writer} aria-expanded={panel==='emoji'} onPointerEnter={e=>{if(writer && e.pointerType==='mouse')setPanel('emoji')}} onClick={()=>setPanel('emoji')}><FolderIcon folder={folder} size={38} /><small>⌄</small></button><div><h2><input aria-label="Page name" value={title ?? folder.name} disabled={!writer} maxLength={160} onFocus={e=>e.target.select()} onChange={e=>setTitle(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape'){setTitle(null);e.preventDefault()}}} onBlur={async()=>{if(title===null || title===folder.name){setTitle(null);return}if(await save({name:title}))setTitle(null)}}/></h2><p>{folder.typeLabel || folder.kind || 'Folder'} · {folders.filter(entry => !entry.deletedAt && entry.parentId === folder.id).length} nested pages</p></div><div className="hierarchy-page-actions"><button className="knowledge-button" disabled={!writer} onClick={() => {setEditing(!editing);setPanel(null)}} aria-expanded={editing}><GearSix size={16} />Page options</button><button className="knowledge-button" disabled={!writer || creating} onClick={() => { const store = getStore(), generation = getWorldGeneration(); setCreating(true); setCreateError(''); void createWritingDocument({ title: 'Nameless file' }).then(async doc => { if (getStore() !== store || getWorldGeneration() !== generation) return; await bulkUpdateReadingItems(['writing:' + doc.id], { folderId: folder.id }); if (getStore() === store && getWorldGeneration() === generation) location.hash = '#/write?doc=' + encodeURIComponent(doc.id) }).catch(cause => setCreateError(cause instanceof Error ? cause.message : String(cause))).finally(() => setCreating(false)) }}><Plus size={16} />New file</button></div></div>
+    {panel && <div className="folder-inline-tools" onKeyDown={e=>{if(e.key==='Escape'){setPanel(null);document.querySelector<HTMLButtonElement>(panel==='emoji'?'.hierarchy-page-symbol':'.hierarchy-cover button')?.focus()}}}>
+      {panel==='emoji'?<FolderEmoji disabled={saving} choose={async icon=>{if(await save({icon,iconAssetId:null}))setPanel(null)}}/>:<><div className="folder-cover-choices">{Object.entries(COVER_PRESETS).map(([name,url])=><button disabled={saving} key={name} onClick={()=>void save({coverPreset:name as keyof typeof COVER_PRESETS,coverAssetId:null})}>{url && <img src={url} alt=""/>}{name}</button>)}</div><label>Cover position<input type="range" min="0" max="100" key={folder.coverAssetId || folder.coverPreset} defaultValue={folder.coverPosition ?? 50} onPointerUp={e=>void save({coverPosition:Number(e.currentTarget.value)})} onKeyUp={e=>void save({coverPosition:Number(e.currentTarget.value)})}/></label></>}
+      <button type="button" onClick={()=>setPanel(null)}>Done</button><label>Upload {panel==='emoji'?'icon':'cover'} photo<input type="file" accept="image/*" disabled={saving} onChange={e=>void photo(e.target.files?.[0],panel==='emoji'?'iconAssetId':'coverAssetId')}/></label></div>}
     {folder.linkedTopicId && <div className="hierarchy-concept-links"><a className="knowledge-button" href={`#/topics?topic=${encodeURIComponent(folder.linkedTopicId)}`}><Brain size={16} />Open linked concept</a><a className="knowledge-button" href={`#/graph?topic=${encodeURIComponent(folder.linkedTopicId)}`}>See connections</a><p>Notes filed here also connect to this topic.</p></div>}
-    {folder.description && <Markdown source={folder.description} className="hierarchy-page-text" />}
-    {cover.error && <p role="alert" className="knowledge-error">{cover.error} Choose another cover in Customize.</p>}
-    {editing && <FolderEditor key={folder.id} folder={folder} onClose={() => setEditing(false)} />}
+    {description===null?<button type="button" className="folder-description" disabled={!writer} aria-label="Edit page text" onClick={()=>setDescription(folder.description??'')}>{folder.description?<Markdown source={folder.description} className="hierarchy-page-text"/>:'Add a description…'}</button>:<div className="hierarchy-page-composer"><CrmRichText label="Page text" value={description} onChange={setDescription}/><button disabled={saving} onClick={async()=>{if(await save({description}))setDescription(null)}}>Save text</button><button onClick={()=>setDescription(null)}>Cancel</button></div>}
+    {cover.error && <p role="alert" className="knowledge-error">{cover.error} Choose another cover above.</p>}
+    {editing && <FolderEditor inline key={folder.id} folder={folder} onClose={() => setEditing(false)} />}
     {createError && <p role="alert" className="knowledge-error">{createError}</p>}
   </section>
 }

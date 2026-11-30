@@ -17,6 +17,7 @@ export interface RichEditorProps {
   documentId: string
   ariaLabel?: string
   content: WritingNode
+  onInvalidContent?: (text:string)=>void
   onChange: (content: WritingNode) => void
   variant?: 'document' | 'source' | 'notebook'
   editable?: boolean
@@ -46,7 +47,7 @@ function signature(content: WritingNode): string {
 export function RichEditor(props: RichEditorProps) { return <EditorSession key={props.documentId} {...props} /> }
 export default RichEditor
 
-function EditorSession({ content, onChange, ariaLabel, variant = 'document', editable = true, preview = false, header, footer, onReady, onUpload = insertWritingMedia, onInsertEmbed, topics = [], conceptActions }: RichEditorProps) {
+function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant = 'document', editable = true, preview = false, header, footer, onReady, onUpload = insertWritingMedia, onInsertEmbed, topics = [], conceptActions }: RichEditorProps) {
   const notebook = variant === 'notebook'
   const source = variant === 'source'
   const hasConcepts = !!conceptActions
@@ -55,7 +56,7 @@ function EditorSession({ content, onChange, ariaLabel, variant = 'document', edi
   const saved = useRef(initial.current), bookmark = useRef<Bookmark | null>(null), touched = useRef(false)
   const acceptedProp = useRef(signature(initial.current)), echoes = useRef(new Set<string>())
   const mounted = useRef(false), activeEditor = useRef<Editor | null>(null)
-  const callbacks = useRef({ onChange, onReady, onUpload, onInsertEmbed, canEdit: editable && !preview })
+  const callbacks = useRef({ onChange, onInvalidContent, onReady, onUpload, onInsertEmbed, canEdit: editable && !preview })
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [uploading, setUploading] = useState(false)
   const [incoming, setIncoming] = useState<WritingNode | null>(null)
   const [dialog, setDialog] = useState<'link' | 'embed' | 'footnote' | null>(null), [url, setUrl] = useState('')
@@ -117,7 +118,7 @@ function EditorSession({ content, onChange, ariaLabel, variant = 'document', edi
     observer?.observe(menu)
     return () => { observer?.disconnect(); menu.style.removeProperty('max-width'); menu.style.removeProperty('max-height'); menu.style.removeProperty('left'); menu.style.removeProperty('top') }
   }, [bubble, dialog])
-  useLayoutEffect(() => { callbacks.current = { onChange, onReady, onUpload, onInsertEmbed, canEdit: editable && !preview } }, [onChange, onReady, onUpload, onInsertEmbed, editable, preview])
+  useLayoutEffect(() => { callbacks.current = { onChange, onInvalidContent, onReady, onUpload, onInsertEmbed, canEdit: editable && !preview } }, [onChange, onInvalidContent, onReady, onUpload, onInsertEmbed, editable, preview])
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
 
   function remember(editor: Editor) { bookmark.current = editor.state.selection.toJSON() }
@@ -218,7 +219,7 @@ function EditorSession({ content, onChange, ariaLabel, variant = 'document', edi
         echoes.current.add(signature(next))
         if (echoes.current.size > 128) echoes.current.delete(echoes.current.values().next().value!)
         callbacks.current.onChange(next)
-      } catch (failure) { setError(message(failure)) }
+      } catch (failure) { callbacks.current.onInvalidContent?.(current.getText()); setError(message(failure)) }
     },
   }, [])
 

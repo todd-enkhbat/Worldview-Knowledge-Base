@@ -1,3 +1,4 @@
+import {clearBookNote, pendingBookNotes, rememberBookNote, type PendingBookNote} from './bookDraftRecovery.ts'
 import {DeskAction,deskPref,putDeskPref} from './DeskActions.tsx'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowSquareOut, BookOpen, CaretDown, Check, Notebook, Plus, Quotes } from '@phosphor-icons/react'
@@ -27,6 +28,7 @@ function freshNote(book: ShelfBook,chapter=deskPref(book.id,'chapter','')) {
 }
 
 interface NotebookProps {
+  beforeClose?: React.RefObject<(() => Promise<void>) | null>
   book: ShelfBook
   hash: string
   disabled: boolean
@@ -48,10 +50,11 @@ export function BookWriting(props: NotebookProps) {
   return <NotebookSession {...props} />
 }
 
-function NotebookSession({ book, hash, disabled, onCapture }: NotebookProps) {
+function NotebookSession({ book, hash, disabled, onCapture, beforeClose }: NotebookProps) {
   const docs = useWriting(state => state.docs), reading = useReading(), sources = useKnowledge(state => state.sources)
   const versions = useKnowledge(state => state.versions)
   const linked = useMemo(() => docs.filter(doc => !doc.archivedAt && doc.bookEditionId === book.id).sort((a,b) => b.updatedAt - a.updatedAt), [docs, book.id])
+  const [recovery,setRecovery] = useState(() => pendingBookNotes(book.id).filter(({note})=>!linked.some(doc=>doc.id===note.id && doc.title===note.title && JSON.stringify(doc.content)===JSON.stringify(note.content))))
   const [scratch, setScratch] = useState(() => freshNote(book))
   const [chosenId, setChosenId] = useState(() => {
     const preferred = deskPref(book.id, 'note', '')
@@ -61,7 +64,8 @@ function NotebookSession({ book, hash, disabled, onCapture }: NotebookProps) {
   const [listOpen, setListOpen] = useState(false), [read, setRead] = useState(false)
   const [chapter,setChapter]=useState(()=>deskPref(book.id,'chapter','')), [mode,setMode]=useState<'add'|'rename'|'delete'|null>(null),[name,setName]=useState('')
   const [expanded,setExpanded]=useState(false),[pane,setPane]=useState<'read'|'write'>('write'),[split,setSplit]=useState(()=>deskPref(book.id,'split',45))
-  const flushActive = useRef<(() => Promise<void>) | null>(null)
+  const fallbackFlush = useRef<(() => Promise<void>) | null>(null)
+  const flushActive = beforeClose ?? fallbackFlush
   const [switching, setSwitching] = useState(false)
   const params = new URLSearchParams(hash.split('?')[1])
   const requested = params.get('note')
@@ -116,6 +120,14 @@ function NotebookSession({ book, hash, disabled, onCapture }: NotebookProps) {
     } finally { setSwitching(false) }
   }
   return <section data-expanded={expanded} data-pane={pane} className="book-notebook book-linked-writing" aria-label="Reading notebook">
+    {recovery.map(({key,note})=><div className="book-notebook-error" key={key}><strong>Unsaved draft · {note.chapter || 'Book notes'}</strong><p>{plainTextFromWriting(note.content).slice(0,180)}</p><button disabled={switching || disabled} onClick={async ()=>{
+      setSwitching(true)
+      try {
+        await flushActive.current?.()
+        const saved=await createWritingDocument({title:note.title || 'Recovered note',chapter:note.chapter,content:note.content,bookEditionId:book.id,format:'note'})
+        localStorage.removeItem(key);setRecovery(items=>items.filter(item=>item.key!==key));setChosenId(saved.id);location.hash=bookHref(book.id,saved.id)
+      } catch(e){setChapterError(e instanceof Error?e.message:String(e))} finally{setSwitching(false)}
+    }}>Recover as a separate note</button></div>)}
     <header className="book-notebook-bar">
       <div className="book-notebook-label"><Notebook size={18} aria-hidden="true" /><h3>Notebook</h3></div>
       <div className="book-notebook-actions">
@@ -179,7 +191,12 @@ interface NoteEditorProps {
 }
 
 function NoteEditor({ document: note, chapters, saved, book, disabled, terms, hash, flushActive, onCopy }: NoteEditorProps) {
-  const { draft, update, status, error, flush } = useWritingDraft(note, !saved)
+  const [session] = useState(()=>crypto.randomUUID())
+  const committed = useRef((saved:WritingDocument)=>clearBookNote(book.id,session,saved))
+  const { draft, update, status, error, flush } = useWritingDraft(note, !saved, committed.current)
+  function checkpoint(value:PendingBookNote) {
+    try {rememberBookNote(book.id,session,value)} catch {setNotice('Local recovery storage is full or unavailable. Keep this note open until it shows Saved locally.')}
+  }
   const [editor, setEditor] = useState<Editor | null>(null), [quote, setQuote] = useState<QuoteSelection | null>(null)
   const [notice, setNotice] = useState(''), [copying, setCopying] = useState(false)
   const [desk,setDesk]=useState<{kind:'ai'|'word';text:string;sentence:string}|null>(null)
@@ -199,6 +216,7 @@ function NoteEditor({ document: note, chapters, saved, book, disabled, terms, ha
   const autoTitle = !draft.title.trim() || draft.title === inferredTitle
   const displayedTitle = autoTitle ? '' : draft.title
   function write(content: WritingNode) {
+    checkpoint({id:note.id,title:autoTitle ? titleFromWords(content) : draft.title,chapter:draft.chapter ?? '',content})
     update({ content, ...(autoTitle ? { title: titleFromWords(content) } : {}) })
   }
   async function openQuote(selected: QuoteSelection) {
@@ -220,6 +238,7 @@ function NoteEditor({ document: note, chapters, saved, book, disabled, terms, ha
       onChange={event => { setEditingTitle(event.target.value); update({ title: event.target.value.trim() ? event.target.value : inferredTitle }) }} />
     <RichEditor variant="notebook" documentId={note.id} content={draft.content} editable={!disabled}
       topics={terms} conceptActions={{ terms, resolve: createTopic, onDesk:(kind,text,sentence)=>setDesk({kind,text,sentence}), onQuote: selection => void openQuote(selection) }}
+      onInvalidContent={text=>checkpoint({id:note.id,title:draft.title,chapter:draft.chapter ?? '',content:{type:'doc',content:text.split('\n').filter(Boolean).map(text=>({type:'paragraph',content:[{type:'text',text}]}))}})}
       onChange={write} onReady={ready => {
         setEditor(ready)
         const pos=deskPref(book.id,'caret:'+note.id,0)

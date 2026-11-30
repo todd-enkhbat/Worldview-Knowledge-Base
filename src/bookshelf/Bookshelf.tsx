@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Archive, ArrowCounterClockwise, ArrowSquareOut, CaretDown, Check, ClockCounterClockwise, FileText, MagnifyingGlass, Plus, Star, UploadSimple, X } from '@phosphor-icons/react'
 import { getStore, getWorldGeneration, isRepoReady, useRepoStatus } from '../data/repo.ts'
 import { useAuth } from '../data/auth.ts'
-import { useKnowledge } from '../knowledge/index.ts'
+import { importKnowledgeFiles, useKnowledge } from '../knowledge/index.ts'
 import { LocalTextIndex } from '../reading/search.ts'
 import { archiveBook, archiveBookCollection, BOOK_PALETTES, bookValue, createBook, createBookCollection, createBookFromSource, createShelfBook, initializeBookshelf, matchesEdition, renameBookCollection, restoreBookRevision, saveBookSnapshot, updateBook, useBookshelf } from './store.ts'
 import type { BookPatch, BookshelfSnapshot, ShelfBook, ShelfKind, ShelfStatus } from './types.ts'
@@ -97,11 +97,39 @@ export default function Bookshelf({ hash = typeof location === 'undefined' ? '' 
   async function exportData() { await run(async () => { const store = getStore(), generation = getWorldGeneration(), blob = await exportBookshelfJSON(); if (!isRepoReady() || getStore() !== store || getWorldGeneration() !== generation) return; const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = `Worldview-bookshelf-${new Date().toISOString().slice(0, 10)}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setNotice('Your books, full detail history, and original covers were exported.') }) }
   async function importFile(file: File) { await run(async () => { const store = getStore(), generation = getWorldGeneration(), result = await importBookshelfFile(file); if (!isRepoReady() || getStore() !== store || getWorldGeneration() !== generation) return; setNotice(`${result.receipt.added} added · ${result.receipt.skipped} existing books kept${result.receipt.errors.length ? ` · ${result.receipt.errors.length} rows need attention` : ''}. Your existing edits were preserved.`) }) }
   async function newCollection(event: FormEvent) { event.preventDefault(); await run(async () => { const store = getStore(), generation = getWorldGeneration(), shelf = await createBookCollection(collectionName); if (!isRepoReady() || getStore() !== store || getWorldGeneration() !== generation) return; setCollectionId(shelf.id); setCollectionName(''); setNotice('Collection created. Add books from their detail page.') }) }
+  const articlePicker = useRef<HTMLInputElement>(null), importingArticles = useRef(false)
+  const [dragging,setDragging] = useState(false)
+  const canDrop = kind === 'article' && !author && !trash && !book && !creating
+  async function addArticleFiles(files:File[]) {
+    if (!files.length || !writer || busy || importingArticles.current) return
+    importingArticles.current = true
+    try {await run(async () => {
+      const store=getStore(), generation=getWorldGeneration()
+      const current=()=>getStore()===store && getWorldGeneration()===generation
+      const supported=files.filter(file=>/\.(pdf|md|markdown|txt|docx|html?)$/i.test(file.name))
+      const problems=files.filter(file=>!supported.includes(file)).map(file=>file.name+' · unsupported file type')
+      const added=new Set<string>()
+      if (supported.length) {
+        const receipt=await importKnowledgeFiles(supported)
+        problems.push(...receipt.errors)
+        for (const item of receipt.items) for (const id of item.sourceIds) {
+          if (!current()) return
+          try {added.add((await createBookFromSource(id,'article')).id)} catch(e){problems.push(item.path+' · '+errorText(e))}
+        }
+      }
+      if (!current()) return
+      if (added.size) {setStage('all');setCollectionId('');setQuery('');setNotice(added.size+' '+(added.size===1?'article':'articles')+' on your shelf.')}
+      if (problems.length) setError(problems.join(' · '))
+    })} finally {importingArticles.current=false}
+  }
   const libraryEmpty = !snapshot.books.some((book) => !book.archivedAt)
   const addLabel = kind === 'book' ? 'Add a book' : 'Add an article'
   const count = books.length
   const listing = author ? count === 1 ? 'title' : 'titles' : kind === 'book' ? count === 1 ? 'book' : 'books' : count === 1 ? 'article' : 'articles'
-  return <section className="bookshelf" aria-label="Personal bookshelf">
+  return <section className={'bookshelf'+(dragging?' is-file-drop':'')} aria-label="Personal bookshelf"
+    onDragOver={e=>{if(canDrop && e.dataTransfer.types.includes('Files')){e.preventDefault();e.stopPropagation();setDragging(true)}}}
+    onDragLeave={e=>{if(!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))setDragging(false)}}
+    onDrop={e=>{if(!canDrop || !e.dataTransfer.files.length)return;e.preventDefault();e.stopPropagation();setDragging(false);void addArticleFiles(Array.from(e.dataTransfer.files))}}>
     <div className="bookshelf-content">
       <header className="bookshelf-heading">
         {author ? <div className="bookshelf-author-heading"><a href="#/bookshelf">All shelves</a><h2>Saved works by {author}</h2></div>
@@ -148,6 +176,7 @@ export default function Bookshelf({ hash = typeof location === 'undefined' ? '' 
         </div>
         <input ref={importInput} hidden type="file" accept=".csv,.json,text/csv,application/json" onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ''; if (file) void importFile(file) }} />
       </div>}
+      {canDrop && <div className="article-file-drop"><UploadSimple size={20}/><span>{busy?'Saving articles…':'Drop article files here'}</span><button className="bookshelf-tool" disabled={!writer || busy} onClick={()=>articlePicker.current?.click()}>Choose files</button><input hidden multiple type="file" ref={articlePicker} aria-label="Article files" accept=".pdf,.md,.markdown,.txt,.docx,.htm,.html" onChange={e=>{void addArticleFiles(Array.from(e.target.files??[]));e.target.value=''}}/></div>}
       {!author && goodreadsOpen && <section className="bookshelf-goodreads"><h3>Import your Goodreads library</h3><p>In Goodreads, select Export Library, then choose the downloaded CSV here. Ratings, reviews, reading dates, and shelves come with it.</p><a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener noreferrer">Open Goodreads export</a><button type="button" disabled={!writer || busy} onClick={() => importInput.current?.click()}>Choose Goodreads CSV</button></section>}
       {(error || snapshot.error) && <p className="bookshelf-alert" role="alert">{error || snapshot.error}</p>}{notice && <p className="bookshelf-notice" role="status"><Check size={15} />{notice}</p>}
       {sourcePicker && <section className="bookshelf-source-picker" aria-label="Add retained source to bookshelf"><header><div><h3>Add a retained {kind === 'article' ? 'article' : 'book'}</h3><p>Keep the retained original and its reading history connected.</p></div><button type="button" aria-label="Close retained source picker" onClick={() => setSourcePicker(false)}><X size={17} /></button></header><label><span className="knowledge-sr-only">Find a retained source</span><input type="search" aria-label="Find a retained source" value={sourceQuery} onChange={(event) => setSourceQuery(event.target.value)} placeholder="A saved article or document…" /></label><div>{retainedSources.filter((source) => !source.deleted && !source.excluded && source.title.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())).slice(0, 60).map((source) => <button type="button" key={source.id} disabled={!writer || busy} onClick={() => void run(async () => { const store = getStore(), generation = getWorldGeneration(), book = await createBookFromSource(source.id, kind); if (!isRepoReady() || getStore() !== store || getWorldGeneration() !== generation) return; setSourcePicker(false); setKind(book.kind); setStage('all'); setTrash(!!book.archivedAt); location.hash = destination(book.id) })}><FileText size={17} /><span>{source.title}<small>{snapshot.books.some((book) => book.sourceId === source.id) ? 'Already on your shelf · open details' : 'Retained original stays in Library'}</small></span><Plus size={15} /></button>)}</div>{!retainedSources.some((source) => !source.deleted && !source.excluded) && <p>Save an article or import a document in Library first.</p>}</section>}
@@ -185,7 +214,7 @@ export default function Bookshelf({ hash = typeof location === 'undefined' ? '' 
           {query || collectionId ? <button type="button" className="bookshelf-tool" onClick={() => { setQuery(''); setCollectionId('') }}>Clear filters</button>
             : trash ? <p>Books and articles you move to Trash appear here.</p>
               : stage !== 'all' ? <button type="button" className="bookshelf-tool" onClick={() => setStage('all')}>Show all {listing}</button>
-                : <p>{addLabel} or choose Add from Library under Shelf actions.</p>}
+                : canDrop ? <p>PDF, Word, text, Markdown or HTML.</p> : <p>{addLabel} or choose Add from Library under Shelf actions.</p>}
         </div>}
       {books.length > limit && <button type="button" className="bookshelf-load-more" onClick={() => setLimit((limit) => limit + 36)}>Show 36 more titles</button>}
       {snapshot.imports.at(-1)?.errors.length ? <details className="bookshelf-import-errors"><summary>Rows needing attention from your last import · {snapshot.imports.at(-1)!.errors.length}</summary><ul>{snapshot.imports.at(-1)!.errors.map((entry, index) => <li key={index}>Row {entry.row}: {entry.message}</li>)}</ul><p>CSV columns: {bookshelfImportColumns}</p></details> : null}
@@ -242,7 +271,14 @@ function BookDetails({ book, hash, initialKind, initialStage, snapshot, onClose,
     return () => { window.removeEventListener('beforeunload', unload); window.removeEventListener('hashchange', guard, { capture: true }) }
   }, [dirty, busy])
   const patch = (value: BookPatch) => setForm((prior) => ({ ...prior, ...value }))
-  function requestClose() { if (busy) return; if (dirty) setAskClose(true); else onClose() }
+  const flushNotebook=useRef<(() => Promise<void>)|null>(null)
+  function requestClose() {
+    if (busy) return
+    const finish=()=>{if(dirty)setAskClose(true);else onClose()}
+    const flush=flushNotebook.current
+    if(flush) void perform(async()=>{await flush();finish()})
+    else finish()
+  }
   async function perform(action: () => Promise<void>) { if (!current()) return; setBusy(true); setError(''); setNotice(''); try { await action() } catch (cause) { if (current()) setError(errorText(cause)) } finally { if (current()) setBusy(false) } }
   async function save(copy = false) { await perform(async () => { const value = bookValue(latest.current); if (!current()) return; const saved = !book || copy ? await createBook({ ...value, ...(copy ? { catalog: undefined, goodreadsId: undefined } : {}), title: copy ? `${form.title} (copy)` : form.title } as Parameters<typeof createBook>[0]) : await updateBook(book.id, value, baseline.current!.updatedAt); if (!current()) return; accept(saved); if (!book || copy) { navigationAllowed.current = true; onCreated(saved) } }) }
   async function uploadCover(file: File) { await perform(async () => { const id = await uploadBookshelfCover(file, scope.current); if (current()) { patch({ coverAssetId: id }); setNotice('Original cover retained. Save the details to keep this cover with the book.') } }) }
@@ -295,7 +331,7 @@ function BookDetails({ book, hash, initialKind, initialStage, snapshot, onClose,
     {askClose && <div className="bookshelf-conflict" role="alert"><p>Keep your changes before leaving?</p><button type="button" disabled={busy} onClick={() => { setAskClose(false); setPendingHash(null) }}>Keep editing</button><button type="button" disabled={busy} onClick={() => { navigationAllowed.current = true; baseline.current = latest.current; setAskClose(false); if (pendingHash) { const target = pendingHash; setPendingHash(null); history.replaceState(history.state, '', target); window.dispatchEvent(new HashChangeEvent('hashchange')) } else onClose() }}>Discard changes</button></div>}
     {book && tab === 'notes' && <div className="book-notes-view">
       {(book.authors.length > 0 || book.year || book.catalog?.editionLabel) && <p className="book-notes-edition"><AuthorLinks book={book} compact />{(book.catalog?.editionLabel || book.year) && <span> · {book.catalog?.editionLabel || book.year}</span>}</p>}
-      <BookWriting book={book} hash={hash} disabled={!editable || dirty || !!book.archivedAt} onCapture={() => setQuote(window.getSelection()?.toString() ?? '')} />
+      <BookWriting beforeClose={flushNotebook} book={book} hash={hash} disabled={!editable || dirty || !!book.archivedAt} onCapture={() => setQuote(window.getSelection()?.toString() ?? '')} />
       <BookQuotes bookId={book.id} />
       {book.notes.trim() && <details ref={legacyNote} className="book-edition-note"><summary>Edition note</summary><p>{book.notes}</p><button type="button" onClick={() => setTab('details')}>Edit in edition details</button></details>}
       <BookTextAttachment book={book} disabled={!editable || dirty} onBusyChange={setBusy} onSaved={saved => { if (current()) { accept(saved); setNotice('This text version is attached for quote verification.') } }} />

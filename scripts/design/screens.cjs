@@ -80,9 +80,43 @@ async function inspect() {
       const route = new URL(page.url()).hash
       await page.goBack()
       await button('Read Review notebook').waitFor()
-      return { checked: 'Opened the seeded notebook from its Library card and returned to the same file list.', reader: route }
+      await page.locator('.personal-library-add summary').click()
+      await button('New folder').click()
+      const title=page.getByRole('textbox',{name:'Page name'})
+      await title.fill('Direction of time')
+      await title.press('Enter')
+      await page.getByRole('navigation',{name:'Folder breadcrumbs'}).getByText('Direction of time').waitFor()
+      const symbol=button('Choose page emoji')
+      for(const width of [320,1280]){
+        await page.setViewportSize({width,height:800})
+        await symbol.focus()
+        await symbol.press('Enter')
+        await page.getByLabel('Search emoji or paste your own').fill('telescope')
+        await page.locator('.folder-inline-tools').screenshot({path:path.join(evidence,'folder-emoji-'+width+'.png')})
+        await button('telescope').click()
+      }
+      await page.reload({waitUntil:'domcontentloaded'})
+      assert.equal(await title.inputValue(),'Direction of time')
+      assert.match(await symbol.innerText(),/🔭/)
+      return { checked: 'Renamed the folder inline and selected a telescope emoji by keyboard at two widths. Opened the seeded notebook from its Library card and returned to the same file list.', reader: route }
     })
     await step('bookshelf', async () => {
+      await button('Articles').click()
+      await page.locator('.bookshelf').evaluate(el=>{
+        const transfer=new DataTransfer()
+        transfer.items.add(new File(['A retained article.'],'Field report.txt',{type:'text/plain'}))
+        el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}))
+      })
+      await page.locator('.bookshelf-volume').getByText('Field report',{exact:true}).filter({visible:true}).first().waitFor()
+      const articleChooser = page.waitForEvent('filechooser')
+      await button('Choose files').press('Enter')
+      await (await articleChooser).setFiles(path.join(__dirname,'../../tests/fixtures/reading-pages.pdf'))
+      await page.locator('.bookshelf-volume').getByText('reading-pages',{exact:true}).filter({visible:true}).first().waitFor({timeout:25000})
+      for(const width of [320,1280]) {
+        await page.setViewportSize({width,height:800})
+        await page.locator('.article-file-drop').screenshot({path:path.join(evidence,'article-files-'+width+'.png')})
+      }
+      await button('Books').click()
       await button('Add a book').click()
       await button(/Identify my copy/).click()
       await page.getByPlaceholder('The title you want to keep').fill('Two editions')
@@ -92,6 +126,20 @@ async function inspect() {
       await page.waitForURL(url => url.hash.includes('book=') && !url.hash.includes('new='),{waitUntil:'commit'})
       if (woolfPortrait) assert.ok((await (await woolfPortrait).json())?.portrait)
       await button('Reading notes').click()
+      const failedSave='**/kv/writing.v1/compare'
+      const fixtureUrl=page.url()
+      await page.route(failedSave,route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"Fixture save interruption"}'}))
+      await page.locator('.book-linked-writing .tiptap').fill('Zarathustra interrupted-save fixture')
+      await button('Close book details').click()
+      await button('Retry save').waitFor()
+      await page.goto(origin+'/#/library')
+      await page.unroute(failedSave)
+      await page.goto(fixtureUrl)
+      await button('Reading notes').click()
+      await button('Recover as a separate note').click()
+      await text(page.locator('.book-linked-writing .tiptap'),'Zarathustra interrupted-save fixture')
+      await page.reload({waitUntil:'domcontentloaded'})
+      await text(page.locator('.book-linked-writing .tiptap'),'Zarathustra interrupted-save fixture')
       const chapter = page.getByLabel('Active chapter')
       const addChapter = async name => {
         await button('Add chapter').click()

@@ -88,7 +88,7 @@ export function validateWritingContent(value: unknown): WritingNode {
     } else if (type === 'writingEmbed') { attrs(raw.attrs, { url: safeWritingEmbed, provider: (value) => ['youtube', 'vimeo'].includes(String(value)) }); if (!object(raw.attrs) || !safeWritingEmbed(raw.attrs.url)) throw invalid() }
     else attrs(raw.attrs, {})
     if (raw.marks !== undefined) {
-      if (type !== 'text' || !Array.isArray(raw.marks) || raw.marks.length > 16) throw invalid()
+      if (!inline.has(type) || !Array.isArray(raw.marks) || raw.marks.length > 16) throw invalid()
       for (const mark of raw.marks) {
         if (!object(mark) || typeof mark.type !== 'string' || Object.keys(mark).some((key) => key !== 'type' && key !== 'attrs')) throw invalid()
         if (['bold', 'italic', 'strike', 'code', 'underline','writingAi'].includes(mark.type)) attrs(mark.attrs, {})
