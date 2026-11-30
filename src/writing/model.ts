@@ -70,7 +70,7 @@ export function validateWritingContent(value: unknown): WritingNode {
       attrs(raw.attrs, { companyId: identifier, mentionId: identifier, label: bounded(300) })
       if (!object(raw.attrs) || !identifier(raw.attrs.companyId) || typeof raw.attrs.label !== 'string' || !raw.attrs.label.trim()) throw invalid()
     } else if (type === 'crmMention') {
-      attrs(raw.attrs, { personId: identifier, label: bounded(300) })
+      attrs(raw.attrs, { personId: identifier, mentionId: identifier, label: bounded(300) })
       if (!object(raw.attrs) || !identifier(raw.attrs.personId) || typeof raw.attrs.label !== 'string' || !raw.attrs.label.trim()) throw invalid()
     } else if (type === 'writingTopicLink') {
       attrs(raw.attrs, { topicId: identifier, label: bounded(300), thinker: value => value === true, mentionId: identifier })

@@ -115,7 +115,7 @@ export function writingReferenceStructure(root: WritingNode) {
       if (typeof mark?.attrs?.quoteId === 'string') savedQuoteMarks.push({ start: pos, end: pos + length, quote: mark.attrs.quoteId })
       return length
     }
-    if (node.type === 'writingTopicLink' || node.type === 'writingCitation' || node.type === 'crmCompanyMention') atoms.push({ node, at: pos })
+    if (node.type === 'writingTopicLink' || node.type === 'writingCitation' || node.type === 'crmCompanyMention' || node.type === 'crmMention') atoms.push({ node, at: pos })
     const block = ['paragraph', 'heading', 'codeBlock'].includes(node.type)
     if (!node.content && node.type !== 'doc' && !block) return 1
     let offset = pos + (node.type === 'doc' ? 0 : 1)

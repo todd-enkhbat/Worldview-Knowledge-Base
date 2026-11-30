@@ -1,4 +1,4 @@
-import {CompanyMentionOptions} from './CompanyMentionOptions.tsx'
+import {MentionOptions} from './MentionOptions.tsx'
 import { CrmMentionPicker } from './CrmMentionPicker.tsx'
 import { SelectionConcepts, type ConceptActions } from './SelectionConcepts.tsx'
 import type { ConceptTerm } from './concepts.ts'
@@ -332,7 +332,7 @@ function EditorSession({ content, onChange, ariaLabel, variant = 'document', edi
   const sections = showSections && editor && !editor.isDestroyed ? writingSections(editor) : []
   void sectionVersion
   return <div className={`writing-rich-editor ${notebook ? 'is-notebook' : source ? 'is-source' : ''} ${preview ? 'is-preview' : ''}`}>
-    {editor && <CompanyMentionOptions editor={editor}/>}
+    {editor && <MentionOptions scope={editor.view.dom}/>}
     {editor && editable && !preview && <CrmMentionPicker editor={editor} />}
     {!preview && <WritingToolbar notebook={notebook} hasConcepts={hasConcepts} editor={editor} disabled={!editable} uploading={uploading} canUpload={!!onUpload} remember={() => { if (editor) remember(editor) }} apply={apply} onLink={openLink} onFootnote={footnote} onSketch={insertSketch} showSections={showSections} onSections={() => setShowSections((value) => !value)} onPickMedia={pickMedia} onEmbed={() => {
       if (!editor) return

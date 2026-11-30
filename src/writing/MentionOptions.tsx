@@ -1,9 +1,10 @@
+import './mentionOptions.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Editor } from '@tiptap/core'
+import { topicHref } from '../reading/topics.ts'
 import { crmMentionHref } from './crmMentionModel.ts'
 
-export function CompanyMentionOptions({ editor }: { editor: Editor }) {
+export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
   const [anchor, setAnchor] = useState<HTMLAnchorElement | null>(null)
   const origin = useRef<HTMLAnchorElement | null>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -18,9 +19,10 @@ export function CompanyMentionOptions({ editor }: { editor: Editor }) {
   }, [cancel, close])
 
   useEffect(() => {
-    const dom = editor.view.dom
+    const dom = scope
+    if (!dom) return
     const target = (event: Event) => event.target instanceof Element && dom.contains(event.target)
-      ? event.target.closest<HTMLAnchorElement>('a[data-crm-company]') : null
+      ? event.target.closest<HTMLAnchorElement>('a[data-crm-company], a[data-crm-person], a[data-writing-thinker]') : null
     const open = (event: Event) => {
       const link = target(event)
       if (!link) return
@@ -52,6 +54,8 @@ export function CompanyMentionOptions({ editor }: { editor: Editor }) {
 
     const listeners = new AbortController()
     const { signal } = listeners
+    dom.addEventListener('beforeinput', close, { signal })
+    window.addEventListener('hashchange', close, { signal })
     dom.addEventListener('pointerover', open, { signal })
     dom.addEventListener('pointerout', out, { signal })
     dom.addEventListener('focusin', open, { signal })
@@ -63,18 +67,23 @@ export function CompanyMentionOptions({ editor }: { editor: Editor }) {
     window.addEventListener('resize', close, { signal })
     window.addEventListener('scroll', close, { signal, capture: true })
     return () => { cancel(); listeners.abort() }
-  }, [editor, cancel, close, leave])
+  }, [scope, cancel, close, leave])
 
   if (!anchor?.isConnected) return null
   const rect = anchor.getBoundingClientRect()
-  const href = crmMentionHref(anchor.dataset.crmCompany!, true)
-  const left = Math.max(6, Math.min(rect.left, innerWidth - 206))
-  const top = rect.bottom + 90 < innerHeight ? rect.bottom + 3 : Math.max(4, rect.top - 85)
+  const { crmCompany, crmPerson, writingThinker } = anchor.dataset
+  const kind = crmCompany ? 'Company' : crmPerson ? 'Person' : 'Philosopher'
+  const href = writingThinker ? topicHref(writingThinker) : crmMentionHref((crmCompany || crmPerson)!, !!crmCompany)
+  const passagesHref = href + (writingThinker ? '&tab=mentions' : '&pane=mentions')
+  const width = Math.min(240, innerWidth - 12)
+  const left = Math.max(6, Math.min(rect.left, innerWidth - width - 6))
+  const above = innerHeight - rect.bottom < 130 && rect.top > innerHeight - rect.bottom
+  const placement = above ? { bottom: innerHeight - rect.top + 3 } : { top: rect.bottom + 3 }
   return createPortal(
-    <div ref={menu} role="group" aria-label="Company mention options" className="company-mention-options"
-      onPointerEnter={cancel} onPointerLeave={leave} style={{ left, top }}>
-      <a href={href}>Open company profile</a>
-      <a href={href + '&pane=mentions'}>View mentioned passages</a>
+    <div ref={menu} role="group" aria-label={kind + ' mention options'} className="mention-options"
+      onPointerEnter={cancel} onPointerLeave={leave} style={{ left, width, ...placement }}>
+      <a href={href}>Open {kind.toLowerCase()} profile</a>
+      <a href={passagesHref}>View mentioned passages</a>
     </div>,
     anchor.closest('dialog[open]') ?? document.body,
   )

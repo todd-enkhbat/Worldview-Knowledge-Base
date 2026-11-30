@@ -1,3 +1,4 @@
+import '../writing/mentionOptions.css'
 import { ArrowUpRight, BookOpen, LinkSimple, Quotes } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { useBookshelf } from '../bookshelf/store.ts'
@@ -6,7 +7,7 @@ import { useQuoteLibrary } from '../quotes/store.ts'
 import { conceptReferences, type ConceptReference } from './conceptReferences.ts'
 import { usePersonalLibrary } from './personalLibrary.ts'
 import { updateTopic, useReading } from './store.ts'
-import type { CanonicalTopic } from './topics.ts'
+import { topicHref, topicMatches, type CanonicalTopic } from './topics.ts'
 
 type Filter = 'writing' | 'all' | 'note' | 'quote'
 const when = (value: number) => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
@@ -30,7 +31,7 @@ function ReferenceRow({ reference }: { reference: ConceptReference }) {
   </article>
 }
 
-export function TopicPassages({ topic, topics, writable }: { topic: CanonicalTopic; topics: CanonicalTopic[]; writable: boolean }) {
+export function TopicPassages({ topic, topics, writable, mentionsOnly = false }: { topic: CanonicalTopic; topics: CanonicalTopic[]; writable: boolean; mentionsOnly?: boolean }) {
   const { writings, sources, nodes } = usePersonalLibrary(), versions = useKnowledge(s => s.versions), books = useBookshelf(s => s.books)
   const quotes = useQuoteLibrary(), reading = useReading()
   const [alias, setAlias] = useState(''), [error, setError] = useState(''), [saving, setSaving] = useState(false)
@@ -42,6 +43,19 @@ export function TopicPassages({ topic, topics, writable }: { topic: CanonicalTop
     const excerpts = reference.excerpts.filter(p => p.relation === 'Thinker mention')
     return excerpts.length ? [{...reference,excerpts}] : []
   })
+  if (mentionsOnly) {
+    const notes = reading.topics.flatMap(owner => (owner.profileNotes ?? [])
+      .filter(note => note.mentions?.some(m => m.targetId && topicMatches(topic, [m.targetId])))
+      .map(note => ({ owner, note })))
+    return <section className="topic-passage-list" aria-label="Mentioned passages">
+      <h3>Mentioned passages</h3>
+      {writing.map(ref => <ReferenceRow key={ref.id} reference={ref} />)}
+      {notes.map(({ owner, note }) => <a className="mention-passage" key={note.id} href={topicHref(owner.id) + '&note=' + encodeURIComponent(note.id)}>
+        <small>{owner.name}’s note</small><span>{note.body}</span>
+      </a>)}
+      {!writing.length && !notes.length && <p>No saved notes mention this thinker yet.</p>}
+    </section>
+  }
   const noteCount = references.filter(ref => ref.kind === 'note').length
   const options = [{ id: 'all', label: 'All', count: references.length }, ...(writing.length ? [{id:'writing' as const,label:'Writing mentions',count:writing.length}] : []), { id: 'note', label: 'Notes', count: noteCount }, { id: 'quote', label: 'Quotes', count: references.length - noteCount }] as const
   const visible = filter === 'writing' && writing.length ? writing : filter === 'all' || filter === 'writing' ? references : references.filter(ref => ref.kind === filter)

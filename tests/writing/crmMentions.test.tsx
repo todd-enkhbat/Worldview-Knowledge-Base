@@ -105,14 +105,17 @@ it('inserts a company independently of people, including after rich paste', asyn
   expect(host.querySelector('.writing-company-mention')?.getAttribute('href')).toBe('#/people?tab=companies&company=lab')
 })
 
-it('opens the intended company mention after edits move it past another mention of the same company', async () => {
-  const company = (mentionId: string) => ({
-    type: 'crmCompanyMention', attrs: { companyId: 'lab', label: 'Thinking Machines Lab', mentionId },
+it.each([
+  ['company', 'crmCompanyMention', 'companyId'],
+  ['person', 'crmMention', 'personId'],
+])('opens the intended %s mention after edits move it past another mention of the same record', async (kind, type, field) => {
+  const mention = (mentionId: string) => ({
+    type, attrs: { [field]: 'lab', label: 'Thinking Machines Lab', mentionId },
   })
-  const link = new URLSearchParams({ company: 'lab', atom: '1', mention: 'second' })
+  const link = new URLSearchParams({ [kind]: 'lab', atom: '1', mention: 'second' })
   await act(async () => {
     editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [
-      company('first'), { type: 'text', text: ' later ' }, company('second'),
+      mention('first'), { type: 'text', text: ' later ' }, mention('second'),
     ] }] })
     expect(selectWritingPassage(editor, link)).toBe('selected')
     expect(editor.state.doc.nodeAt(editor.state.selection.from)?.attrs.mentionId).toBe('second')

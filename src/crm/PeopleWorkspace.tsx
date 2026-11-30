@@ -1,4 +1,4 @@
-import {CompanyPassages} from './CompanyPassages.tsx'
+import {CrmMentionPassages} from './CrmMentionPassages.tsx'
 import { MergeSuggestions } from './MergeSuggestions.tsx'
 import { Button } from '../ui/Controls.tsx'
 import { ActionMenu } from '../ui/ActionMenu.tsx'
@@ -580,7 +580,7 @@ function EntityInspector({ entity, collection, onClose, onChanged, onCollectProf
     {company && <nav className="crm-entity-tabs crm-company-tabs" aria-label="Organization sections">
       {['Details', 'People', 'Mentions', 'Interactions', 'Notes', 'Tasks'].map(label => <button type="button" key={label} aria-pressed={companyPane === label} onClick={() => setCompanyPane(label)}>{label}</button>)}
     </nav>}
-    {company && companyPane==='Mentions' && <CompanyPassages id={entity.id}/>}
+    {company && companyPane==='Mentions' && <CrmMentionPassages kind="company" id={entity.id}/>}
     {company && <div hidden={companyPane !== 'People'}><CompanyProfile company={(detail.data?.record ?? entity) as CrmCompany} roster={detail.data?.related.companyRoster} introductionPaths={detail.data?.related.introductionPaths} onSelect={onSelectPerson} /></div>}
     {company && <>
       <div hidden={companyPane !== 'Interactions'}><CompanyActivity key={entity.id} active={companyPane === 'Interactions'} companyId={entity.id} related={detail.data?.related} writer={writer} onChanged={detail.refresh} kind="interactions" /></div>

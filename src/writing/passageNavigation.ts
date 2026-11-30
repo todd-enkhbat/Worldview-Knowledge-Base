@@ -10,8 +10,8 @@ export function selectWritingPassage(editor: Editor, params: URLSearchParams): '
   if (atom !== null) {
     let pos = Number(atom)
     const mention = params.get('mention')
-    const company=params.get('company')
-    const matchesTarget=(type:string,attrs:Record<string,unknown>)=>company ? type==='crmCompanyMention' && attrs.companyId===company : type==='writingTopicLink' && attrs.topicId===params.get('topic')
+    const company=params.get('company'), person=params.get('person')
+    const matchesTarget=(type:string,attrs:Record<string,unknown>)=>company ? type==='crmCompanyMention' && attrs.companyId===company : person ? type==='crmMention' && attrs.personId===person : type==='writingTopicLink' && attrs.topicId===params.get('topic')
     if (mention) {
       const matches: number[] = []
       doc.descendants((node, at) => {

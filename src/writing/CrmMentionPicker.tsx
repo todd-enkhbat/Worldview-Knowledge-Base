@@ -44,7 +44,7 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
       finally { inserting.current = false }
       return
     }
-    editor.chain().focus().insertContentAt({ from: range.from, to: range.to }, [{ type: person.company ? 'crmCompanyMention' : 'crmMention', attrs: { ...(person.company ? {mentionId:crypto.randomUUID()} : {}), [person.company ? 'companyId' : 'personId']: person.id, label: mentionName(person).slice(0, 300) } }, { type: 'text', text: ' ' }]).run()
+    editor.chain().focus().insertContentAt({ from: range.from, to: range.to }, [{ type: person.company ? 'crmCompanyMention' : 'crmMention', attrs: { mentionId: crypto.randomUUID(), [person.company ? 'companyId' : 'personId']: person.id, label: mentionName(person).slice(0, 300) } }, { type: 'text', text: ' ' }]).run()
     setQuery(null)
   }
   const insertRef = useRef(insert); insertRef.current = insert

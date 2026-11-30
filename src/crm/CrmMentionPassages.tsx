@@ -1,16 +1,17 @@
+import '../writing/mentionOptions.css'
 import { useMemo } from 'react'
 import { usePersonalLibrary } from '../reading/personalLibrary.ts'
 import { useBookshelf } from '../bookshelf/store.ts'
 import { writingReferenceStructure } from '../writing/concepts.ts'
 
-export function CompanyPassages({ id }: { id: string }) {
+export function CrmMentionPassages({ id, kind }: { id: string; kind: 'person' | 'company' }) {
   const { writings } = usePersonalLibrary()
   const books = useBookshelf(state => state.books)
   const passages = useMemo(() => writings.flatMap(doc => {
     const { atoms, blocks } = writingReferenceStructure(doc.content)
     const book = books.find(item => item.id === doc.bookEditionId)
     if (book?.archivedAt) return []
-    const mentions = atoms.filter(({ node }) => node.type === 'crmCompanyMention' && node.attrs?.companyId === id)
+    const mentions = atoms.filter(({ node }) => kind === 'company' ? node.type === 'crmCompanyMention' && node.attrs?.companyId === id : node.type === 'crmMention' && node.attrs?.personId === id)
     return mentions.map(({ node, at }) => {
       const block = blocks.find(item => item.start <= at && item.end > at)
       let position = block?.start ?? at
@@ -23,7 +24,7 @@ export function CompanyPassages({ id }: { id: string }) {
         if (position > at) after += text
         position += child.text?.length ?? 1
       }
-      const params = new URLSearchParams({ atom: String(at), company: id })
+      const params = new URLSearchParams({ atom: String(at), [kind]: id })
       if (node.attrs?.mentionId) params.set('mention', String(node.attrs.mentionId))
       const source = book ? '#/bookshelf?book=' + encodeURIComponent(book.id) + '&note=' : '#/write?doc='
       return {
@@ -34,15 +35,15 @@ export function CompanyPassages({ id }: { id: string }) {
         name: String(node.attrs?.label),
       }
     })
-  }), [writings, books, id])
+  }), [writings, books, id, kind])
 
-  return <section aria-label="Company mentions">
+  return <section aria-label={kind === 'company' ? 'Company mentions' : 'Person mentions'}>
     <h3>Mentioned passages</h3>
     {passages.length ? passages.map(passage =>
-      <a className="company-passage" href={passage.href} key={passage.href}>
+      <a className="mention-passage" href={passage.href} key={passage.href}>
         <small>{passage.title}</small>
         <span>{passage.before}<strong>@{passage.name}</strong>{passage.after}</span>
       </a>
-    ) : <p>No saved notes mention this company yet.</p>}
+    ) : <p>No saved notes mention this {kind} yet.</p>}
   </section>
 }

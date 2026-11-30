@@ -9,7 +9,7 @@ export function LinkedNote({body,mentions=[],noteId}:{body:string;mentions?:Note
   let offset=0
   for(const m of mentions){
     if(!m.targetId || m.start<offset || body.slice(m.start,m.end)!==m.name) continue
-    parts.push(body.slice(offset,m.start),<a className="profile-mention" key={m.start} href={topicHref(m.targetId)+'&note='+encodeURIComponent(noteId)}>{m.name}</a>)
+    parts.push(body.slice(offset,m.start),<a className="profile-mention" data-writing-thinker={m.targetId} key={m.start} href={topicHref(m.targetId)+'&note='+encodeURIComponent(noteId)}>{m.name}</a>)
     offset=m.end
   }
   return <>{parts}{body.slice(offset)}</>
