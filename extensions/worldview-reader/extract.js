@@ -632,12 +632,17 @@ export function extractProfile(doc = document, reportError = false) {
           const companyLink = href && new URL(href).origin === page.origin && /^\/company\/[^/]+\/?$/.test(new URL(href).pathname)
           const currentLabel = accessible.match(/^current (?:company|employer|position)\s*[:：]\s*(.+?)(?:[.,]\s*(?:click|see|view|show)\b.*)?$/i)
           const logo = control.querySelector('img')
-          const logoName = clean(logo?.getAttribute('alt')).replace(/(?:'s)?\s+logo$/i, '')
-          const raw = label || currentLabel?.[1] || logoName
+          const alt = clean(logo?.getAttribute('alt'))
+          // Only an explicitly named logo can supply a badge name on its own.
+          // Portrait and cover controls also contain images with accessible names.
+          const logoName = alt.match(/^(.+?)(?:['’]s)?\s+logo$/i)?.[1] || alt.match(/^logo (?:of|for) (.+)$/i)?.[1] || ''
+          const mediaLabel = /\b(?:cover|background|profile)\s+(?:photo|image|picture)\b/i
+          if (!companyLink && !currentLabel && [label, accessible, alt].some(value => mediaLabel.test(value))) continue
+          const raw = label || currentLabel?.[1] || logoName || (companyLink ? alt : '')
           const count = raw.match(/\s*\+\s*(\d{1,3})\s+more$/i)
           const organization = (count ? raw.slice(0, count.index) : raw).trim()
           const companyBadge = logo && rendered(logo) && !/\b(?:university|college|school|institute|academy)\b/i.test(organization) &&
-            (nameKey(logoName) === nameKey(organization) || !logoName && /\b(?:labs|laboratories|corporation|inc\.?|llc)$/i.test(organization))
+            (nameKey(logoName || alt) === nameKey(organization) || !alt && /\b(?:labs|laboratories|corporation|inc\.?|llc)$/i.test(organization))
           if (!organization || organization.length > 250 || /^(?:view|show|see|open|more)\b/i.test(organization)) continue
           const target = href && new URL(href)
           const experienceControl = target && target.origin === page.origin && (target.pathname.replace(/\/$/, '') === page.pathname.replace(/\/$/, '') + '/details/experience' || target.pathname.replace(/\/$/, '') === page.pathname.replace(/\/$/, '') && target.hash === '#experience') && organization.toLowerCase() !== 'experience'

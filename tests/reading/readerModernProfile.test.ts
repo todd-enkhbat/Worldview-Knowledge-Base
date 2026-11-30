@@ -100,6 +100,20 @@ it('reads the employer in the identity card when the headline only gives a profe
   expect(capture(topCard('<button>Message</button><button>More</button>', 'Astrophysicist')).profile.affiliations).toEqual([])
 })
 
+it('keeps profile photos out of current companies without hiding the real employer and school', () => {
+  const school = '<a href="/school/columbia/">Columbia University</a>'
+  const cover = '<button aria-label="View cover photo"><img alt="Cover photo" src="https://media.licdn.com/banner.jpg"></button>'
+  const portrait = '<button><img alt="Ada Example"></button>'
+  const founder = '<section><h2>Experience</h2><ul><li><a href="/company/stealth/">Stealth Startup</a><p>Founder</p><p>2024 - Present</p></li></ul></section>'
+  const result = capture(topCard(cover + school, 'Researcher').replace('</main>', founder + '</main>'))
+  expect(result.profile.affiliations?.map(row => row.organization).sort()).toEqual(['Columbia University', 'Stealth Startup'])
+  expect(result.headerEmployer).toBeFalsy()
+  expect(capture(topCard(portrait, 'Researcher')).profile.affiliations).toEqual([])
+  for (const badge of ['<button><img alt="Stealth Startup logo"></button>', '<button><img alt="Stealth Startup">Stealth Startup</button>']) {
+    expect(capture(topCard(cover + portrait + badge + school, 'Researcher')).profile.affiliations?.filter(row => row.kind === 'employment')).toEqual([expect.objectContaining({organization:'Stealth Startup', current:true})])
+  }
+})
+
 it('reads the top-card school beside a confirmed employer before Education is mounted, including the screenshot headline syntax', () => {
   const result = capture(topCard('<button>General Catalyst</button><button><img alt="Columbia University logo" src="https://media.licdn.com/school.jpg">Columbia University in the City of New York</button>'))
   expect(result.profile.affiliations).toEqual([
