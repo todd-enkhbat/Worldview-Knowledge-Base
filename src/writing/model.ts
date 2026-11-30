@@ -67,7 +67,7 @@ export function validateWritingContent(value: unknown): WritingNode {
     } else if (type === 'writingSketch') {
       if (!object(raw.attrs) || !validWritingSketch(raw.attrs)) throw invalid()
     } else if (type === 'crmCompanyMention') {
-      attrs(raw.attrs, { companyId: identifier, label: bounded(300) })
+      attrs(raw.attrs, { companyId: identifier, mentionId: identifier, label: bounded(300) })
       if (!object(raw.attrs) || !identifier(raw.attrs.companyId) || typeof raw.attrs.label !== 'string' || !raw.attrs.label.trim()) throw invalid()
     } else if (type === 'crmMention') {
       attrs(raw.attrs, { personId: identifier, label: bounded(300) })

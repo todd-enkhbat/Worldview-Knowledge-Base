@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Editor } from '@tiptap/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { selectWritingPassage } from '../../src/writing/passageNavigation.ts'
 import RichEditor from '../../src/writing/RichEditor.tsx'
 import { closeRepo, getStore, initRepo } from '../../src/data/repo.ts'
 import { createMemoryStore } from '../../src/data/memoryStore.ts'
@@ -102,4 +103,20 @@ it('inserts a company independently of people, including after rich paste', asyn
   expect(plainTextFromWriting(content)).toBe('@Thinking Machines Lab ')
   await act(async()=>{editor.commands.setContent(sanitizeWritingPasteHTML(editor.getHTML()))})
   expect(host.querySelector('.writing-company-mention')?.getAttribute('href')).toBe('#/people?tab=companies&company=lab')
+})
+
+it('opens the intended company mention after edits move it past another mention of the same company', async () => {
+  const company = (mentionId: string) => ({
+    type: 'crmCompanyMention', attrs: { companyId: 'lab', label: 'Thinking Machines Lab', mentionId },
+  })
+  const link = new URLSearchParams({ company: 'lab', atom: '1', mention: 'second' })
+  await act(async () => {
+    editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [
+      company('first'), { type: 'text', text: ' later ' }, company('second'),
+    ] }] })
+    expect(selectWritingPassage(editor, link)).toBe('selected')
+    expect(editor.state.doc.nodeAt(editor.state.selection.from)?.attrs.mentionId).toBe('second')
+    editor.commands.deleteSelection()
+    expect(selectWritingPassage(editor, link)).toBe('changed')
+  })
 })

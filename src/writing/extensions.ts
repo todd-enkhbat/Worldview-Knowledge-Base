@@ -122,11 +122,6 @@ const WritingSourceLink = Mark.create({
     function open(event: MouseEvent | KeyboardEvent, editable: boolean) {
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
       if (!link || event.defaultPrevented || event instanceof MouseEvent && event.button !== 0) return false
-      if (link.dataset.crmCompany) {
-        event.preventDefault()
-        location.hash = crmMentionHref(link.dataset.crmCompany,true)
-        return true
-      }
       if (link.dataset.vaultTarget) {
         event.preventDefault()
         location.hash = '#/library?source=' + encodeURIComponent(link.dataset.vaultTarget)

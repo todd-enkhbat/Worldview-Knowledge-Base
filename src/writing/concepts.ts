@@ -105,7 +105,7 @@ export function recognizedPassages(content: WritingNode, term: ConceptTerm, matc
 
 /** Include the surrounding paragraph for an explicit mark, whose selected words may be just one term. */
 export function writingReferenceStructure(root: WritingNode) {
-  const blocks: { start: number; end: number; text: string }[] = []
+  const blocks: { start: number; end: number; text: string; children: WritingNode[] }[] = []
   const atoms: { node: WritingNode; at: number }[] = []
   const savedQuoteMarks: { start: number; end: number; quote: string }[] = []
   function visit(node: WritingNode, pos: number): number {
@@ -115,12 +115,12 @@ export function writingReferenceStructure(root: WritingNode) {
       if (typeof mark?.attrs?.quoteId === 'string') savedQuoteMarks.push({ start: pos, end: pos + length, quote: mark.attrs.quoteId })
       return length
     }
-    if (node.type === 'writingTopicLink' || node.type === 'writingCitation') atoms.push({ node, at: pos })
+    if (node.type === 'writingTopicLink' || node.type === 'writingCitation' || node.type === 'crmCompanyMention') atoms.push({ node, at: pos })
     const block = ['paragraph', 'heading', 'codeBlock'].includes(node.type)
     if (!node.content && node.type !== 'doc' && !block) return 1
     let offset = pos + (node.type === 'doc' ? 0 : 1)
     for (const child of node.content ?? []) offset += visit(child, offset)
-    if (block) blocks.push({ start: pos + 1, end: offset, text: (node.content ?? []).map(child => child.text ?? ' ').join('') })
+    if (block) blocks.push({ start: pos + 1, end: offset, children: node.content ?? [], text: (node.content ?? []).map(child => child.text ?? ' ').join('') })
     return offset - pos + (node.type === 'doc' ? 0 : 1)
   }
   visit(root, 0)

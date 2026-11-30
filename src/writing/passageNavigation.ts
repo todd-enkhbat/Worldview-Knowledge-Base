@@ -10,16 +10,18 @@ export function selectWritingPassage(editor: Editor, params: URLSearchParams): '
   if (atom !== null) {
     let pos = Number(atom)
     const mention = params.get('mention')
+    const company=params.get('company')
+    const matchesTarget=(type:string,attrs:Record<string,unknown>)=>company ? type==='crmCompanyMention' && attrs.companyId===company : type==='writingTopicLink' && attrs.topicId===params.get('topic')
     if (mention) {
       const matches: number[] = []
       doc.descendants((node, at) => {
-        if (node.type.name === 'writingTopicLink' && node.attrs.mentionId === mention && node.attrs.topicId === params.get('topic')) matches.push(at)
+        if (node.attrs.mentionId === mention && matchesTarget(node.type.name,node.attrs)) matches.push(at)
       })
       if (matches.length === 1) pos = matches[0]
       else if (!matches.includes(pos)) return 'changed'
     }
     const node = Number.isSafeInteger(pos) && pos >= 0 && pos < doc.content.size ? doc.nodeAt(pos) : null
-    if (node?.type.name !== 'writingTopicLink' || node.attrs.topicId !== params.get('topic')) return 'changed'
+    if (!node || !matchesTarget(node.type.name,node.attrs)) return 'changed'
     editor.chain().setNodeSelection(pos).scrollIntoView().run()
     return 'selected'
   }

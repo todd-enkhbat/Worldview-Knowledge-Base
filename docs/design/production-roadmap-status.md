@@ -2,6 +2,8 @@
 
 Updated November 29, 2026. This ledger keeps the original 315 acceptance checks across 21 workstreams. The current 0.1.3 review was built on the local capture-recovery branch, bringing together the work verified at `616637a` and the Mac accessibility fixes. The installed comparison version was 0.1.2.
 
+Company mention navigation was verified in the installed Design Review app with a disposable company. Hover revealed two choices. Escape dismissed them in place. Enter opened the choices at 320 and 1280 pixels. Selecting the company’s mentioned passages showed excerpts from a saved chapter and a Writing Studio draft. Each excerpt returned to its exact selected company mention. A separate regression test verified that a link follows the second of two mentions after edits move it and detects removal. All 829 writing, bookshelf, reading, and CRM tests passed. Screenshots are in `data/design-review/run-qlAJMk`.
+
 Application card tags were verified in Electron on a disposable application. Removing Research and adding Classics with Enter worked with the card collapsed. Reload preserved the tags, both answers and the single revision. Expanded card screenshots were captured at 320 and 1280 pixels in `data/design-review/run-yWU0cw`.
 
 In Electron, selecting 🏛️ Philosophy with Enter kept the tagged Design residency card and hid the Space-tagged Orbital residency. All applications restored both.

@@ -1,3 +1,4 @@
+import {CompanyPassages} from './CompanyPassages.tsx'
 import { MergeSuggestions } from './MergeSuggestions.tsx'
 import { Button } from '../ui/Controls.tsx'
 import { ActionMenu } from '../ui/ActionMenu.tsx'
@@ -561,7 +562,7 @@ export function CreateRecordDialog({ kind, group, groups, writer, onClose, onCre
 
 function EntityInspector({ entity, collection, onClose, onChanged, onCollectProfile, onSelectPerson }: { onSelectPerson: (person: CrmPerson) => void; entity: Entity; collection: Collection; onClose: () => void; onChanged: () => void; onCollectProfile?: () => void }) {
   const detail = useCrmQuery<CrmDetail<Entity> | null>(`${collection}/${encodeURIComponent(entity.id)}`, null), [name, setName] = useState(entityName(entity)), [description, setDescription] = useState(String(entity.description ?? '')), [note, setNote] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), writer = useRepoStatus((state) => state.writer)
-  const [companyPane, setCompanyPane] = useState('Details')
+  const [companyPane, setCompanyPane] = useState(new URLSearchParams(location.hash.split('?')[1]).get('pane')==='mentions'?'Mentions':'Details')
   const [reviewedEntity, setReviewedEntity] = useState(entity)
   const company = collection === 'companies', stale = !!detail.data && detail.data.record.revision !== reviewedEntity.revision
   async function save(comment = false) {
@@ -577,8 +578,9 @@ function EntityInspector({ entity, collection, onClose, onChanged, onCollectProf
   const captures = Array.isArray(detail.data?.record.profileCaptureIds) ? detail.data.record.profileCaptureIds.filter((id): id is string => typeof id === 'string') : []
   return <aside className={`crm-entity-inspector${company ? ' is-company' : ''}`} aria-label={company ? 'Organization record' : 'Custom record'}><header>{company && <CompanyPortraitEditor compact company={(detail.data?.record ?? entity) as CrmCompany} disabled={!writer || busy || !detail.data} onChanged={() => { detail.refresh(); onChanged() }} />}<div className="crm-company-identity"><strong>{entityName(detail.data?.record ?? entity)}</strong>{company && !!(detail.data?.record.domain || entity.domain) && <a href={safeProfileUrl('https://' + String(detail.data?.record.domain || entity.domain))} target="_blank" rel="noreferrer">{String(detail.data?.record.domain || entity.domain)}</a>}</div><CrmDeleteButton collection={collection} record={detail.data?.record ?? entity} label={company ? 'Delete company' : 'Delete record'} disabled={!writer || busy || !detail.data} important={(detail.data?.related.companyRoster?.current.length ?? 0) + (detail.data?.related.notes.length ?? 0) + (detail.data?.related.interactions.length ?? 0) > 10} onDeleted={() => { onClose(); onChanged() }} /><button className="crm-icon" onClick={onClose} aria-label="Close record"><X size={19} /></button></header>
     {company && <nav className="crm-entity-tabs crm-company-tabs" aria-label="Organization sections">
-      {['Details', 'People', 'Interactions', 'Notes', 'Tasks'].map(label => <button type="button" key={label} aria-pressed={companyPane === label} onClick={() => setCompanyPane(label)}>{label}</button>)}
+      {['Details', 'People', 'Mentions', 'Interactions', 'Notes', 'Tasks'].map(label => <button type="button" key={label} aria-pressed={companyPane === label} onClick={() => setCompanyPane(label)}>{label}</button>)}
     </nav>}
+    {company && companyPane==='Mentions' && <CompanyPassages id={entity.id}/>}
     {company && <div hidden={companyPane !== 'People'}><CompanyProfile company={(detail.data?.record ?? entity) as CrmCompany} roster={detail.data?.related.companyRoster} introductionPaths={detail.data?.related.introductionPaths} onSelect={onSelectPerson} /></div>}
     {company && <>
       <div hidden={companyPane !== 'Interactions'}><CompanyActivity key={entity.id} active={companyPane === 'Interactions'} companyId={entity.id} related={detail.data?.related} writer={writer} onChanged={detail.refresh} kind="interactions" /></div>
