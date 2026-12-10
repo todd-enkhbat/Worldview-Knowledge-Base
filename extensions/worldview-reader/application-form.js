@@ -20,32 +20,129 @@ export function readApplicationForm(options = {}) {
     }
     return !!node.getClientRects().length
   }
-  const labelText = node => {const copy=node.cloneNode(true);copy.querySelectorAll('input,textarea,select,button').forEach(field=>field.remove());return text(copy)}
-  const answers = [], grouped = new Map()
-  for (const field of document.querySelectorAll('textarea,input,select')) {
+  // Chrome injects this function by value, so its DOM helpers must travel with it.
+  const controls = 'input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="radio"],[role="checkbox"],[role="button"]'
+  const labels = 'label,legend,[role="heading"],h2,h3,h4'
+  const labelText = node => {
+    const copy = node.cloneNode(true)
+    copy.querySelectorAll(controls + ',[hidden],[aria-hidden="true"]').forEach(child => child.remove())
+    return clean(text(copy))
+  }
+  const referencedText = (node, attribute) => (node.getAttribute(attribute) || '').split(/\s+/)
+    .map(id => document.getElementById(id)).filter(Boolean).map(labelText).filter(Boolean).join(' ')
+  const accessibleName = node => referencedText(node, 'aria-labelledby') || node.getAttribute('aria-label') ||
+    Array.from(node.labels || [], labelText).join(' ').trim()
+
+  // Some forms put the label, a short hint, and the editor next to one another
+  // without an id/for association. Stop at any other control or question block.
+  function localPrompt(anchor, field = anchor) {
+    const hints = []
+    for (let item = anchor; item && !item.matches('form,main,body,section'); item = item.parentElement) {
+      for (let prev = item.previousElementSibling; prev; prev = prev.previousElementSibling) {
+        if (!visible(prev)) continue
+        if (prev.matches(controls) || prev.querySelector(controls)) return {}
+        const label = prev.matches(labels) ? prev : prev.querySelector(labels)
+        if (label) {
+          if (!visible(label) || (label.htmlFor && label.htmlFor !== field.id)) return {}
+          return {question: labelText(label), hint: hints.reverse().join('\n')}
+        }
+        if (!prev.matches('p,small,span') || !item.parentElement.closest('form,fieldset,[role="group"],[role="radiogroup"]')) break
+        hints.push(clean(text(prev)))
+      }
+      if (item.matches('fieldset,[role="group"],[role="radiogroup"]')) break
+    }
+    return {}
+  }
+
+  const answers = []
+  function add(question, answer, hint = '', choices = []) {
+    if (!question || sensitive.test(question + ' ' + hint) || answers.length >= 180) return
+    const row = {question: [clean(question), hint].filter(Boolean).join('\n').slice(0, 8000), answer: String(answer || '').slice(0, 100000)}
+    if (choices.length) row.options = choices.slice(0, 180).map(choice => choice.slice(0, 1000))
+    answers.push(row)
+    return row
+  }
+  const groupSelector = 'fieldset,[role="group"],[role="radiogroup"]'
+  const groupPrompt = group => {
+    const label = [...group.children].find(node => node.matches(labels) && !node.querySelector(controls) && visible(node))
+    return accessibleName(group) || (label && labelText(label)) || localPrompt(group).question
+  }
+  const optionSelector = 'button[type="button"],[aria-pressed],[role="radio"],[role="checkbox"]'
+  const handledChoices = new Set()
+  const nativeGroups = new Map()
+  const fellowship = /^(?:www\.)?thinkingaboutthinking\.org$/.test(location.hostname)
+  function readChoiceGroup(field) {
+    if (handledChoices.has(field)) return
+    const group = field.closest(groupSelector) || field.parentElement
+    if (!group) return
+    const options = [...group.querySelectorAll(optionSelector)].filter(option => !option.matches('input,select,textarea') &&
+      (option.closest(groupSelector) || option.parentElement) === group && visible(option))
+    if (!options.length) return
+    options.forEach(option => handledChoices.add(option))
+    // Plain action buttons do not represent answers. The fellowship uses only
+    // painted swatches/pills; limit that visual convention to its labeled groups.
+    const semantic = options.some(option => option.matches('[aria-pressed],[aria-checked],[role="radio"],[role="checkbox"]'))
+    if (!semantic && !(fellowship && options.length > 1 && group.closest('form'))) return
+    const question = groupPrompt(group) || (options.length === 1 ? accessibleName(field) : '')
+    if (!question) return
+    const names = options.map(option => {
+      const caption = fellowship && option.lastElementChild?.firstElementChild
+      return clean(accessibleName(option) || text(caption || option) || option.value)
+    })
+    const selected = options.flatMap((option, index) => {
+      if (semantic) return ['aria-pressed','aria-checked'].some(attr => option.getAttribute(attr) === 'true') ? [names[index]] : []
+      const swatch = option.firstElementChild
+      const color = swatch && !clean(text(swatch)) ? swatch.style.backgroundColor : option.style.backgroundColor
+      return color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)' ? [names[index]] : []
+    })
+    add(question, selected.join('\n'), '', names)
+  }
+
+  const types = new Set(['textarea','text','email','tel','number','date','time','month','week','datetime-local','url','select-one','select-multiple','search','file'])
+  for (const field of document.querySelectorAll(controls + ',[aria-pressed]')) {
     const type = field.type || ''
-    if (!visible(field) || field.disabled) continue
-    const labelled = Array.from(field.labels || [], labelText).join(' ').trim() || field.getAttribute('aria-label') ||
-      (field.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => text(document.getElementById(id))).filter(Boolean).join(' ')
-    if (['radio','checkbox'].includes(type)) {
-      const box = field.closest('fieldset,[role="group"],[role="radiogroup"]')
-      const question = clean(text(box?.querySelector('legend')) || box?.getAttribute('aria-label') || field.name)
-      const option = clean(labelled || field.value)
-      if (question && option && !sensitive.test(question+' '+option+' '+field.name)) {
-        if (!grouped.has(question)) grouped.set(question,[])
-        if (field.checked) grouped.get(question).push(option)
+    const uploadLabel = type === 'file' && Array.from(field.labels || []).find(visible)
+    if (field.matches(':disabled,[aria-disabled="true"]') || field.closest('[inert],[aria-hidden="true"]') ||
+        (!visible(field) && !uploadLabel)) continue
+    if (sensitive.test([field.name,field.id,field.autocomplete,field.placeholder,field.getAttribute('aria-label')].join(' '))) continue
+
+    if (type === 'radio' || type === 'checkbox') {
+      const group = field.closest(groupSelector)
+      const option = clean(accessibleName(field) || field.value)
+      const question = clean((group && groupPrompt(group)) || field.name || accessibleName(field))
+      if (!question || !option || sensitive.test(question + ' ' + option)) continue
+      const owner = group || field.form || document
+      if (!nativeGroups.has(owner)) nativeGroups.set(owner, new Map())
+      const groups = nativeGroups.get(owner)
+      const key = field.name || (group ? question : field)
+      if (!groups.has(key)) groups.set(key, add(question, ''))
+      const row = groups.get(key)
+      if (row) {
+        row.options ||= []
+        if (row.options.length < 180) row.options.push(option.slice(0, 1000))
+        if (field.checked) row.answer = [row.answer, option].filter(Boolean).join('\n').slice(0, 100000)
       }
       continue
     }
-    if (!['textarea','text','email','tel','number','date','url','select-one','select-multiple','search'].includes(type)) continue
-    const question = clean(labelled || field.placeholder || field.name)
-    if (!question || sensitive.test([question,field.name,field.id,field.autocomplete,field.placeholder].join(' '))) continue
-    const instructions = (field.getAttribute('aria-describedby') || '').split(/\s+/).map(id => text(document.getElementById(id))).filter(Boolean).join('\n')
-    const answer = field.tagName === 'SELECT' ? Array.from(field.selectedOptions,o=>o.value ? o.text : '').join('\n') : field.value
-    answers.push({question:[question,instructions].filter(Boolean).join('\n').slice(0,8000),answer:String(answer || '').slice(0,100000)})
-    if (answers.length >= 180) break
+    if (field.matches(optionSelector)) { readChoiceGroup(field); continue }
+    const editableSelector = '[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],[role="textbox"]'
+    const editable = !field.matches('input,select,textarea') && field.matches(editableSelector)
+    if ((!editable && !types.has(type)) || (editable && field.parentElement?.closest(editableSelector))) continue
+    if (editable && field.querySelector('input,textarea,select')) continue
+    const local = localPrompt(uploadLabel || field, field)
+    if (sensitive.test(local.question || '')) continue
+    const name = accessibleName(field)
+    const question = clean((uploadLabel && local.question) || name || local.question || field.placeholder || field.name)
+    const hint = referencedText(field, 'aria-describedby') || local.hint || ''
+    if (type === 'file') {
+      add(question, Array.from(field.files || [], file => file.name).join('\n'), hint)
+    } else if (field.tagName === 'SELECT') {
+      add(question, Array.from(field.selectedOptions).filter(o => o.value).map(o => o.text).join('\n'), hint,
+        Array.from(field.options).filter(o => o.value).map(o => o.text))
+    } else {
+      add(question, editable ? text(field) : field.value, hint)
+    }
   }
-  for (const [question, selected] of grouped) if (answers.length<180) answers.push({question:question.slice(0,8000),answer:selected.join('\n').slice(0,100000)})
   const title = clean(document.querySelector('meta[property="og:title"]')?.content || document.title)
   const site = clean(document.querySelector('meta[property="og:site_name"]')?.content)
   const heading = clean(text(document.querySelector('h1')))

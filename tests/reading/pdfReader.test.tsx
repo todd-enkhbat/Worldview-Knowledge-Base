@@ -60,3 +60,18 @@ it('honors an external page deep link only for the currently open source and ret
   await act(async () => { history.replaceState(null, '', '#/library?source=other-source&version=other-version&page=1'); window.dispatchEvent(new HashChangeEvent('hashchange')) })
   expect(page().value).toBe('2')
 })
+
+it('offers the original when PDF rendering fails and honors an intentional purge', async () => {
+  const download = vi.fn()
+  const library = await import('pdfjs-dist')
+  vi.spyOn(library, 'getDocument').mockImplementationOnce(() => { throw new Error('Could not render the PDF') })
+  const show = (source: SourceVersion) => act(async () => root.render(<PdfReader version={source} highlights={[]} onSelect={() => {}} onHighlight={() => {}} onDownloadOriginal={download} />))
+  await show(version)
+  const action = host.querySelector<HTMLButtonElement>('[role="alert"] button')
+  expect(action?.textContent).toBe('Download original PDF')
+  action!.click()
+  expect(download).toHaveBeenCalledOnce()
+  await show({ ...version, originalPurged: true })
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('intentionally removed')
+  expect(host.querySelector('[role="alert"] button')).toBeNull()
+})

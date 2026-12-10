@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
 import { webcrypto } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -52,6 +58,7 @@ const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) 
     receipts.set(String(command.requestId), result); return response(result)
   }
   if (path === 'status') return response({ available: true, workspaceFingerprint: fingerprint, revision: state.revision, schemaVersion: 1, counts: Object.fromEntries(Object.entries(state).filter(([, rows]) => Array.isArray(rows)).map(([key, rows]) => [key, { active: (rows as unknown[]).length, total: (rows as unknown[]).length }])), pendingCandidates: state.candidates.length, pendingProposals: state.proposals.filter(row => row.status === 'pending').length, dueTasks: 0, cloudEnrichment: false, sendingEnabled: false })
+  if (path === 'company-merge-impact') return response({ counts: { people: state.people.filter(person => person.companyIds.some(id => params.getAll('duplicate').includes(id))).length } })
   if (path === 'profile-capture') return response({ drafts: [], total: 0, nextOffset: null })
   if (path === 'duplicates') return response({ revision: state.revision, duplicates: [{ firstId: 'per_1', secondId: 'per_2', reasons: ['matching-profile-url'] }] })
   const [collection, id] = path.split('/') as [CrmCollection, string | undefined]
@@ -80,7 +87,7 @@ async function upload(value: unknown) { const text = JSON.stringify(value), file
 it('renders the real virtual table, keeps unknown pipeline cards visible and moves only the correct group field', async () => {
   await act(async () => root.render(<PeopleWorkspace hash="#/people" />)); await until(() => host.textContent!.includes('Ada Example'))
   expect(host.querySelectorAll('table tbody tr')).toHaveLength(3)
-  await act(async () => host.querySelector<HTMLButtonElement>('[title="Research"]')!.click()); await click('Pipeline')
+  await act(async () => host.querySelector<HTMLButtonElement>('[title="Research"]')!.click()); await select(host.querySelector<HTMLSelectElement>('[aria-label="Roster layout"]')!, 'board')
   await until(() => !!host.querySelector('[aria-label="Move Ada Example to stage"]'))
   expect(host.textContent).toContain('Original / unavailable stage')
   expect(host.querySelector('[aria-label="Move Basil Example to stage"]')).not.toBeNull()
@@ -112,13 +119,102 @@ it('shows the existing company links in the compact contact table and switches t
   expect(requests).toHaveLength(0)
 })
 
+it('compares selected companies and links, then submits only the chosen survivor and duplicates', async () => {
+  state.companies.push(record('companies', { id: 'k1', name: 'Kepler', domain: 'kepler.example' }), record('companies', { id: 'k2', name: 'Kepler Labs', domain: 'keplerlabs.example' }))
+  state.people[0].companyIds = ['k2']
+  await act(async () => root.render(<PeopleWorkspace hash="#/people?tab=companies" />))
+  await until(() => !!host.querySelector('[aria-label="Select Kepler Labs"]'))
+  for (const name of ['Kepler', 'Kepler Labs']) {
+    await act(async () => host.querySelector<HTMLInputElement>(`[aria-label="Select ${name}"]`)!.click())
+  }
+  await click('Merge companies')
+  await until(() => !!host.querySelector('.crm-merge-counts'))
+  const dialog = host.querySelector('dialog')!
+  expect(dialog.querySelector('table')?.textContent).toContain('keplerlabs.example')
+  expect(dialog.querySelector('dd')?.textContent).toBe('1')
+  expect(requests).toHaveLength(0)
+  await select(dialog.querySelector('select')!, 'k2')
+  await until(() => dialog.querySelector('dd')?.textContent === '0')
+  await click('Merge 2 companies')
+  expect(requests.filter(command => command.operation === 'merge')).toEqual([expect.objectContaining({ survivorId: 'k2', duplicateIds: ['k1'], expectedRevisions: { k1: 1, k2: 1 } })])
+})
+
+it('commits a double-clicked company merge once and restores its links through Undo', async () => {
+  // The SQLite schema lives beside the native service and needs a filesystem module URL.
+  const loadService = createRequire(join(process.cwd(), 'package.json'))
+  const { openWorldDb } = loadService('./server/worldDb.ts') as typeof import('../../server/worldDb.ts')
+  const { createCrmHttp } = loadService('./server/crmHttp.ts') as typeof import('../../server/crmHttp.ts')
+  const directory = mkdtempSync(join(tmpdir(), 'worldview-merge-review-'))
+  const path = join(directory, 'world.sqlite')
+  let db = openWorldDb(path)
+  try {
+    db.putSettings({ T0: 0, yPerYear: 12, stepsPerYear: 600, physicsSeed: 42, qualityTier: 'auto',
+      firstRunComplete: true, lastBackupAt: null, autoBackupEnabled: false, createdAt: 1, schemaVersion: 1 })
+    const add = (collection: CrmCollection, record: { id: string } & Record<string, unknown>) =>
+      db.crm.command({ operation: 'create', requestId: record.id, collection, record })
+    add('companies', { id: 'old', name: 'Aster', domain: 'aster.example' })
+    add('companies', { id: 'keep', name: 'Aster Labs', domain: 'labs.example' })
+    add('people', { id: 'contact', fullName: 'Ari Example', companyIds: ['old'] })
+    add('notes', { id: 'note', body: 'Original note', entityRefs: [{ type: 'company', id: 'old' }] })
+
+    const service = createCrmHttp(db, { store: db.crm })
+    const operations: string[] = []
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? init.body : ''
+      if (body) operations.push(JSON.parse(body).operation)
+      const request = Readable.from(body ? [Buffer.from(body)] : []) as IncomingMessage
+      request.method = init?.method || 'GET'
+      request.url = input
+      request.headers = { host: '127.0.0.1', ...Object.fromEntries(new Headers(init?.headers)) }
+      let status = 0, payload = ''
+      const response = {
+        writeHead(code: number) { status = code },
+        end(value: string) { payload = value },
+      } as unknown as ServerResponse
+      if (!await service.handle(request, response)) throw new Error('Unexpected fixture request: ' + input)
+      return new Response(payload, { status })
+    })
+
+    await act(async () => root.render(<PeopleWorkspace hash="#/people?tab=companies" />))
+    const checkbox = (name: string) => host.querySelector<HTMLInputElement>(`[aria-label="Select ${name}"]`)
+    await until(() => !!checkbox('Aster Labs'))
+    for (const name of ['Aster', 'Aster Labs']) await act(async () => checkbox(name)!.click())
+    await click('Merge companies')
+    const dialog = host.querySelector('dialog')!
+    await select(dialog.querySelector('select')!, 'keep')
+    await until(() => dialog.querySelector('dd')?.textContent === '1')
+    const confirm = button('Merge 2 companies')
+    await act(async () => { confirm.click(); confirm.click() })
+    await until(() => !checkbox('Aster') && !!checkbox('Aster Labs'))
+    expect(operations).toEqual(['merge'])
+    const merges = db.crm.rows('history').filter(row => Array.isArray(row.extra?.mergeChanges))
+    expect(merges).toHaveLength(1)
+    expect(db.crm.get('people', 'contact')?.companyIds).toEqual(['keep'])
+    expect(db.crm.get('notes', 'note')?.entityRefs).toEqual([{ type: 'company', id: 'keep' }])
+    await click('Undo merge')
+    await until(() => !!checkbox('Aster') && !!checkbox('Aster Labs'))
+    expect(operations).toEqual(['merge', 'undo_merge'])
+    await act(async () => root.render(null))
+    db.close()
+    db = openWorldDb(path)
+    expect(db.crm.list('companies').total).toBe(2)
+    expect(db.crm.get('companies', 'old')?.domain).toBe('aster.example')
+    expect(db.crm.get('companies', 'keep')?.domain).toBe('labs.example')
+    expect(db.crm.get('people', 'contact')?.companyIds).toEqual(['old'])
+    expect(db.crm.get('notes', 'note')?.entityRefs).toEqual([{ type: 'company', id: 'old' }])
+  } finally {
+    db.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 it('prevents write controls in the read-only table while keeping the saved records visible', async () => {
   scope.writer = false
   await act(async () => root.render(<PeopleWorkspace hash="#/people" />)); await until(() => host.textContent!.includes('Ada Example'))
   expect(button('Add person').disabled).toBe(true)
   expect(button('Capture profile').disabled).toBe(true)
   expect(button('Review captures').disabled).toBe(false)
-  expect(button('Save view').disabled).toBe(true)
+  expect(host.querySelector<HTMLOptionElement>('option[data-save-view]')?.disabled).toBe(true)
   expect(button('Create group').disabled).toBe(true)
   expect(requests).toHaveLength(0)
 })
@@ -126,7 +222,7 @@ it('prevents write controls in the read-only table while keeping the saved recor
 it('opens the company saved by Reader directly from its confirmation link', async () => {
   state.companies.push(record('companies', { id: 'company_one', name: 'Example Company' }))
   await act(async () => root.render(<PeopleWorkspace hash="#/people?tab=companies&company=company_one" />))
-  await until(() => !!host.querySelector('.crm-entity-inspector form'))
+  await until(() => !!host.querySelector('.crm-company-overview'))
   expect(host.querySelector('.crm-entity-inspector')?.textContent).toContain('Example Company')
   expect(requests).toHaveLength(0)
 })
@@ -134,21 +230,24 @@ it('opens the company saved by Reader directly from its confirmation link', asyn
 it('requires a fresh company comparison after another edit and leaves untouched source URLs unchanged', async () => {
   state.companies.push(record('companies', { id: 'company_one', name: 'Example Company', domain: 'example.org', urls: ['https://example.org/?a,b', 'https://example.org/?a,b'] }))
   await act(async () => root.render(<PeopleWorkspace hash="#/people?tab=companies" />)); await until(() => host.textContent!.includes('Example Company'))
-  await act(async () => host.querySelector<HTMLButtonElement>('.crm-person-cell')!.click()); await until(() => !!host.querySelector('.crm-entity-inspector form'))
+  await act(async () => host.querySelector<HTMLButtonElement>('.crm-person-cell')!.click()); await until(() => !!host.querySelector('.crm-company-overview'))
+  await click('Edit details')
   state.companies[0].revision = 2; state.companies[0].description = 'A newer saved description'
-  await act(async () => window.dispatchEvent(new Event('worldview:crm-changed'))); await until(() => host.textContent!.includes('This record changed while you were editing'))
+  await act(async () => window.dispatchEvent(new Event('worldview:crm-changed'))); await until(() => host.textContent!.includes('Your edits are still here'))
   expect(button('Save changes').disabled).toBe(true); expect(requests).toHaveLength(0)
-  await click('Review latest details'); await click('Save changes')
+  await click('Load latest details'); await click('Save changes')
   await until(() => requests.some(value => value.operation === 'update'))
   const command = requests.find(value => value.operation === 'update')!
   expect(command).toMatchObject({ collection: 'companies', id: 'company_one', expectedRecordRevision: 2, patch: { description: 'A newer saved description' } })
   expect(command.patch).not.toHaveProperty('urls'); expect(state.companies[0].urls).toEqual(['https://example.org/?a,b', 'https://example.org/?a,b'])
+  await until(() => !!host.querySelector('.crm-company-overview'))
+  expect(host.querySelector('.crm-entity-inspector')?.textContent).toContain('A newer saved description')
 })
 
 it('switches to the portrait gallery with safe social links, selection and the existing contact inspector', async () => {
   state.people[0].urls = ['https://www.linkedin.com/in/ada-example', 'javascript:alert(1)']
   await act(async () => root.render(<PeopleWorkspace hash="#/people" />)); await until(() => host.textContent!.includes('Ada Example'))
-  await click('Gallery')
+  await select(host.querySelector<HTMLSelectElement>('[aria-label="Roster layout"]')!, 'gallery')
   expect(host.querySelectorAll('.crm-contact-card')).toHaveLength(3)
   const link = host.querySelector<HTMLAnchorElement>('.crm-contact-gallery a')!
   expect(link.href).toBe('https://www.linkedin.com/in/ada-example')
@@ -156,20 +255,20 @@ it('switches to the portrait gallery with safe social links, selection and the e
   expect(host.querySelector('a[href^="javascript:"]')).toBeNull()
   await act(async () => host.querySelector<HTMLInputElement>('[aria-label="Select Ada Example"]')!.click())
   expect(host.querySelector('.crm-contact-card')?.getAttribute('data-selected')).toBe('true')
-  expect(host.textContent).toContain('1 selected on this page')
+  expect(host.textContent).toContain('1 selected')
   await click('Open Ada Example'); await until(() => host.textContent!.includes('Opened contact: Ada Example'))
   expect(requests).toHaveLength(0)
 })
 
 it('draws only confirmed personal edges and renders shared events as separate, opt-in context', async () => {
   await act(async () => root.render(<PeopleNetwork onSelectPerson={selectPerson} />)); await until(() => !!host.querySelector('.crm-graph-person'))
-  expect(host.querySelectorAll('.crm-graph-edges line')).toHaveLength(1)
-  expect(host.querySelector('.crm-graph-edges')!.textContent).toContain('introduced')
-  expect(host.querySelectorAll('.crm-event-context')).toHaveLength(0)
+  expect(host.querySelectorAll('.crm-map-edges .is-relationship')).toHaveLength(1)
+  expect(host.querySelector('.crm-map-edges')!.textContent).toContain('introduced')
+  expect(host.querySelectorAll('.crm-map-hub.is-event')).toHaveLength(0)
   await act(async () => host.querySelector<HTMLInputElement>('.crm-context-toggle input')!.click())
-  expect(host.querySelectorAll('.crm-event-context')).toHaveLength(1)
-  expect(host.querySelector('.crm-event-context')!.textContent).toContain('attendance unconfirmed')
-  expect(host.querySelectorAll('.crm-graph-edges line')).toHaveLength(1)
+  expect(host.querySelectorAll('.crm-map-hub.is-event')).toHaveLength(1)
+  expect(host.querySelector('.crm-map-edges .is-event')!.textContent).toContain('attendance unconfirmed')
+  expect(host.querySelectorAll('.crm-map-edges .is-relationship')).toHaveLength(1)
   expect(requests).toHaveLength(0)
 })
 
@@ -324,7 +423,7 @@ async function remountPeople(hash = '#/people') { await act(async () => root.unm
 
 it('restores group, Gallery, search, applied filters and columns after remount only for the same server workspace', async () => {
   await act(async () => root.render(<PeopleWorkspace hash="#/people" />)); await until(() => host.textContent!.includes('Ada Example'))
-  await act(async () => host.querySelector<HTMLButtonElement>('[title="Research"]')!.click()); await click('Gallery')
+  await act(async () => host.querySelector<HTMLButtonElement>('[title="Research"]')!.click()); await select(host.querySelector<HTMLSelectElement>('[aria-label="Roster layout"]')!, 'gallery')
   await typeInput(host.querySelector<HTMLInputElement>('[aria-label="Search contacts"]')!, 'Ada')
   await click('Filter'); await click('Condition'); await typeInput(host.querySelector<HTMLInputElement>('[aria-label="Filter value"]')!, 'Example'); await click('Apply filters')
   await click('Columns'); const email = [...host.querySelectorAll<HTMLLabelElement>('.crm-columns-panel label')].find(label => label.textContent?.trim() === 'Email')!.querySelector<HTMLInputElement>('input')!; await act(async () => email.click())
@@ -402,21 +501,23 @@ it('exposes capture on other People tabs and reports a native launch failure wit
   expect(host.querySelector('dialog[aria-label="Collect profiles"][open]')).toBeTruthy()
 })
 
-it('shows a bounded network, reaches a far-away contact by search and lists their confirmed neighbors', async()=>{
+it('keeps the full network on one map and highlights a searched contact with their confirmed neighbors', async()=>{
   state.people.push(...Array.from({length:300},(_,i)=>record('people',{id:'dense-'+i,fullName:'Very long person name '+i})))
   state.relationships.push(record('relationships',{id:'known',from:{type:'person',id:'dense-299'},to:{type:'person',id:'per_1'},relation:'Mentors',confirmed:true}))
   await act(async()=>root.render(<PeopleNetwork onSelectPerson={selectPerson}/>))
   await until(()=>host.querySelectorAll('.crm-graph-person').length>0)
-  expect(host.querySelectorAll('.crm-graph-person')).toHaveLength(18)
+  expect(host.querySelectorAll('.crm-graph-person')).toHaveLength(303)
   expect(host.querySelector('[aria-label="Explore a network group"]')).not.toBeNull()
-  expect(host.querySelectorAll('.crm-graph-person[tabindex="0"]')).toHaveLength(18)
-  expect(host.querySelector('[aria-label="Network pages"]')).not.toBeNull()
+  expect(host.querySelectorAll('.crm-graph-person[tabindex="0"]')).toHaveLength(1)
+  expect(host.querySelector('[aria-label="Network pages"]')).toBeNull()
   const field=host.querySelector<HTMLInputElement>('[aria-label="Find someone on the map"]')!
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,'Very long person name 299');field.dispatchEvent(new Event('input',{bubbles:true}))})
-  expect(host.querySelectorAll('.crm-graph-person')).toHaveLength(1)
-  await act(async()=>host.querySelector('.crm-graph-person')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})))
-  expect(host.querySelectorAll('.crm-graph-person')).toHaveLength(2)
-  expect(host.querySelector('.crm-graph-edges')?.textContent).toContain('Mentors')
+  expect(host.querySelectorAll('.crm-graph-person')).toHaveLength(303)
+  expect(host.querySelectorAll('[data-search-match=true]')).toHaveLength(1)
+  await act(async()=>host.querySelector('[data-search-match=true]')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})))
+  expect(host.querySelectorAll('.crm-graph-person')).toHaveLength(303)
+  expect(host.querySelectorAll('.crm-graph-person:not(.is-muted)')).toHaveLength(2)
+  expect(host.querySelector('.crm-map-edges')?.textContent).toContain('Mentors')
   expect(host.querySelector('.crm-network-focus')?.textContent).toContain('Very long person name 299')
   expect(requests).toHaveLength(0)
 })
@@ -435,5 +536,21 @@ it('opens an overlapping city cluster and selects the exact city to filter the c
   expect(host.querySelectorAll('.crm-place-contact')).toHaveLength(3)
   await act(async()=>host.querySelector<HTMLButtonElement>('.crm-place-contact')!.click())
   expect(selectPerson).toHaveBeenCalledWith(expect.objectContaining({id:'map-0'}))
+  expect(requests).toHaveLength(0)
+})
+
+it('keeps open, checked and keyboard-focused roster controls independent', async () => {
+  await act(async () => root.render(<PeopleWorkspace hash="#/people" />))
+  await until(() => Boolean(host.querySelector('[aria-label="Select Ada Example"]')))
+  const ada = host.querySelector<HTMLInputElement>('[aria-label="Select Ada Example"]')!
+  const basil = host.querySelector<HTMLInputElement>('[aria-label="Select Basil Example"]')!
+  await act(async () => basil.closest('label')!.click())
+  const all = host.querySelector<HTMLInputElement>('thead input[type="checkbox"]')!
+  expect(all.indeterminate).toBe(true)
+  await act(async () => ada.closest('tr')!.querySelector<HTMLButtonElement>('.crm-person-cell')!.click())
+  expect(ada.closest('tr')!.dataset.open).toBe('true')
+  expect(ada.checked).toBe(false)
+  expect(basil.closest('tr')!.dataset.selected).toBe('true')
+  expect(basil.closest('tr')!.dataset.open).toBeUndefined()
   expect(requests).toHaveLength(0)
 })

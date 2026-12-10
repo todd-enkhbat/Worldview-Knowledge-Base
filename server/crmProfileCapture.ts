@@ -4,10 +4,10 @@ import { mkdir, open, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { normalizeEmail, normalizePhone } from '../src/crm/model.ts'
 import { PROFILE_CAPTURE_FIELDS, type CrmCapturedProfile, type CrmProfileCaptureApplyResult, type CrmProfileCaptureDraft, type CrmProfileCaptureList, type CrmProfileCaptureMatch, type CrmProfileCaptureSource } from '../src/crm/profileCaptureTypes.ts'
-import type { CrmAffiliation, CrmCandidate, CrmCompany, CrmPerson } from '../src/crm/types.ts'
+import type { CrmAffiliation, CrmCandidate, CrmCompany, CrmPerson, CrmSourceRef } from '../src/crm/types.ts'
 import type { KnowledgeSnapshot, SourceVersion } from '../src/knowledge/types.ts'
 import { organizationUrlKey } from './crmOrganizations.ts'
-import { organizationHomepageHost } from './crmProfileUrls.ts'
+import { organizationHomepageHost, savedProfileUrl } from './crmProfileUrls.ts'
 import { CrmError, type SqliteCrmStore } from './crmStore.ts'
 import { profileLinkIdentity, publicProfileUrl } from './crmProfileMedia.ts'
 import type { WorldDb } from './worldDb.ts'
@@ -20,9 +20,9 @@ function text(value: unknown, limit = 500) { check(value === undefined || typeof
 const unique = <T>(values: T[], identity: (value: T) => string) => { const seen = new Set<string>(); return values.filter(value => { const key = identity(value); if (seen.has(key)) return false; seen.add(key); return true }) }
 const identity = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 const affiliationKey = (value: Pick<CrmAffiliation, 'kind' | 'organization' | 'role' | 'degree' | 'field' | 'startDate' | 'endDate'>) => stable([value.kind, identity(value.organization), identity(value.role ?? ''), identity(value.degree ?? ''), identity(value.field ?? ''), value.startDate ?? '', value.endDate ?? ''])
-const affiliationEvidence = (row: CrmAffiliation, source: CrmProfileCaptureSource) => [{ label: `Captured ${row.kind} entry; review against the retained source`, url: source.url, sourceRef: { provider: 'profile-capture', accountId: 'local', externalId: entityUrl(source.url, 'person') || profileLinkIdentity(source.url), url: source.url, version: source.contentHash, originalAssetId: source.originalAssetId, observedAt: source.capturedAt }, ...(row.excerpt ? { excerpt: row.excerpt } : {}) }]
+const affiliationEvidence = (row: CrmAffiliation, source: CrmProfileCaptureSource, ref?: CrmSourceRef) => [{ label: row.sourceSection ? 'Captured from ' + row.sourceSection : `Captured ${row.kind} entry; review against the retained source`, url: source.url, sourceRef: ref ?? { provider: 'profile-capture', accountId: 'local', externalId: entityUrl(source.url, 'person') || profileLinkIdentity(source.url), url: source.url, version: source.contentHash, originalAssetId: source.originalAssetId, observedAt: source.capturedAt }, ...(row.excerpt ? { excerpt: row.excerpt } : {}) }]
 export function entityUrl(raw: string, type: 'person' | 'company') {
-  const accepted = publicProfileUrl(raw); if (!accepted) return ''
+  const accepted = savedProfileUrl(raw); if (!accepted) return ''
   const parsed = new URL(accepted)
   if (/(^|\.)linkedin\.com$/i.test(parsed.hostname)) {
     const match = parsed.pathname.match(/^\/(in|company|school)\/([^/]+)(?:\/|$)/i)
@@ -56,7 +56,7 @@ export class CrmProfileCapture {
     const collection = profile.entityType === 'person' ? 'people' : 'companies', keys = new Set([sourceUrl, ...profile.urls].map(url => entityUrl(url, profile.entityType)).filter(Boolean))
     const personEmails = new Set(profile.emails.map(normalizeEmail).filter(email => !/^(info|contact|team|admin|sales|support|hello|office|jobs|press|mail|careers|billing|help)@/.test(email)))
     const organizationKeys = new Set(profile.urls.map(organizationUrlKey).filter(Boolean))
-    return this.options.store.rows(collection, false).filter(row => !(collection === 'people' && (row as CrmPerson).mergedIntoId)).flatMap(row => {
+    return this.options.store.rows(collection, false).filter(row => !row.mergedIntoId).flatMap(row => {
       const matched = row.urls.some(url => keys.has(entityUrl(url, profile.entityType)))
       const sameName = identity(profile.name) === identity(collection === 'people' ? (row as CrmPerson).fullName || [(row as CrmPerson).firstName, (row as CrmPerson).lastName].filter(Boolean).join(' ') : (row as CrmCompany).name)
       const personalEmail = collection === 'people' && sameName && row.emails.some(email => personEmails.has(normalizeEmail(email)))
@@ -102,7 +102,9 @@ export class CrmProfileCapture {
       const description = text(row.description, 12000)
       const organizationUrl = publicProfileUrl(row.organizationUrl), organizationLogoUrl = publicProfileUrl(row.organizationLogoUrl), excerpt = text(row.excerpt, 4000)
       check(row.current === undefined || typeof row.current === 'boolean', 'The captured current-affiliation flag must be explicit.')
-      const result = { kind: row.kind as CrmAffiliation['kind'], organization, ...fields, ...(description ? { description } : {}), ...(organizationUrl ? { organizationUrl } : {}), ...(organizationLogoUrl && organizationLogoUrl.length <= 2048 ? { organizationLogoUrl } : {}), ...(row.current === undefined ? {} : { current: row.current }), ...(excerpt ? { excerpt } : {}), evidence: [] }
+      const section = row.sourceSection
+      const sourceSection: CrmAffiliation['sourceSection'] = row.kind === 'education' && (section === 'Education' || section === 'Profile introduction' || section === 'Highlights') ? section : undefined
+      const result = { ...(sourceSection ? { sourceSection } : {}), kind: row.kind as CrmAffiliation['kind'], organization, ...fields, ...(description ? { description } : {}), ...(organizationUrl ? { organizationUrl } : {}), ...(organizationLogoUrl && organizationLogoUrl.length <= 2048 ? { organizationLogoUrl } : {}), ...(row.current === undefined ? {} : { current: row.current }), ...(excerpt ? { excerpt } : {}), evidence: [] }
       return { ...result, id: `affiliation-${hash(affiliationKey(result)).slice(0, 40)}` }
     }), affiliationKey)
     const rawImages = value.images ?? []; check(Array.isArray(rawImages) && rawImages.length <= 8, 'Capture at most eight named profile image references.')
@@ -124,7 +126,7 @@ export class CrmProfileCapture {
     if (this.options.store.get('candidates', id)) return this.detail(id)
     const capturedAt = this.options.now?.() ?? Date.now(), source: CrmProfileCaptureSource = { url: normalized.url, title: normalized.title, text: normalized.text, originalAssetId, capturedAt, contentHash: digest, captureMethod: original.captureMethod, ...(options.sourceId ? { sourceId: options.sourceId, sourceVersionId: options.sourceVersionId } : {}) }
     const ref = { provider: 'profile-capture', accountId: 'local', externalId: entityUrl(normalized.url, normalized.profile.entityType) || profileLinkIdentity(normalized.url), url: normalized.url, version: digest, originalAssetId, observedAt: capturedAt }
-    const profile = { ...normalized.profile, affiliations: normalized.profile.affiliations.map(row => ({ ...row, evidence: [{ label: `Captured ${row.kind} entry; review against the retained source`, url: source.url, sourceRef: ref, ...(row.excerpt ? { excerpt: row.excerpt } : {}) }] })) }, matches = this.matches(profile, source.url)
+    const profile = { ...normalized.profile, affiliations: normalized.profile.affiliations.map(row => ({ ...row, evidence: affiliationEvidence(row, source, ref) })) }, matches = this.matches(profile, source.url)
     this.options.db.putAssetMeta({ id: originalAssetId, kind: 'file', mime: 'application/json', bytes: bytes.length, createdAt: capturedAt, nodeId: null })
     current()
     this.options.store.command({ requestId: `profile-stage:${requestId}`, operation: 'import', provider: 'profile-capture', accountId: 'local', name: source.title, originalAssetIds: [originalAssetId], collections: { candidates: [{ id, kind: profile.entityType, status: 'pending', provider: 'profile-capture', accountId: 'local', externalId: ref.externalId, payload: {}, targetId: matches.length === 1 ? matches[0].id : null, confidence: matches.length === 1 ? 'exact' : 'unknown', evidence: [{ label: 'Explicit profile capture awaiting field review', url: source.url, sourceRef: ref }], sourceRefs: [ref], profileCapture: { profile, source } }] } }, 'profile-capture')
@@ -183,7 +185,7 @@ export class CrmProfileCapture {
     const collection = draft.profile.entityType === 'person' ? 'people' : 'companies', targetId = typeof input.targetId === 'string' ? input.targetId : input.createNew === true ? null : draft.targetId
     check(targetId || input.createNew === true, 'Choose an existing record or explicitly create a new one.')
     const target = targetId ? this.options.store.get(collection, targetId) : undefined
-    check(!targetId || target && target.archivedAt === null && !(collection === 'people' && (target as CrmPerson).mergedIntoId) && target.revision === input.expectedRecordRevision, 'The selected record changed or is unavailable. Refresh before applying.', 409)
+    check(!targetId || target && target.archivedAt === null && !target.mergedIntoId && target.revision === input.expectedRecordRevision, 'The selected record changed or is unavailable. Refresh before applying.', 409)
     check(!input.createNew || !this.matches(draft.profile, draft.source.url).length, 'This profile already matches a saved record. Review the existing record instead of duplicating it.', 409)
     check(input.groupId === undefined || typeof input.groupId === 'string' && input.groupId.length > 0 && input.groupId.length <= 1000, 'Choose an available group.')
     const patch: Record<string, unknown> = {}, profile = draft.profile, fields = new Set(input.fields as string[])

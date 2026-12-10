@@ -1,3 +1,4 @@
+import { CrmMentionPicker } from './CrmMentionPicker.tsx'
 import { SelectionConcepts, type ConceptActions } from './SelectionConcepts.tsx'
 import type { ConceptTerm } from './concepts.ts'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -153,7 +154,13 @@ function EditorSession({ content, onChange, ariaLabel, variant = 'document', edi
         },
       },
       handleKeyDown(_view, event) {
-        if (conceptButton.current && !event.isComposing) {
+        if (event.isComposing || _view.composing) return false
+        if (activeEditor.current && callbacks.current.canEdit && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+          event.preventDefault()
+          editLink(activeEditor.current)
+          return true
+        }
+        if (conceptButton.current) {
           if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
             event.preventDefault(); conceptButton.current.click(); return true
           }
@@ -249,7 +256,13 @@ function EditorSession({ content, onChange, ariaLabel, variant = 'document', edi
     action(editor.chain().focus(undefined, { scrollIntoView: false })).run()
     remember(editor)
   }
-  function openLink() { if (!editor) return; remember(editor); setUrl(String(editor.getAttributes('link').href ?? '')); setDialog('link'); setError('') }
+  function editLink(current: Editor) {
+    remember(current)
+    setUrl(String(current.getAttributes('link').href ?? ''))
+    setDialog('link')
+    setError('')
+  }
+  function openLink() { if (editor) editLink(editor) }
   function closeDialog() { setDialog(null); if (editor && !editor.isDestroyed) { restore(editor); editor.commands.focus(undefined, { scrollIntoView: false }) } }
   function submitUrl(event: FormEvent) {
     event.preventDefault()
@@ -318,6 +331,7 @@ function EditorSession({ content, onChange, ariaLabel, variant = 'document', edi
   const sections = showSections && editor && !editor.isDestroyed ? writingSections(editor) : []
   void sectionVersion
   return <div className={`writing-rich-editor ${notebook ? 'is-notebook' : source ? 'is-source' : ''} ${preview ? 'is-preview' : ''}`}>
+    {editor && editable && !preview && <CrmMentionPicker editor={editor} />}
     {!preview && <WritingToolbar notebook={notebook} hasConcepts={hasConcepts} editor={editor} disabled={!editable} uploading={uploading} canUpload={!!onUpload} remember={() => { if (editor) remember(editor) }} apply={apply} onLink={openLink} onFootnote={footnote} onSketch={insertSketch} showSections={showSections} onSections={() => setShowSections((value) => !value)} onPickMedia={pickMedia} onEmbed={() => {
       if (!editor) return
       remember(editor)
@@ -349,6 +363,23 @@ function EditorSession({ content, onChange, ariaLabel, variant = 'document', edi
 }
 
 const highlights = [['Yellow', '#fff2a8'], ['Blue', '#bfdbfe'], ['Rose', '#fecdd3'], ['Green', '#bbf7d0']]
+const mixedTypography = '__mixed__'
+function selectionTypography(editor: Editor) {
+  const { selection, doc } = editor.state
+  const cursor = editor.getAttributes('textStyle')
+  if (selection.empty) return { family: String(cursor.fontFamily ?? ''), size: String(cursor.fontSize ?? '') }
+  let family: string | undefined, size: string | undefined
+  doc.nodesBetween(selection.from, selection.to, node => {
+    if (family === mixedTypography && size === mixedTypography) return false
+    if (!node.isText) return
+    const style = node.marks.find(mark => mark.type.name === 'textStyle')?.attrs
+    const nextFamily = String(style?.fontFamily ?? ''), nextSize = String(style?.fontSize ?? '')
+    family = family === undefined || family === nextFamily ? nextFamily : mixedTypography
+    size = size === undefined || size === nextSize ? nextSize : mixedTypography
+  })
+  return { family: family ?? '', size: size ?? '' }
+}
+
 function WritingToolbar({ notebook, hasConcepts, editor, disabled, uploading, canUpload, remember, apply, onLink, onFootnote, onSketch, showSections, onSections, onPickMedia, onEmbed }: { notebook: boolean; hasConcepts: boolean; editor: Editor | null; disabled: boolean; uploading: boolean; canUpload: boolean; remember: () => void; apply: (action: (chain: ChainedCommands) => ChainedCommands) => void; onLink: () => void; onFootnote: () => void; onSketch: () => void; showSections: boolean; onSections: () => void; onPickMedia: (kind: 'image' | 'video' | 'audio') => void; onEmbed: () => void }) {
   const [expanded, setExpanded] = useState(false)
   const tools = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null), trayId = useId()
@@ -362,7 +393,7 @@ function WritingToolbar({ notebook, hasConcepts, editor, disabled, uploading, ca
   const state = useEditorState({ editor, selector: ({ editor: current }) => current ? {
     bold: current.isActive('bold'), italic: current.isActive('italic'), underline: current.isActive('underline'), strike: current.isActive('strike'), code: current.isActive('code'), bullet: current.isActive('bulletList'), ordered: current.isActive('orderedList'), link: current.isActive('link'),
     block: current.isActive('codeBlock') ? 'code' : current.isActive('blockquote') ? 'quote' : current.isActive('heading') ? `h${current.getAttributes('heading').level}` : 'paragraph',
-    alignment: current.getAttributes('paragraph').textAlign ?? current.getAttributes('heading').textAlign ?? 'left', family: String(current.getAttributes('textStyle').fontFamily ?? ''), size: String(current.getAttributes('textStyle').fontSize ?? ''), color: String(current.getAttributes('textStyle').color ?? '#292624'), highlight: String(current.getAttributes('highlight').color ?? current.getAttributes('textStyle').backgroundColor ?? ''),
+    alignment: current.getAttributes('paragraph').textAlign ?? current.getAttributes('heading').textAlign ?? 'left', ...selectionTypography(current), color: String(current.getAttributes('textStyle').color ?? '#292624'), highlight: String(current.getAttributes('highlight').color ?? current.getAttributes('textStyle').backgroundColor ?? ''),
     table: current.isActive('table'), undo: current.can().undo(), redo: current.can().redo(), editable: current.isEditable,
   } : null })
   // Prop editability is authoritative. A pre-mount cached selector value must not
@@ -394,7 +425,7 @@ function WritingToolbar({ notebook, hasConcepts, editor, disabled, uploading, ca
       <button className="writing-tool-label" type="button" aria-label="Reorder sections" aria-expanded={showSections} disabled={off} onMouseDown={e => e.preventDefault()} onClick={onSections}><ListDashes size={16} />Sections</button>
     </div>
     <div className="writing-tools-tray" id={trayId} hidden={!expanded}>
-    <div className="writing-toolbar-group"><select aria-label="Font family" disabled={off} value={state?.family ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.setFontFamily(value) : chain.unsetFontFamily()) }}>{state?.family && !fonts.some((font) => font.value === state.family) && <option value={state.family}>{state.family}</option>}{fonts.map((font) => <option key={font.value} value={font.value}>{font.label}</option>)}</select><select aria-label="Font size" className="writing-font-size" disabled={off} value={state?.size ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.setFontSize(value) : chain.unsetFontSize()) }}>{state?.size && !sizes.includes(state.size) && <option value={state.size}>{state.size.replace('px', '')}</option>}{sizes.map((size) => <option key={size} value={size}>{size ? size.replace('px', '') : 'Size'}</option>)}</select></div>
+    <div className="writing-toolbar-group"><select aria-label="Font family" disabled={off} value={state?.family ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.setFontFamily(value) : chain.unsetFontFamily()) }}>{state?.family && !fonts.some((font) => font.value === state.family) && <option value={state.family} disabled={state.family === mixedTypography}>{state.family === mixedTypography ? 'Mixed fonts' : state.family}</option>}{fonts.map((font) => <option key={font.value} value={font.value}>{font.label}</option>)}</select><select aria-label="Font size" className="writing-font-size" disabled={off} value={state?.size ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.setFontSize(value) : chain.unsetFontSize()) }}>{state?.size && !sizes.includes(state.size) && <option value={state.size} disabled={state.size === mixedTypography}>{state.size === mixedTypography ? 'Mixed sizes' : state.size.replace('px', '')}</option>}{sizes.map((size) => <option key={size} value={size}>{size ? size.replace('px', '') : 'Size'}</option>)}</select></div>
     <div className="writing-toolbar-group">{icon('Bold', TextB, () => apply((chain) => chain.toggleBold()), state?.bold)}{icon('Italic', TextItalic, () => apply((chain) => chain.toggleItalic()), state?.italic)}{icon('Underline', TextUnderline, () => apply((chain) => chain.toggleUnderline()), state?.underline)}{icon('Strikethrough', TextStrikethrough, () => apply((chain) => chain.toggleStrike()), state?.strike)}{icon('Inline code', Code, () => apply((chain) => chain.toggleCode()), state?.code)}<label className="writing-text-color" title="Text color"><span>A</span><input type="color" aria-label="Text color" disabled={off} value={/^#[a-f\d]{6}$/i.test(state?.color ?? '') ? state!.color : '#292624'} onChange={(event) => { const value = event.target.value; apply((chain) => chain.setColor(value)) }} /></label><select className="writing-highlight-color" aria-label="Highlight color" disabled={off} value={state?.highlight ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.unsetBackgroundColor().setHighlight({ color: value }) : chain.unsetHighlight().unsetBackgroundColor()) }}>{state?.highlight && !['#fff2a8', '#bfdbfe', '#fecdd3', '#bbf7d0'].includes(state.highlight) && <option value={state.highlight}>Custom highlight</option>}<option value="">Highlight</option><option value="#fff2a8">Yellow</option><option value="#bfdbfe">Blue</option><option value="#fecdd3">Rose</option><option value="#bbf7d0">Green</option></select><label className="writing-text-color" title="Custom highlight"><Highlighter size={17}/><input type="color" aria-label="Custom highlight color" disabled={off} value={/^#[a-f0-9]{6}$/i.test(state?.highlight ?? '') ? state!.highlight : '#fff2a8'} onChange={e => { const color = e.target.value; apply(chain => chain.unsetBackgroundColor().setHighlight({ color })) }} /></label></div>
     <div className="writing-toolbar-group writing-toolbar-secondary">{icon('Bullet list', ListBullets, () => apply((chain) => chain.toggleBulletList()), state?.bullet)}{icon('Numbered list', ListNumbers, () => apply((chain) => chain.toggleOrderedList()), state?.ordered)}{icon('Align left', TextAlignLeft, () => apply((chain) => chain.setTextAlign('left')), state?.alignment === 'left')}{icon('Align center', TextAlignCenter, () => apply((chain) => chain.setTextAlign('center')), state?.alignment === 'center')}{icon('Align right', TextAlignRight, () => apply((chain) => chain.setTextAlign('right')), state?.alignment === 'right')}{icon('Justify text', TextAlignJustify, () => apply((chain) => chain.setTextAlign('justify')), state?.alignment === 'justify')}</div>
     <div className="writing-toolbar-group">{icon('Edit link', LinkIcon, onLink, state?.link)}{icon('Unlink', LinkBreak, () => apply((chain) => chain.extendMarkRange('link').unsetLink()), undefined, !state?.link)}{icon('Insert divider', Minus, () => apply((chain) => chain.setHorizontalRule()))}</div>

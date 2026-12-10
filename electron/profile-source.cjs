@@ -1,7 +1,6 @@
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { randomUUID } = require('node:crypto')
-const { captureEducation } = require('./profile-education.cjs')
 const run = promisify(execFile)
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -150,25 +149,12 @@ async function follow(adapter, ref, url, code) {
     if (current.id === ref.id && samePage(current.url, url)) { await adapter.visit(detail, ref.url); await waitFor(adapter, ref) }
   }
 }
-function mergeEducation(data, source, rows = []) {
-  const all = data.profile.affiliations ||= []
-  for (const row of rows) {
-    const same = all.filter(old => old.kind === 'education' && old.organization.toLowerCase() === row.organization.toLowerCase() && (!old.startDate || !row.startDate || old.startDate === row.startDate) && (!old.degree || !row.degree || old.degree === row.degree))
-    if (same.length === 1) { const excerpt = [same[0].excerpt || '', row.excerpt || ''].sort((a,b) => b.length - a.length)[0]; Object.assign(same[0], row, { excerpt }) }
-    else if (same.length === 0 && all.length < 60) all.push(row)
-  }
-  if (rows.length && source) {
-    const evidence = ['Education · ' + pageKey(source) + '/', ...rows.map(r => r.excerpt || r.organization)].join('\n')
-    data.text += '\n\n' + evidence
-    data.html += '<section><h2>Captured education</h2><p>' + evidence.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</p></section>'
-  }
-}
-async function visibleEducation(adapter, ref, data) {
+async function visibleEducation(adapter, ref, data, extract) {
   if (adapter.readProfile) return
   const url = new URL(ref.url)
   if (data.profile.entityType === 'person' && /(^|\.)linkedin\.com$/i.test(url.hostname) && /^\/in\/[^/]+\/?$/.test(url.pathname)) {
-    const result = await adapter.evaluate(ref, script(captureEducation, ref.url, false), true)
-    mergeEducation(data, '', result?.roles)
+    const result = await adapter.evaluate(ref, script(extract.captureEducation, ref.url, false), true)
+    extract.mergeEducation(data, '', result?.roles)
   }
 }
 function mergeExperience(data, sources) {
@@ -222,11 +208,11 @@ async function collect(adapter, ref, extract, expectedName) {
     }
     mergeExperience(data, sources)
     try {
-      const schoolCode = script(captureEducation, ref.url, true)
+      const schoolCode = script(extract.captureEducation, ref.url, true)
       const main = await adapter.evaluate(ref, schoolCode, true)
-      mergeEducation(data, ref.url, main?.roles)
+      extract.mergeEducation(data, ref.url, main?.roles)
       const url = experienceLink(main?.continuation, ref.url, 'education')
-      if (url) mergeEducation(data, url, await follow(adapter, ref, url, schoolCode))
+      if (url) extract.mergeEducation(data, url, await follow(adapter, ref, url, schoolCode))
     } catch {
       assertSource(await adapter.identify(), ref)
       notice = [notice, 'The full Education section was unavailable.'].filter(Boolean).join(' ')

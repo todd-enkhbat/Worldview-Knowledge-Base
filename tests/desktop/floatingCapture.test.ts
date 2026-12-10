@@ -52,14 +52,14 @@ it('refuses a switched tab or changed identity and never follows another person�
   for (const bad of ['file:///etc/hosts', 'http://127.0.0.1/', 'https://u:p@example.com/', 'https://work.local/']) expect(publicPage(bad)).toBeNull()
 })
 it('reads Education only from its named section and accepts the same-person Education continuation', async () => {
-  const { captureEducation } = require('../../electron/profile-education.cjs')
+  const { captureEducation } = extract
   const end = url + 'details/education/'
   const page = new JSDOM(`<main><section><h2>Experience</h2><a href="/school/9/"><p>University Employer</p></a></section><section><h2>Education</h2><a href="/school/2/"><p>Sample College</p><p>BS, Mathematics</p><p>2012 – 2016</p></a><a href="${end}">Show all education</a></section><aside><a href="/school/7/"><p>Other school</p></a></aside></main>`, { url })
   try {
     const result = await captureEducation(url, false, page.window.document)
     expect(result.continuation).toBe(end)
     expect(result.roles).toEqual([expect.objectContaining({ kind: 'education', organization: 'Sample College', degree: 'BS', field: 'Mathematics', startDate: '2012', endDate: '2016' })])
-    expect(educationStatus(result.roles[0])).toBe('attended')
+    expect(educationStatus({ ...result.roles[0], id: 'school', evidence: [] })).toBe('attended')
     expect(experienceLink(end, url, 'education')).toBe(end)
     expect(experienceLink(end.replace('/ada-example/', '/someone-else/'), url, 'education')).toBeNull()
   } finally { page.window.close() }
@@ -149,7 +149,7 @@ it('prefers freshly observed affiliations per field and labels only the fields f
 })
 
 it('reads classic education spans, skips screen-reader duplicates, and retains degree and date details', async () => {
-  const {captureEducation}=require('../../electron/profile-education.cjs')
+  const {captureEducation}=extract
   const dom=new JSDOM(`<main><section><h2>Education</h2><ul><li><a href="/school/2/"><div class="t-bold"><span aria-hidden="true">Sample College</span><span class="visually-hidden">Sample College</span></div></a><span aria-hidden="true">Bachelor of Science, Mathematics</span><span aria-hidden="true">2012 – 2016</span></li></ul></section></main>`,{url})
   try {expect((await captureEducation(url,false,dom.window.document)).roles).toEqual([expect.objectContaining({organization:'Sample College',degree:'Bachelor of Science',field:'Mathematics',startDate:'2012',endDate:'2016'})])}
   finally {dom.window.close()}

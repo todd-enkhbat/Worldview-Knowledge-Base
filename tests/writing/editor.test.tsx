@@ -96,6 +96,18 @@ describe('rich writing editor', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('shows mixed font sizes until a single size is applied to the selection', async () => {
+    await render()
+    range(1, 6)
+    select('Font size', '24px')
+    range(1, 11)
+    const size = byLabel<HTMLSelectElement>('Font size')
+    expect(size.selectedOptions[0].textContent).toBe('Mixed sizes')
+    select('Font size', '20px')
+    expect(size.value).toBe('20px')
+    expect(editor.state.selection.to).toBe(11)
+  })
+
   it('supports keyboard marks, block styles, alignment, lists, links and dividers', async () => {
     await render()
     range()
@@ -116,7 +128,9 @@ describe('rich writing editor', () => {
     expect(editor.isActive('orderedList')).toBe(true)
     click('Numbered list')
     range(7, 11)
-    click('Edit link')
+    const shortcut = new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true })
+    act(() => { editor.view.dom.dispatchEvent(shortcut) })
+    expect(shortcut.defaultPrevented).toBe(true)
     const url = host.querySelector<HTMLInputElement>('.writing-editor-link-form input')!
     act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(url, 'https://example.com/evidence'); url.dispatchEvent(new Event('input', { bubbles: true })) })
     act(() => host.querySelector<HTMLFormElement>('.writing-editor-link-form')!.requestSubmit())
@@ -496,4 +510,71 @@ it.each([false, true])('copies a focused authored mailto before editor Enter nav
     if (previous) Object.defineProperty(navigator, 'clipboard', previous)
     else Reflect.deleteProperty(navigator, 'clipboard')
   }
+})
+
+it('indents and outdents a reading-note paragraph with Tab and Shift+Tab', async () => {
+  await render({ variant: 'notebook' })
+  const body = editor.view.dom
+  const pressTab = (shiftKey: boolean) => act(() => {
+    body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }))
+  })
+  pressTab(false)
+  expect(validateWritingContent(normalizedWritingJSON(editor.getJSON())).content?.[0].attrs?.indent).toBe(1)
+  pressTab(true)
+  expect(editor.state.doc.firstChild?.attrs.indent).toBeNull()
+})
+
+it.each(['document', 'source', 'notebook'] as const)('turns typed double hyphens into an em dash and keeps the triple-hyphen divider in %s', async variant => {
+  await render({ variant, content: doc('A thought -') })
+  const typeHyphen = () => {
+    const { view, state } = editor
+    const { from, to } = state.selection
+    const handled = view.someProp('handleTextInput', run => run(view, from, to, '-', () => state.tr.insertText('-')))
+    if (!handled) view.dispatch(state.tr.insertText('-'))
+  }
+  act(() => { editor.commands.setTextSelection(editor.state.doc.content.size - 1); typeHyphen() })
+  expect(editor.state.doc.textContent).toBe('A thought —')
+  act(() => { editor.commands.enter(); typeHyphen(); typeHyphen(); typeHyphen() })
+  expect(editor.getJSON().content?.map(node => node.type)).toEqual(['paragraph', 'horizontalRule', 'paragraph'])
+})
+
+it('turns [] into a checklist and restores its checked state from saved content', async () => {
+  await render({ content: doc('[') })
+  act(() => {
+    editor.commands.setTextSelection(2)
+    const view = editor.view
+    expect(view.someProp('handleTextInput', run => run(view, 2, 2, ']', () => view.state.tr.insertText(']')))).toBe(true)
+    editor.commands.insertContent('Review notes')
+  })
+  const checkbox = host.querySelector<HTMLInputElement>('input[type=checkbox]')!
+  expect(checkbox.checked).toBe(false)
+  act(() => checkbox.click())
+  const content = validateWritingContent(normalizedWritingJSON(editor.getJSON()))
+  expect(content.content?.[0].content?.[0].attrs?.checked).toBe(true)
+  await render({ documentId: 'reopened-checklist', content })
+  expect(host.querySelector<HTMLInputElement>('input[type=checkbox]')?.checked).toBe(true)
+  expect(editor.getText()).toContain('Review notes')
+})
+
+it('shows complete attributed web excerpts as a block and keeps ordinary links inline', async () => {
+  const excerpt = 'Exact words from the article. - Copied from example.com'
+  const link = { type: 'link', attrs: { href: 'https://example.com/' } }
+  await render({ content: { type: 'doc', content: [excerpt, 'Read the article'].map(text => ({
+    type: 'paragraph', content: [{ type: 'text', text, marks: [link] }],
+  })) } })
+  const block = host.querySelector('.writing-quote-block')
+  expect(block?.textContent).toBe(excerpt)
+  expect(block?.querySelector('a')?.getAttribute('href')).toBe('https://example.com/')
+  expect(host.querySelectorAll('.writing-quote-block')).toHaveLength(1)
+})
+
+it('gives an existing saved quote its own block inside a bullet list', async () => {
+  await render({ content: { type: 'doc', content: [{ type: 'bulletList', content: [
+    { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'My note' }] }] },
+    { type: 'listItem', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'We won’t run out of compassion.', marks: [{ type: 'writingQuote', attrs: { quoteId: 'quote-1' } }] },
+    ] }] },
+  ] }] } })
+  expect(host.querySelectorAll('li > .writing-quote-block')).toHaveLength(1)
+  expect(host.querySelector('li > .writing-quote-block a')?.getAttribute('href')).toBe('#/quotes?quote=quote-1')
 })

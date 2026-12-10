@@ -1,3 +1,4 @@
+import { companyNameSimilarity } from './crmCompanyNames.ts'
 import type { CapturedProfileData } from '../src/crm/profileCaptureTypes.ts'
 import { isIP } from 'node:net'
 import { CrmError } from './crmStore.ts'
@@ -13,11 +14,11 @@ const nameKey = (raw: string) => raw.normalize('NFKC').toLowerCase().replace(/[^
 const organizationTypes = new Set(['Q43229', 'Q4830453', 'Q783794', 'Q891723', 'Q6881511', 'Q163740', 'Q192350', 'Q3357251', 'Q3918', 'Q3914', 'Q79913', 'Q16333333'])
 const organizationDescription = /\b(company|firm|corporation|manufacturer|organization|organisation|startup|university|school|institute|nonprofit|foundation|business|agency|association|bank|publisher)\b/i
 
-async function wikidata<T>(query: Record<string, string>, request: typeof fetch): Promise<T> {
+async function wikidata<T>(query: Record<string, string>, request: typeof fetch, timeoutMs = 12000): Promise<T> {
   const url = new URL('https://www.wikidata.org/w/api.php')
   url.search = new URLSearchParams({ ...query, format: 'json' }).toString()
   try {
-    const response = await request(url, { headers: { accept: 'application/json', 'user-agent': 'Worldview-CRM/1.0 (https://github.com/todd-enkhbat/Worldview-Knowledge-Base)' }, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000) })
+    const response = await request(url, { headers: { accept: 'application/json', 'user-agent': 'Worldview-CRM/1.0 (https://github.com/todd-enkhbat/Worldview-Knowledge-Base)' }, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(timeoutMs) })
     if (!response.ok) throw new Error()
     const reader = response.body?.getReader()
     if (!reader) throw new Error()
@@ -52,15 +53,15 @@ function entityIds(entity: WikidataEntity, property: string) {
 }
 
 /** The only third-party query input is the name the user chose to look up. */
-export async function discoverProfileWebsite(input: Record<string, unknown>, request: typeof fetch = fetch) {
+export async function discoverProfileWebsite(input: Record<string, unknown>, request: typeof fetch = fetch, options: { prefix?: boolean; fuzzy?: boolean; timeoutMs?: number } = {}) {
   if (input.entityType !== 'person' && input.entityType !== 'company' || typeof input.name !== 'string' || input.name.trim().length < 2 || input.name.length > 200)
     throw new CrmError('Enter a person or company name between 2 and 200 characters.')
   const name = input.name.trim()
-  const result = await wikidata<{ search: Hit[] }>({ action: 'wbsearchentities', language: 'en', type: 'item', limit: '10', search: name }, request)
-  const hits = result.search.filter(hit => /^Q\d+$/.test(hit.id) && [hit.label, hit.match?.text].some(value => value && nameKey(value) === nameKey(name))).slice(0, 5)
+  const result = await wikidata<{ search: Hit[] }>({ action: 'wbsearchentities', language: 'en', type: 'item', limit: '10', search: name }, request, options.timeoutMs)
+  const hits = result.search.filter(hit => /^Q\d+$/.test(hit.id) && [hit.label, hit.match?.text].some(value => value && (options.prefix && nameKey(value).includes(nameKey(name)) || options.fuzzy && companyNameSimilarity(value, name) >= .6 || !options.prefix && !options.fuzzy && nameKey(value) === nameKey(name)))).slice(0, 5)
   const suggestions: WebsiteSuggestion[] = []
   if (!hits.length) return { suggestions }
-  const { entities } = await wikidata<{ entities: Record<string, WikidataEntity> }>({ action: 'wbgetentities', ids: hits.map(hit => hit.id).join('|'), props: 'claims' }, request)
+  const { entities } = await wikidata<{ entities: Record<string, WikidataEntity> }>({ action: 'wbgetentities', ids: hits.map(hit => hit.id).join('|'), props: 'claims' }, request, options.timeoutMs)
   for (const hit of hits) {
     const entity = entities[hit.id]
     if (!entity) continue

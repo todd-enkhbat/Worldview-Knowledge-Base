@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createContext, Script } from 'node:vm'
 import { createRequire } from 'node:module'
 import { expect, it, vi } from 'vitest'
-import { extractProfile } from '../../extensions/worldview-reader/extract.js'
+import { extractProfile, mergeEducation } from '../../extensions/worldview-reader/extract.js'
 import { profileFromHtml } from '../../server/crmProfileExtract.ts'
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as { JSDOM: new (html: string, options?: { url?: string }) => { window: { document: Document; close(): void } } }
@@ -82,11 +82,38 @@ function worker(extracted: Omit<typeof profile, 'profile'> & { profile: Record<s
   const tab = { active: true, url: extracted.url, status: 'complete' }, fetcher = vi.fn<typeof fetch>(async (_url, init) => { const payload = JSON.parse(String(init?.body)); return Response.json({ sequence: payload.sequence, profileDraft: { id: 'capture-ada', status: 'pending', profile: payload.profile, source: { originalAssetId: 'crm-file-original' } } }) })
   const chrome = { storage: { local, session }, runtime: { id: extensionId, getURL: (path: string) => `chrome-extension://${extensionId}/${path}`, onMessage: { addListener: (callback: (...args: unknown[]) => unknown) => { listeners.message = callback } } }, tabs: { get: async () => ({ ...tab }), update: vi.fn(async (_id: number, change: { url: string }) => { tab.url = change.url }), goBack: vi.fn(async () => { tab.url = extracted.url }), onRemoved: { addListener: (callback: (...args: unknown[]) => unknown) => { listeners.removed = callback } }, onUpdated: { addListener: (callback: (...args: unknown[]) => unknown) => { listeners.updated = callback } } }, scripting: { executeScript: vi.fn(async () => [{ result: extracted }]) } }
   const formScript=readFileSync('extensions/worldview-reader/application-form.js','utf8').replace(/^export /gm,'')
-  const script = readFileSync('extensions/worldview-reader/background.js', 'utf8').replace(/^import .*enki-bridge\.js.*$/m, '').replace(/^import .*application-form\.js.*$/m, () => formScript).replace(/^import .*$/m, 'const extractArticle = () => {}; const extractFolkPhotos = () => {}; const extractProfile = () => {}; const captureLinkedInExperience = () => {}')
-  new Script(script).runInContext(createContext({ chrome, fetch: fetcher, AbortSignal, crypto, URL, TextEncoder, structuredClone }))
+  const script = readFileSync('extensions/worldview-reader/background.js', 'utf8').replace(/^import .*enki-bridge\.js.*$/m, '').replace(/^import .*application-form\.js.*$/m, () => formScript).replace(/^import .*$/m, 'const extractArticle = () => {}; const extractFolkPhotos = () => {}; const extractProfile = () => {}; const captureLinkedInExperience = () => {}; const captureEducation = () => {}')
+  new Script(script).runInContext(createContext({ mergeEducation, chrome, fetch: fetcher, AbortSignal, crypto, URL, TextEncoder, structuredClone }))
   const send = (message: Record<string, unknown>, sender: Record<string, unknown> = { id: extensionId, url: `chrome-extension://${extensionId}/popup.html` }) => new Promise<Record<string, unknown>>(resolve => listeners.message(message, sender, resolve))
   return { local, session, fetcher, tab, chrome, send, listeners }
 }
+
+it('previews and captures the same X account from a legacy Twitter share URL', async () => {
+  const extracted = { ...profile, url: 'https://x.com/Ada_Example', profile: { ...profile.profile, urls: ['https://x.com/Ada_Example', 'https://ada.example/'] } }
+  const f = worker(extracted)
+  f.tab.url = 'https://twitter.com/ada_example?s=20'
+  await f.send({ type: 'reader-pair', token })
+  f.fetcher.mockResolvedValueOnce(Response.json({ groups: [] }))
+  expect(await f.send({ type: 'reader-profile-preview', tabId: 7 })).toMatchObject({ ok: true, preview: { url: extracted.url, name: 'Ada Example' } })
+  expect(await f.send({ type: 'reader-profile-data', tabId: 7 })).toMatchObject({ ok: true })
+  expect(JSON.parse(String(f.fetcher.mock.calls.at(-1)?.[1]?.body))).toMatchObject({ ...extracted, saveProfileData: true })
+  f.tab.url = 'https://x.com/Ada_Example/status/42'
+  expect(await f.send({ type: 'reader-profile-data', tabId: 7 })).toMatchObject({ ok: false })
+})
+
+it('returns the open source to Enrich only while the same contact is selected', async () => {
+  const f = worker()
+  const message = { type: 'reader-enrichment-source', tabId: 7, url: profile.url, name: profile.profile.name, entityType: 'person' }
+  expect(await f.send(message)).toEqual({ ok: true, source: profile })
+  expect(await f.send({ ...message, name: 'Someone Else' })).toMatchObject({ ok: false })
+  f.chrome.scripting.executeScript.mockImplementationOnce(async () => {
+    f.tab.url = 'https://another.example.org/'
+    return [{ result: profile }]
+  })
+  expect(await f.send(message)).toMatchObject({ ok: false })
+  expect(f.fetcher).not.toHaveBeenCalled()
+  expect(f.local.values.outbox).toBeUndefined()
+})
 
 it('queues only the explicit CRM profile intent, without reading progress or the unfinished popup comment', async () => {
   const f = worker(); await f.send({ type: 'reader-pair', token }); const response = await f.send({ type: 'reader-profile-data', tabId: 7, note: 'Unsent personal draft' })
@@ -132,6 +159,22 @@ it('forwards serialized extraction errors and treats a missing injection result 
 it('identifies a personal website using its named portrait and declared profile links', () => {
   const result = capture('<meta name="description" content="Designer in Cambridge."><main><h1>Ada Example</h1><img alt="Ada Example" src="/ada.jpg"><p>Designer.</p><a rel="me" href="https://www.instagram.com/ada/">Instagram</a></main>', 'https://ada.example/')
   expect(result.profile).toMatchObject({ name: 'Ada Example', description: 'Designer in Cambridge.', images: [expect.objectContaining({ url: 'https://ada.example/ada.jpg', isProfile: true })], urls: ['https://ada.example/', 'https://www.instagram.com/ada/'] })
+})
+
+it('captures a personal homepage with its masthead outside the main biography', () => {
+  const html = '<title>Ryan Prendergast</title><meta name="author" content="Ryan Prendergast"><header><h1>Ryan Prendergast</h1></header><main><p>Ryan is a startup founder building <a href="https://withmethod.ai/">Method</a>.</p></main>'
+  const source = 'https://ryan-prendergast.com/'
+  const result = capture(html, source)
+  expect(result.profile).toMatchObject({ entityType: 'person', name: 'Ryan Prendergast', description: 'Ryan is a startup founder building Method.', urls: [source] })
+  expect(result.text).toContain('Ryan Prendergast')
+  expect(() => capture(html, source + 'writing/a-post')).toThrow('No single named')
+  expect(() => capture(html + '<meta property="og:type" content="article">', source)).toThrow('No single named')
+})
+
+it('identifies a named team biography and declines an unrelated site introduction', () => {
+  const html = '<title>Ada Example | Studio</title><main><h1>Ada Example</h1><p>Ada leads the research and design team.</p></main>'
+  expect(capture(html, 'https://studio.example/team/ada-example').profile).toMatchObject({ name: 'Ada Example', entityType: 'person' })
+  expect(() => capture(html, 'https://studio.example/')).toThrow('No single named')
 })
 
 it('opens a read-only preview and refuses to add a different subject if the page changes', async () => {
@@ -220,6 +263,25 @@ it('keeps preview stationary and captures the same person’s additional Experie
   expect(sent.html).toContain('Fellow · Example University')
 })
 
+it('captures Education from the same person’s expanded page in Reader and restores the profile', async () => {
+  const url = 'https://www.linkedin.com/in/ada-example/', detail = url + 'details/education/'
+  const school = { kind: 'education', organization: 'Sample College', excerpt: 'Sample College' }
+  const degree = { ...school, degree: 'BS', startDate: '2016', excerpt: 'Sample College · BS · 2016' }
+  const extracted = { ...profile, url, profile: { ...profile.profile, affiliations: [school] } }
+  const f = worker(extracted)
+  await f.send({ type: 'reader-pair', token })
+  f.chrome.scripting.executeScript.mockResolvedValueOnce([{ result: extracted }])
+    .mockResolvedValueOnce([{ result: { roles: [] } }] as never)
+    .mockResolvedValueOnce([{ result: { roles: [school], continuation: detail } }] as never)
+    .mockResolvedValueOnce([{ result: { roles: [degree] } }] as never)
+  expect((await f.send({ type: 'reader-profile-data', tabId: 7 })).ok).toBe(true)
+  const sent = JSON.parse(String(f.fetcher.mock.calls.at(-1)?.[1]?.body))
+  expect(sent.profile.affiliations).toEqual([degree])
+  expect(sent.text).toContain(detail)
+  expect(sent.html).toContain(degree.excerpt)
+  expect(f.chrome.tabs.goBack).toHaveBeenCalledWith(7)
+})
+
 it('persists verified main-page roles when full Experience cannot load and aborts on a user’s different-profile navigation', async () => {
   const url = 'https://www.linkedin.com/in/ada-example/', continuation = url + 'details/experience/', extracted = { ...profile, url }
   const job = { kind: 'employment', role: 'Scientist', organization: 'Example Lab', startDate: '2020', current: true }
@@ -265,6 +327,18 @@ it('binds university directory education to the named faculty member in Reader a
   expect(() => capture(unbound, url)).toThrow('No single named')
   expect(() => profileFromHtml(unbound, url)).toThrow('No single verified')
 })
+it('captures a faculty bio on an academic content page with paragraph-formatted degrees', () => {
+  const url = 'https://religion.example.edu/content/yannik-thiem'
+  const html = '<title>Yannik Thiem | Department of Religion</title><main><article><h1>Yannik Thiem</h1><h2>Education</h2><p>PhD, Rhetoric, University of California at Berkeley (2009)<br>Dr. theol., Catholic Theology, University of Tübingen, Germany (2004)</p><h2>Biography</h2><p>My work engages the intersections of religion and critical theory.</p><h2>News</h2><p>Unrelated announcement.</p></article><aside><section><img alt="photo of Yannik Thiem" src="/thiem.jpg"><div class="field--name-field-cu-title-department">Associate Professor</div></section><section>Department contact</section></aside></main>'
+  const result = capture(html, url)
+  expect(result.profile).toMatchObject({ entityType: 'person', name: 'Yannik Thiem', headline: 'Associate Professor', description: 'My work engages the intersections of religion and critical theory.', images: [{ url: 'https://religion.example.edu/thiem.jpg', isProfile: true }], affiliations: [
+    { degree: 'PhD', field: 'Rhetoric', organization: 'University of California at Berkeley', endDate: '2009' },
+    { degree: 'Dr. theol.', field: 'Catholic Theology', organization: 'University of Tübingen, Germany', endDate: '2004' },
+  ] })
+  expect(result.text).not.toMatch(/Unrelated announcement|Department contact/)
+  expect(() => capture(html, 'https://religion.example.edu/content/news')).toThrow('No single named')
+})
+
 function applicationWorker(){
   const f=worker(), documentId='top-doc'
   f.local.values.pairing={token,port:5173}

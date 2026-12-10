@@ -54,10 +54,14 @@
 .enki-save-status:empty { margin: 0; }
 .enki-task-list { padding: 0; margin: 10px 0 0; list-style: none; }
 .enki-task { padding: 4px 0; align-items: flex-start; border-bottom: 1px solid var(--todo-line); content-visibility: auto; contain-intrinsic-size: auto 40px; }
-.enki-task label { margin: 0; font: inherit; display: flex; align-items: flex-start; gap: 10px; min-width: 0; flex: 1; padding: 6px 2px; cursor: pointer; }
-.enki-task input[type="checkbox"] { flex: none; width: 17px; height: 17px; margin: 2px 0; accent-color: var(--todo-accent); }
-.enki-task label span { overflow-wrap: anywhere; white-space: pre-wrap; }
-.enki-task .is-complete span { text-decoration: line-through; color: var(--todo-quiet); }
+.enki-task .enki-task-check { display:grid; place-items:center; flex:none; width:32px; min-height:32px; margin:0; cursor:pointer; }
+.enki-task input[type="checkbox"] { width:17px; height:17px; margin:0; accent-color:var(--todo-accent); }
+.enki-task .enki-task-title { flex:1; min-width:0; min-height:32px; padding:6px 2px; border:0; border-radius:4px; background:transparent; color:inherit; text-align:start; font:inherit; overflow-wrap:anywhere; white-space:pre-wrap; cursor:text; }
+.enki-task .enki-task-title.is-complete { text-decoration:line-through; color:var(--todo-quiet); }
+@media (pointer:coarse) {
+  .enki-task :is(.enki-task-check,.enki-task-title) { min-height:44px; }
+  .enki-task .enki-task-check { width:44px; }
+}
 .enki-edit { flex: 1; min-width: 0; padding: 2px 0; }
 .enki-edit textarea { width: 100%; resize: vertical; }
 .enki-edit button { margin: 3px 0; padding: 3px 9px; }

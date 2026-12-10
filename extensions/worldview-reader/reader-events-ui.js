@@ -1,3 +1,4 @@
+import { mountCrmEditor } from './rich-text.js'
 const sources = ['All events', 'Google Calendar', 'Luma', 'Partiful', 'Saved']
 const providerMarks = {
   'Google Calendar': ['31', 'google'],
@@ -7,7 +8,7 @@ const providerMarks = {
 }
 const kinds = [['event', 'Event'], ['meeting', 'Meeting'], ['call', 'Call'], ['email', 'Email'], ['message', 'Message'], ['introduction', 'Introduction']]
 
-export function renderReaderEvents(panel, { request, save, state }) {
+export function renderReaderEvents(panel, { request, save, state, entityType, onEditor = () => {} }) {
   const doc = panel.ownerDocument
   const element = (tag, content = '', className = '') => {
     const item = doc.createElement(tag)
@@ -51,6 +52,8 @@ export function renderReaderEvents(panel, { request, save, state }) {
     form.hidden = !form.hidden
     browse.hidden = !form.hidden
     showForm.setAttribute('aria-expanded', String(!form.hidden))
+    showForm.textContent = form.hidden ? 'New event' : 'Find an event'
+    title.textContent = form.hidden ? 'Find an event' : 'New event'
     if (!form.hidden) {
       yesterday = new Date()
       yesterday.setDate(yesterday.getDate() - 1)
@@ -76,10 +79,10 @@ export function renderReaderEvents(panel, { request, save, state }) {
     if (!dateField.hidden) dateInput.focus()
   })
   const notes = element('details')
-  const body = element('textarea')
-  body.maxLength = 12000
-  body.rows = 3
-  notes.append(element('summary', 'Add context'), label('Context', body))
+  const editorHost = element('div')
+  const body = mountCrmEditor(editorHost, { label: 'Interaction context' })
+  onEditor(body)
+  notes.append(element('summary', 'Add context'), editorHost)
   const submit = element('button', 'Create & attach', 'reader-event-primary')
   submit.type = 'submit'
   submit.disabled = true
@@ -95,6 +98,8 @@ export function renderReaderEvents(panel, { request, save, state }) {
     form.hidden = true
     browse.hidden = false
     showForm.setAttribute('aria-expanded', 'false')
+    showForm.textContent = 'New event'
+    title.textContent = 'Find an event'
     showForm.focus()
   })
   form.addEventListener('submit', event => {
@@ -102,7 +107,7 @@ export function renderReaderEvents(panel, { request, save, state }) {
     const date = timing === 'custom' ? new Date(dateInput.value).getTime() : timing === 'yesterday' ? yesterday.getTime() : null
     if (timing === 'custom' && !Number.isFinite(date)) return
     // Keep the timestamp stable across retries of the same draft.
-    void save({ action: 'interaction', title: subject.value, date, body: body.value, kind },
+    void save({ action: 'interaction', title: subject.value, date, body: body.value, bodyFormat: 'markdown', kind },
       kind === 'event' ? 'Event saved. You can attach it from another record.' : 'Interaction saved.')
   })
 
@@ -111,28 +116,40 @@ export function renderReaderEvents(panel, { request, save, state }) {
   search.placeholder = 'Search events or calendars…'
   search.setAttribute('aria-label', 'Search events')
   search.value = state.query ?? ''
-  search.addEventListener('input', () => { state.query = search.value; renderResults() })
-  const filters = choices('Event source', sources.map(source => [source, source]), state.source ?? 'All events', value => {
+  let searchTimer, generation = 0
+  search.addEventListener('input', () => { state.query = search.value; limit = 10; renderResults(); clearTimeout(searchTimer); searchTimer = setTimeout(() => void load(true), 300) })
+  const availableSources = entityType === 'company' ? ['Company matches', ...sources] : sources
+  state.source ??= availableSources[0]
+  const filters = choices('Event source', availableSources.map(source => [source, source]), state.source, value => {
+    limit = 10
     state.source = value
     renderResults()
   })
+  let limit = 10
+  const more = action('Show more events', () => { if (matching().length > limit) { limit += 20; renderResults() } else void load(false, true) }, 'reader-event-refresh')
+  results.addEventListener('scroll', () => { if (results.scrollTop + results.clientHeight >= results.scrollHeight - 60 && !state.loading) more.click() })
   const refresh = action('Refresh', () => { void load(true) }, 'reader-event-refresh')
   const footer = element('div', '', 'reader-event-header reader-event-footer')
   footer.append(feedback, refresh)
   const browse = element('div', '', 'reader-event-browse')
-  browse.append(search, filters, results, footer)
+  browse.append(search, filters, results, more, footer)
   picker.append(header, form, browse)
   panel.append(picker)
 
+  function matching() {
+    const words = (state.query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+    return (state.events ?? []).filter(row => !state.attached.has(row.id) && (state.source === 'Company matches' ? words.length || row.matched : state.source === 'All events' || row.source === state.source) && (state.loadedQuery === (state.query ?? '').trim() || words.every(word => (row.title + ' ' + row.source + ' ' + (row.calendar ?? '')).toLowerCase().includes(word))))
+  }
   function renderResults() {
     const words = (state.query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
-    const visible = (state.events ?? []).filter(row =>
-      !state.attached.has(row.id) &&
-      (!state.source || state.source === 'All events' || row.source === state.source) &&
-      words.every(word => (row.title + ' ' + row.source + ' ' + (row.calendar ?? '')).toLowerCase().includes(word)))
+    const companyScope = state.source === 'Company matches' && !words.length
+    const visible = matching()
     results.replaceChildren()
     results.hidden = !visible.length
-    for (const row of visible.slice(0, 20)) {
+    more.hidden = visible.length <= limit && !state.nextCursor
+    more.disabled = !!state.loading
+    more.textContent = state.loading ? 'Loading events…' : visible.length > limit ? 'Show more events' : 'Load older events'
+    for (const row of visible.slice(0, limit)) {
       const item = element('li', '', 'reader-event-result')
       const date = row.date === null ? null : new Date(row.date)
       const zone = row.allDay ? { timeZone: 'UTC' } : {}
@@ -147,8 +164,10 @@ export function renderReaderEvents(panel, { request, save, state }) {
       const mark = element('span', symbol, 'reader-provider-mark reader-provider-' + brand)
       mark.setAttribute('aria-hidden', 'true')
       provenance.append(mark, element('span', row.source))
-      text.append(element('strong', row.title), provenance,
-        element('small', [when, row.calendar, row.matched && 'Contact email matched'].filter(Boolean).join(' · ')))
+      provenance.append(element('span', when || 'Date unknown'))
+      provenance.title = [when, row.calendar].filter(Boolean).join(' · ')
+      text.append(element('strong', row.title), provenance)
+      if (row.matched) text.append(element('small', row.matchReason || 'Contact email matched', 'reader-event-match'))
       const attach = action('Attach', () => void save({ action: 'link-event', eventId: row.id }, 'Event attached.'))
       attach.setAttribute('aria-label', 'Attach ' + row.title)
       item.append(tile, text, attach)
@@ -157,32 +176,35 @@ export function renderReaderEvents(panel, { request, save, state }) {
     refresh.disabled = !!state.loading
     feedback.textContent = state.loading ? 'Checking connected calendars…' :
       state.error ? 'Calendar lookup failed. Refresh to try again.' :
-      state.calendarStatus === 'partial' ? 'Some calendar results are unavailable or outside the lookup limit.' :
+      state.calendarStatus === 'partial' ? 'Some calendars could not load. Refresh to retry; loaded events remain available.' :
       state.calendarStatus === 'disconnected' ? 'Connect Google Calendar in Worldview to see more events.' :
-      !visible.length ? (words.length || state.source && state.source !== 'All events' ? 'No events match these filters.' : 'No events to suggest yet. Create one to reuse it later.') :
-      visible.length > 20 ? 'Showing 20 events. Search to narrow the list.' : ''
+      !visible.length ? (companyScope ? 'No events matched this company yet.' : words.length || state.source !== 'All events' ? 'No events match these filters.' : 'No events to suggest yet.') :
+      ''
   }
 
-  async function load(force = false) {
-    if (force || !state.loading && !state.loaded) {
-      state.error = false
-      state.loading = (async () => {
-        try {
-          if (!state.loaded) {
-            const local = await request({ action: 'event-suggestions' })
-            state.events = local.events
-            renderResults()
-          }
-          const online = await request({ action: 'event-suggestions', online: true })
-          state.events = online.events
-          state.calendarStatus = online.calendarStatus
-        } catch { state.error = true }
-        finally { state.loaded = true; state.loading = null }
-      })()
-    }
+  async function load(force = false, append = false) {
+    if (append && (!state.nextCursor || state.loading)) return
+    if (!force && !append && (state.loading || state.loaded)) { renderResults(); return }
+    const version = ++generation, query = (state.query ?? '').trim(), cursor = append ? state.nextCursor : undefined
+    state.error = false
+    state.loading = true
     renderResults()
-    await state.loading
-    renderResults()
+    try {
+      if (!state.loaded && !query) {
+        const local = await request({ action: 'event-suggestions' })
+        if (version !== generation) return
+        state.events = local.events
+        renderResults()
+      }
+      const online = await request({ action: 'event-suggestions', online: true, query, ...(cursor ? { cursor } : {}) })
+      if (version !== generation) return
+      state.events = append ? [...new Map([...(state.events ?? []), ...online.events].map(row => [row.id, row])).values()] : online.events
+      state.loadedQuery = query
+      state.nextCursor = online.nextCursor
+      state.calendarStatus = online.calendarStatus
+      state.loaded = true
+    } catch { if (version === generation) state.error = true }
+    finally { if (version === generation) { state.loading = false; renderResults() } }
   }
 
   void load()

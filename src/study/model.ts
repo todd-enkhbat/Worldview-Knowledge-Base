@@ -35,7 +35,11 @@ const word = z.object({
   days: z.number().nonnegative(),
   source: short
 })
-const answer = z.object({ question: z.string().min(1).max(8000), answer: text })
+const answer = z.object({
+  question: z.string().min(1).max(8000),
+  answer: text,
+  options: z.array(short).max(180).optional()
+})
 const applicationDetails = { deadline: short.optional(), deadlineSource: z.string().max(4000).optional(), deadlineEvidence: short.optional(), appliedAt: time.nullable().optional(), submissionEvidence: z.string().max(4000).optional(), description: short.optional(), organizationId: id.optional() }
 export const applicationInput = z.object({
   ...applicationDetails,

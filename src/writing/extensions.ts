@@ -1,10 +1,14 @@
+import { crmMentionHref } from './crmMentionModel.ts'
+import { WritingFileView } from './WritingFileView.tsx'
+import { CrmMention } from './crmMentionExtension.ts'
 import { parseSketchData } from './sketch.ts'
 import { WritingSketch } from './sketchExtension.tsx'
 import { savedQuote } from './quoteLink.ts'
 import { conceptExtension } from './conceptExtension.ts'
 import type { ConceptTerm } from './concepts.ts'
 import { topicHref } from '../reading/topics.ts'
-import { Mark, Extension, Node, InputRule, type JSONContent } from '@tiptap/core'
+import { Mark, Extension, Node, InputRule, textInputRule, wrappingInputRule, type JSONContent } from '@tiptap/core'
+import { TaskItem, TaskList } from '@tiptap/extension-list'
 import StarterKit from '@tiptap/starter-kit'
 import { TextStyleKit } from '@tiptap/extension-text-style'
 import TextAlign from '@tiptap/extension-text-align'
@@ -57,11 +61,21 @@ export function sanitizeWritingPasteHTML(html: string): string {
     if (['left', 'center', 'right', 'justify'].includes(alignment)) safeStyles.push(`text-align:${alignment}`)
     const sketch = element.tagName === 'FIGURE' ? parseSketchData(element.getAttribute('data-writing-sketch')) : null
     const href = element.tagName === 'A' ? element.getAttribute('href') : null
+    const personId = element.tagName === 'A' ? element.getAttribute('data-crm-person') : null
     const colspan = ['TD', 'TH'].includes(element.tagName) ? element.getAttribute('colspan') : null
     const rowspan = ['TD', 'TH'].includes(element.tagName) ? element.getAttribute('rowspan') : null
+    const taskList = element.tagName === 'UL' && element.getAttribute('data-type') === 'taskList'
+    const taskItem = element.tagName === 'LI' && element.getAttribute('data-type') === 'taskItem'
+    const checked = element.getAttribute('data-checked') === 'true'
     const start = element.tagName === 'OL' ? element.getAttribute('start') : null
     const language = element.tagName === 'CODE' ? /(?:^|\s)language-([\w-]{1,80})(?:\s|$)/.exec(element.className)?.[1] : null
     for (const attribute of [...element.attributes]) element.removeAttribute(attribute.name)
+    if (taskList) element.setAttribute('data-type', 'taskList')
+    if (taskItem) {
+      element.setAttribute('data-type', 'taskItem')
+      element.setAttribute('data-checked', String(checked))
+    }
+    if (personId && personId.length <= 1000 && ![...personId].some(char => char.charCodeAt(0) < 32)) { element.setAttribute('data-crm-person', personId); element.setAttribute('href', crmMentionHref(personId)) }
     if (sketch) element.setAttribute('data-writing-sketch', JSON.stringify(sketch))
     if (safeStyles.length) element.setAttribute('style', safeStyles.join(';'))
     if (href && safeWritingLink(href)) { element.setAttribute('href', href); element.setAttribute('rel', 'noopener noreferrer'); element.setAttribute('target', '_blank') }
@@ -80,6 +94,13 @@ const WritingMedia = Node.create({
   parseHTML() { return [] },
   renderHTML({ node }) { return ['figure', { 'data-writing-media': node.attrs.assetId }, ['figcaption', node.attrs.caption || node.attrs.name || 'Local media']] },
   addNodeView() { return ReactNodeViewRenderer(WritingMediaView) },
+})
+const WritingFile = Node.create({
+  name: 'writingFile', group: 'block', atom: true, draggable: true, selectable: true,
+  addAttributes() { return { assetId: { default: '' }, name: { default: '' }, mime: { default: '' }, bytes: { default: 0 } } },
+  parseHTML() { return [] },
+  renderHTML({ node }) { return ['figure', { 'data-writing-file': node.attrs.assetId }, ['figcaption', node.attrs.name || 'Attachment']] },
+  addNodeView() { return ReactNodeViewRenderer(WritingFileView) },
 })
 const WritingEmbed = Node.create({
   name: 'writingEmbed', group: 'block', atom: true, draggable: true, selectable: true,
@@ -136,6 +157,38 @@ const WritingFootnote = Node.create({
   renderHTML({ node }) { return ['span', { class: 'writing-footnote', title: node.attrs.text, tabindex: 0, 'aria-label': `Footnote: ${node.attrs.text}` }, ['sup', '※'], ['span', { class: 'writing-footnote-text' }, node.attrs.text]] },
   renderText({ node }) { return `[Note: ${node.attrs.text}]` },
 })
+const ParagraphIndent = Extension.create({
+  name: 'paragraphIndent',
+  addGlobalAttributes() {
+    return [{ types: ['paragraph', 'heading'], attributes: { indent: {
+      default: null,
+      parseHTML: element => {
+        const level = Number(element.dataset.indent)
+        return Number.isInteger(level) && level >= 1 && level <= 8 ? level : null
+      },
+      renderHTML: attrs => attrs.indent ? { 'data-indent': attrs.indent, style: `margin-inline-start:${attrs.indent * 2}em` } : {},
+    } } }]
+  },
+  addKeyboardShortcuts() {
+    const indent = (delta: number) => {
+      const editor = this.editor
+      if (!editor.isEditable || ['table', 'listItem', 'taskItem', 'codeBlock'].some(type => editor.isActive(type))) return false
+      const { doc, tr, selection } = editor.state
+      doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+        if (['table', 'bulletList', 'orderedList', 'taskList'].includes(node.type.name)) return false
+        if (node.type.name !== 'paragraph' && node.type.name !== 'heading') return
+        const current = Number(node.attrs.indent ?? 0)
+        const level = Math.max(0, Math.min(8, current + delta))
+        if (level !== current) tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent: level || null })
+      })
+      if (!tr.docChanged) return false
+      editor.view.dispatch(tr.scrollIntoView())
+      return true
+    }
+    return { Tab: () => indent(1), 'Shift-Tab': () => indent(-1) }
+  },
+})
+
 const ReadOnlyGate = Extension.create({
   name: 'writingReadOnly',
   addProseMirrorPlugins() {
@@ -144,15 +197,31 @@ const ReadOnlyGate = Extension.create({
   },
 })
 
+const WritingEmDash = Extension.create({
+  name: 'writingEmDash',
+  addInputRules() {
+    // The horizontal rule also recognizes —- after the first two hyphens convert.
+    return [textInputRule({ find: /--$/, replace: '—' })]
+  },
+})
+
 export function writingExtensions(options: { topics?: () => ConceptTerm[]; placeholder?: string } = {}) {
-  return [Mark.create({name:"writingAi",inclusive:false,parseHTML(){return []},renderHTML(){return ["span",{"class":"writing-ai-words","title":"AI-written"},0]}}),savedQuote, conceptExtension(options.topics ?? (() => [])),
+  return [ParagraphIndent, Mark.create({name:"writingAi",inclusive:false,parseHTML(){return []},renderHTML(){return ["span",{"class":"writing-ai-words","title":"AI-written"},0]}}),savedQuote, conceptExtension(options.topics ?? (() => [])),
     StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, link: { openOnClick: false, autolink: false, linkOnPaste: false, defaultProtocol: 'https', isAllowedUri: (url) => safeWritingLink(url), HTMLAttributes: { tabindex: '0', target: '_blank', rel: 'noopener noreferrer' } } }),
+    WritingEmDash,
+    TaskList,
+    TaskItem.extend({
+      addInputRules() {
+        return [wrappingInputRule({ find: /^\[([ xX]?)\]$/, type: this.type,
+          getAttributes: ([, marker]) => ({ checked: marker.toLowerCase() === 'x' }) })]
+      },
+    }).configure({ nested: true }),
     TextStyleKit.configure({ lineHeight: false }),
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Highlight.configure({ multicolor: true }),
     Placeholder.configure({ placeholder: options.placeholder ?? 'Begin with a thought…', showOnlyCurrent: false }),
     TableKit.configure({ table: { resizable: true, cellMinWidth: 60, renderWrapper: true } }),
-    WritingSketch, WritingSourceLink, WritingMedia, WritingEmbed, WritingCitation, WritingTopicLink, WritingFootnote, ReadOnlyGate,
+    WritingSketch, WritingSourceLink, WritingFile, WritingMedia, WritingEmbed, WritingCitation, CrmMention, WritingTopicLink, WritingFootnote, ReadOnlyGate,
     Extension.create({ name: 'writingTopicInput', addInputRules() { return [new InputRule({ find: /\[\[([^\]\n]{1,100})\]\]$/, handler: ({ state, range, match }) => { if (state.selection.$from.parent.type.spec.code) return null; const label = String(match[1]).normalize('NFKC').trim().toLocaleLowerCase(); const topic = options.topics?.().find((entry) => [entry.label, ...(entry.aliases ?? [])].some(name => name.normalize('NFKC').trim().toLocaleLowerCase() === label)); if (!topic) return null; state.tr.replaceWith(range.from, range.to, state.schema.nodes.writingTopicLink.create({ topicId: topic.id, label: topic.label })); } })] } }),
   ]
 }

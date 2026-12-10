@@ -48,6 +48,7 @@ function groupParts(group) {
   return preview?.entityType === 'company' ? { icon: '🏢', name: 'All companies' } : { icon: '👥', name: 'All contacts' }
 }
 function saveState(value) {
+  element('company-destinations')?.replaceChildren()
   element('quick-panel').dataset.saveState = value
   element('quick-status').dataset.state = value
   if (value !== 'saved') element('quick-status').classList.remove('quiet-receipt')
@@ -170,12 +171,15 @@ element('group-picker').addEventListener('focusout', event => {
   if (event.relatedTarget && !element('group-picker').contains(event.relatedTarget) && !element('group-popover').hidden) closePicker()
 })
 
+function isProfilePage() {
+  return /(?:linkedin\.com\/(?:in|company|school)\/|instagram\.com\/|facebook\.com\/)/i.test(tab?.url || '')
+}
 async function loadPreview(person) {
   if (previewStarted && !person || !canCapture() || folkAppPage || !/^https?:\/\//.test(tab?.url || '')) return
   previewStarted = true
   try {
     const result = await send('reader-profile-preview', person ? {selectedUrl:person.url,sourceUrl:pageUrl} : {})
-    if (!result?.preview || !Array.isArray(result.groups)) return
+    if (!result?.preview || !Array.isArray(result.groups)) throw Error('Reader could not load this profile.')
     // An unpacked popup can update while Dia still has the previous worker loaded.
     if (!('existing' in result)) {
       const config = (await chrome.storage?.local?.get('pairing'))?.pairing
@@ -218,7 +222,8 @@ async function loadPreview(person) {
     captureControls()
   } catch (error) {
     if (person) throw error
-    if (!people.length && /(?:linkedin\.com\/(?:in|company|school)\/|instagram\.com\/|facebook\.com\/)/i.test(tab.url)) element('error').textContent = error.message
+    previewStarted = false
+    if (isProfilePage()) element('error').textContent = error.message
   }
 }
 function showOrganizationEditor(refresh = false) {
@@ -239,14 +244,48 @@ function showOrganizationEditor(refresh = false) {
       if (!canCapture()) throw Error('Reconnect Reader to the current workspace.')
       const config = (await chrome.storage.local.get('pairing')).pairing
       if (!config?.token) throw Error('Reconnect Reader to the current workspace.')
+      let visibleProfile
+      if (fields.action === 'enrich' && identity.entityType === 'person') {
+        const result = await send('reader-enrichment-source', { url: identity.url, name: sourceProfileName, entityType: 'person',
+          ...(selectedPerson ? { selectedUrl: selectedPerson, sourceUrl: pageUrl } : {}) })
+        if (!result?.source || organizationKey !== key) throw Error('Reopen this contact in Reader to enrich from its current profile.')
+        visibleProfile = result.source
+      }
       const response = await fetch(workspaceOrigin() + '/api/reading-capture/organization', {
         method: 'POST', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(fields.action === 'enrich' || fields.online ? 45000 : 8000),
         headers: { 'content-type':'application/json', authorization:'Bearer ' + config.token },
-        body: JSON.stringify({ ...fields, ...identity }),
+        body: JSON.stringify({ ...fields, ...identity, visibleProfile }),
       })
       const value = await response.json()
       if (!response.ok) throw Error(response.status === 405 ? 'Open the latest Worldview app to edit this organization.' : value.error || 'The organization could not be loaded.')
+      if (visibleProfile && !value.enrichment?.sources?.some(source => source.provider === 'Open profile')) {
+        throw Error('This Worldview service cannot read the open profile yet. Open the updated Mac app and retry.')
+      }
       return value
+    },
+    async searchMentions(query, cancelled) {
+      const config = (await chrome.storage.local.get('pairing')).pairing
+      if (!recordFingerprint || !config?.token) throw Error('Reconnect Worldview Reader')
+      const origin = workspaceOrigin()
+      const fetchMatches = async (route, body) => {
+        const timeout = AbortSignal.timeout(8000)
+        const response = await fetch(origin + '/api/reading-capture/' + route, {
+          method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store',
+          headers: { 'content-type': 'application/json', authorization: 'Bearer ' + config.token },
+          body: JSON.stringify(body),
+          signal: cancelled ? AbortSignal.any([cancelled, timeout]) : timeout,
+        })
+        if (!response.ok) throw Error('CRM search unavailable')
+        return response.json()
+      }
+      // Resolve exact companies through the existing CRM-only route before searching the full workspace.
+      const companyResult = await fetchMatches('organization', { ...identity, action: 'company-suggestions', query }).catch(() => null)
+      cancelled?.throwIfAborted()
+      const exact = companyResult?.suggestions?.filter(row => row.source === 'CRM' && row.id && row.name.toLowerCase() === query.toLowerCase()) ?? []
+      if (exact.length) return exact.map(row => ({ label: row.name, kind: 'Company', href: origin + '/#/people?tab=companies&company=' + encodeURIComponent(row.id) }))
+      const rows = await fetchMatches('todos-mentions', { workspaceToken: recordFingerprint, query, topicsOnly: false, crmOnly: true })
+      if (!Array.isArray(rows)) throw Error('CRM search unavailable')
+      return rows.filter(row => row.kind === 'Company' || row.kind === 'Person').map(row => ({ ...row, href: origin + '/' + row.href }))
     },
     personLink(id) {
       void openWorldview(workspaceOrigin() + '/#/people?person=' + encodeURIComponent(id))
@@ -357,7 +396,7 @@ element('open-record').addEventListener('click', event => {
 })
 element('quick-add').addEventListener('click', () => void saveSelectedGroup())
 element('update-profile').addEventListener('click', () => void saveSelectedGroup(true))
-async function saveSelectedGroup(updating = false) {
+async function saveSelectedGroup(updating = false, companyChoice) {
   if (!preview || submitting.has('quick-add') || !updating && !selectedGroup()) return
   if (!updating && existing && (!selectedGroupId || existing.groupIds.includes(selectedGroupId))) return
   submitting.add('quick-add'); closePicker(); captureControls()
@@ -366,13 +405,25 @@ async function saveSelectedGroup(updating = false) {
   saveState('working')
   status.textContent = updating ? 'Updating from profile…' : 'Saving…'
   try {
-    const { result } = await send('reader-profile-add', { url: preview.url, name: sourceProfileName, entityType: preview.entityType, groupId: group.id, ...(selectedPerson ? {selectedUrl:selectedPerson,sourceUrl:pageUrl} : {}) })
+    const { result } = await send('reader-profile-add', { url: preview.url, name: sourceProfileName, entityType: preview.entityType, groupId: group.id, ...(companyChoice ? {companyChoice} : {}), ...(selectedPerson ? {selectedUrl:selectedPerson,sourceUrl:pageUrl} : {}) })
     if (result?.queued) {
       lastQueuedGroup = group
       saveState('pending'); status.textContent = `Queued on this browser. ${result.message || 'It will sync when your local workspace is available.'}`
     } else if (result?.quickAdd?.status === 'review' && result.profileDraft?.id) {
       saveState('review'); status.textContent = result.quickAdd.message || 'Review the matching records in Worldview.'
-      await openProfileReview(result.profileDraft.id)
+      if (preview.entityType === 'company') {
+        const choices = element('company-destinations')
+        const add = (label, handler) => {
+          const button = document.createElement('button')
+          button.type = 'button'; button.textContent = label; button.onclick = handler
+          choices.append(button)
+        }
+        if (result.quickAdd.companies) {
+          for (const row of result.quickAdd.companies) add('Add to ' + row.name + (row.detail ? ' · ' + row.detail : ''), () => void saveSelectedGroup(updating, JSON.stringify([row.id, row.revision])))
+          add('Create separate company', () => void saveSelectedGroup(updating, 'new'))
+        } else add('Review capture', () => void openProfileReview(result.profileDraft.id))
+        choices.querySelector('button')?.focus()
+      } else await openProfileReview(result.profileDraft.id)
     } else if (result?.quickAdd?.status === 'saved') await confirmSave(result, group, updating)
     else throw new Error('Worldview did not confirm this CRM save.')
     await refresh().catch(() => {})
@@ -481,8 +532,8 @@ async function refresh() {
   if (!result.queued && /queued|not (?:been )?confirmed/i.test(element('profile-data-status').textContent)) element('profile-data-status').textContent = 'No captures remain queued. Open Collect profiles in People to review saved sources.'
   element('pending').replaceChildren(...(result.pending ?? []).slice(0, 20).map((entry) => { const li = document.createElement('li'), title = document.createElement('span'), remove = document.createElement('button'); title.textContent = entry.title; remove.textContent = 'Remove'; remove.setAttribute('aria-label', `Remove pending capture: ${entry.title}`); remove.addEventListener('click', async () => { if (!confirm('Remove this unsent capture? Saved library items are unchanged. You may need to save the article again before later progress can be delivered.')) return; remove.disabled = true; try { await send('reader-discard-one', { sequence: entry.sequence }); await refresh() } catch (error) { element('error').textContent = error instanceof Error ? error.message : 'The pending capture could not be removed.' } }); li.append(title, remove); return li }))
   captureControls()
-  await loadRoster()
   await loadPreview()
+  await loadRoster()
   drawRoster()
   element('no-profile').hidden = !paired || !!preview || !!people.length || folkAppPage
   element('capture-tools').hidden = !paired || folkAppPage || (!preview && !/linkedin\.com\/(in|company|school)\//i.test(tab?.url || ''))
@@ -648,11 +699,11 @@ if (readerWindow) {
   chrome.tabs.onActivated?.addListener(active => { if (active.windowId === tab?.windowId) void checkSource() })
 }
 
-try { await refresh() } catch { element('error').textContent = 'The reader could not initialize. Reload this unpacked extension.' }
+try { await refresh() } catch (error) { element('error').textContent = error instanceof Error ? error.message : 'The reader could not initialize.' }
 
 element('mode-person').onclick = async () => {
   showTool('person')
-  if (!preview && people.length) { element('visible-rows').querySelector('button')?.focus(); return }
+  if (!preview && people.length && !isProfilePage()) { element('visible-rows').querySelector('button')?.focus(); return }
   if (preview) focusProfileAction()
   else if (!paired) element('connect').focus()
   else {

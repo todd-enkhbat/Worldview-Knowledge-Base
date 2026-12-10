@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Worldview Reader</title>
   <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="action-menu.css">
   <link rel="stylesheet" href="contact-ui.css">
   <link rel="stylesheet" href="todo-ui.css">
+  <link rel="stylesheet" href="rich-text.css">
 </head>
 <body>
   <header class="workspace">
@@ -35,7 +37,7 @@
 
     <section id="no-profile" hidden>
       <h1>No profile on this page</h1>
-      <p>Open a person’s profile, a LinkedIn organization page, or a company website.</p>
+      <p>Open a personal website, a bio or social profile, or a company website.</p>
       <button id="browse-people" type="button">Open my contacts <span aria-hidden="true">↗</span></button>
     </section>
     <button type="button" id="return-people" hidden>‹ People on this page</button>
@@ -69,6 +71,7 @@
         <a id="log-interaction" hidden>Log interaction</a>
       </div>
       <p id="quick-status" role="status"></p>
+      <div id="company-destinations"></div>
       <div id="organization-editor" hidden></div>
       <details id="company-preview" class="tool-section" hidden>
         <summary>Organization details</summary>
@@ -76,6 +79,7 @@
       </details>
     </section>
 
+    <p id="error" role="alert"></p>
     <section id="visible-people" class="wv-people" hidden><h2>People on this page</h2><ul id="visible-rows"></ul></section>
     <section id="folk-panel" class="tool-section" hidden>
       <button id="folk-photos" class="primary" disabled>Capture visible Folk photos</button>
@@ -90,7 +94,6 @@
       <p id="folk-search-photo-status" role="status"></p>
     </section>
     <p id="notice" role="status"></p>
-    <p id="error" role="alert"></p>
 
     <details id="more-tools">
       <summary>More tools</summary>

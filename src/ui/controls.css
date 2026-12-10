@@ -1,0 +1,41 @@
+/* Shared compact actions. Content carries the hierarchy; overflow carries destructive choices. */
+.crm-person-cell-actions{display:flex;align-items:center;gap:4px;min-width:0;width:100%;height:100%}
+.crm-person-cell-actions>.crm-person-cell{flex:1;min-width:0}
+.crm-person-cell-actions>.crm-delete-control{flex:none}
+.crm-delete-control{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;line-height:1.4}
+.crm-delete-control>[role=status]{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px}
+.crm-delete-control>[role=status] button{min-height:24px;padding:2px 5px;font-size:12px}
+.crm-affiliation-box-row{display:flex;align-items:center;gap:6px;min-height:44px}
+.crm-affiliation-box-row>.crm-affiliation-box-link{flex:1;min-width:0}
+.crm-entity-inspector>header{display:flex;align-items:center;gap:6px}
+.crm-entity-inspector>header>strong{flex:1;min-width:0}
+.crm-person-heading>.crm-delete-control{flex:none;margin-left:0}
+.crm-heading-actions,.writing-studio-actions{gap:8px;align-items:center}
+.crm-heading-actions .crm-button,.writing-studio-actions>.knowledge-button,.writing-studio-actions .writing-export-menu>summary{min-height:32px;padding:5px 10px;border-radius:6px;line-height:1.4}
+.writing-file-entry>.wv-action-trigger,.hierarchy-tree-row>.wv-action-trigger{flex:none;margin-inline-end:4px}
+.crm-career-actions>.wv-action-trigger{flex:none}
+@media(hover:hover) and (pointer:fine){.crm-person-cell-actions .wv-action-trigger{opacity:.4}.crm-person-cell-actions:hover .wv-action-trigger,.crm-person-cell-actions:focus-within .wv-action-trigger{opacity:1}}
+button.wv-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:36px;
+  padding:6px 12px;
+  border:1px solid var(--kb-line);
+  border-radius:6px;
+  background:var(--kb-bg);
+  color:var(--kb-text);
+  font:inherit;
+  cursor:pointer;
+}
+button.wv-button[data-variant=primary] { background:var(--crm-accent,var(--kb-text)); color:var(--kb-bg); border-color:transparent; }
+button.wv-button[data-variant=quiet] { background:transparent; border-color:transparent; }
+button.wv-button[data-icon-only] { width:32px; min-height:32px; padding:0; }
+button.wv-button:enabled:hover { background:var(--kb-hover); color:var(--kb-text); }
+button.wv-button:enabled:active { filter:brightness(.9); }
+button.wv-button:disabled { opacity:.5; cursor:default; }
+@media (pointer:coarse) {
+  button.wv-button { min-height:44px; }
+  button.wv-button[data-icon-only] { width:44px; min-height:44px; }
+}

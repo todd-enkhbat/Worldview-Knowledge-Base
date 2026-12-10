@@ -44,6 +44,6 @@ it('keeps an incomplete URL draft in its labeled field while preserving all othe
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'https://'); input.dispatchEvent(new Event('input', { bubbles: true })) })
   expect(input.value).toBe('https://')
   expect(changed).toHaveBeenLastCalledWith(['https://', 'https://x.com/secondary', 'original:retained'])
-  const additional = host.querySelector<HTMLTextAreaElement>('[aria-label="Additional profile URLs"]')!
+  const additional = host.querySelector<HTMLInputElement>('[aria-label="Website or profile 1"]')!
   expect(additional.value).toBe('original:retained')
 })

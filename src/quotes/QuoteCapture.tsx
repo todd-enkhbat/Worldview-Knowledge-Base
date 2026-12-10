@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ShelfBook } from '../bookshelf/types.ts'
-import { isRepoReady } from '../data/repo.ts'
+import { getStore, getWorldGeneration, isRepoReady } from '../data/repo.ts'
+import { resolveArticleLink } from '../bookshelf/store.ts'
+import { articleIdentity } from '../reading/articleIdentity.ts'
 import { CaretRight, Quotes } from '@phosphor-icons/react'
 import { QuoteSourcePicker, editionLabel } from './QuoteSourcePicker.tsx'
 import { ReadingDialog } from '../reading/ReadingDialog.tsx'
@@ -36,6 +38,7 @@ export function QuoteCapture({ selection, origin, initialSource, anchor, existin
     edition: initialSource?.edition || '', locator: initialSource?.locator || '',
   }))
   const [manual, setManual] = useState(!!existing && !initialSource?.bookId && !initialSource?.sourceId)
+  const [articleUrl, setArticleUrl] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const alive = useRef(true), submitting = useRef(false), initialized = useRef(false)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
@@ -65,6 +68,7 @@ export function QuoteCapture({ selection, origin, initialSource, anchor, existin
   }, [books, loaded, corpus, existing, initialSource, origin.kind, origin.id])
 
   const selectSource = (book?: ShelfBook, retainedId?: string) => {
+    setArticleUrl('')
     const sourceId = book?.sourceId || retainedId
     if (book ? ref.bookId === book.id : !ref.bookId && ref.sourceId === sourceId) return
     const chosen = sources.find(s => s.id === sourceId)
@@ -76,25 +80,39 @@ export function QuoteCapture({ selection, origin, initialSource, anchor, existin
   }
   const position = initialSource?.sourceId === ref.sourceId && initialSource?.versionId === ref.versionId && text === selection ? anchor : undefined
   const selected = !!(ref.bookId || ref.sourceId)
-  const pendingArticle = ref.kind === 'article' && !selected && !ref.title.trim() && !ref.url?.trim()
-  const hasReference = !!(ref.title.trim() || ref.url?.trim() || pendingArticle)
-  const check = text.trim() && loaded && hasReference ? verifyQuote(text, ref, corpus, 0, position) : null
-  function choosePendingArticle() { setManual(false); setRef({ ...blankSource, kind: 'article', referenceStatus: 'pending' }) }
+  let pastedUrl = ''
+  if (articleUrl.trim()) {
+    try { const { url } = articleIdentity(articleUrl.trim()); if (url.length <= 2000) pastedUrl = url } catch { /* Show the validation message beside the field. */ }
+  }
+  const pendingArticle = !articleUrl.trim() && ref.kind === 'article' && !selected && !ref.title.trim() && !ref.url?.trim()
+  const hasReference = articleUrl.trim() ? !!pastedUrl : !!(ref.title.trim() || ref.url?.trim() || pendingArticle)
+  const check = text.trim() && loaded && hasReference && !pastedUrl ? verifyQuote(text, ref, corpus, 0, position) : null
+  function choosePendingArticle() { setArticleUrl(''); setManual(false); setRef({ ...blankSource, kind: 'article', referenceStatus: 'pending' }) }
   const change = (field: 'title' | 'author' | 'edition' | 'locator' | 'url', value: string) => setRef(old => ({ ...old, [field]: value }))
   const manualTitle = useRef<HTMLInputElement>(null)
   useEffect(() => { if (manual && !existing) manualTitle.current?.focus() }, [manual, existing])
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (submitting.current || !scope) return
+    if (submitting.current || !scope || !hasReference) return
     submitting.current = true; setBusy(true); setError('')
     try {
-      const url = ref.url?.trim() || (/^https?:\/\//i.test(ref.title.trim()) ? ref.title.trim() : undefined)
+      let reference = ref
+      if (pastedUrl) {
+        if (!isRepoReady() || scope.store !== getStore() || scope.generation !== getWorldGeneration()) throw new Error('The workspace changed. Reopen the quotation before saving.')
+        const article = await resolveArticleLink(pastedUrl)
+        reference = article.book ? bookReference(article.book) : {
+          ...blankSource, kind: 'article', title: article.source.title, author: versionAuthor(article.version),
+          sourceId: article.source.id, versionId: article.version.id,
+        }
+        reference = { ...reference, url: pastedUrl, locator: ref.locator }
+      }
+      const url = reference.url?.trim() || (/^https?:\/\//i.test(reference.title.trim()) ? reference.title.trim() : undefined)
       const citation: QuoteSource = {
-        ...ref, title: ref.title.trim() || url || '', url, kind: ref.kind || (url ? 'article' : undefined),
+        ...reference, title: reference.title.trim() || url || '', url, kind: reference.kind || (url ? 'article' : undefined),
         referenceStatus: pendingArticle ? 'pending' : 'identified',
       }
-      await saveQuote(scope, id, existing ? 'amended' : 'captured', { text, origin, source: citation, anchor: position }, existing?.history.length)
+      await saveQuote(scope, id, existing ? 'amended' : 'captured', { text, origin, source: citation, anchor: pastedUrl ? undefined : position }, existing?.history.length)
       if (alive.current) {
         onSaved?.(id, text)
         onClose()
@@ -118,10 +136,13 @@ export function QuoteCapture({ selection, origin, initialSource, anchor, existin
           {origin.kind === 'writing' && <small>From {origin.title}{origin.authorship === 'ai' ? ' · AI-generated draft text' : origin.authorship === 'human' ? ' · Your draft text' : origin.authorship === 'mixed' ? ' · Mixed draft authorship' : ''}</small>}
         </div>
         <QuoteSourcePicker books={books} corpus={corpus} reference={ref} onChoose={selectSource} onPendingArticle={choosePendingArticle}
+          articleUrl={articleUrl} invalidArticleUrl={!!articleUrl.trim() && !pastedUrl} onArticleUrl={value => { setArticleUrl(value); setManual(false); setError('') }}
           onCategory={article => {
+            if (!article) setArticleUrl('')
             if (article && ref.kind !== 'article') choosePendingArticle()
             else if (!article && pendingArticle) { setManual(false); setRef({ ...blankSource }) }
           }} onManual={article => {
+          setArticleUrl('')
           if (!manual) { setRef({ ...blankSource, kind: article ? 'article' : undefined }); setManual(true) }
           else manualTitle.current?.focus()
         }} />
@@ -149,7 +170,7 @@ export function QuoteCapture({ selection, origin, initialSource, anchor, existin
       <footer className="quote-capture-footer">
         <div className="quote-capture-status" role={error || loadError ? 'alert' : 'status'}>
           {error || loadError ? error || loadError : <>
-            <strong>{ref.title || ref.url || (pendingArticle ? 'Article · reference pending' : loaded ? 'Choose a source' : 'Opening sources…')}</strong>
+            <strong>{pastedUrl || ref.title || ref.url || (pendingArticle ? 'Article · reference pending' : loaded ? 'Choose a source' : 'Opening sources…')}</strong>
             {check && <span>{verificationLabel[check.status]}{check.status === 'exact' && ` · Characters ${check.start! + 1}–${check.end}`}{check.status === 'multiple' && ' · Select the occurrence in Reader.'}</span>}
           </>}
         </div>

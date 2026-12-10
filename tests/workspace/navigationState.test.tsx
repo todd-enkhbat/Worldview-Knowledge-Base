@@ -161,7 +161,7 @@ describe('workspace navigation and local capture', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
-  it('retains a newer draft typed while an earlier thought is saving', async () => {
+  it.each(['append', 'replace'])('retains a newer draft after an %s edit during a pending save', async (edit) => {
     await render('today')
     const textarea = host.querySelector<HTMLTextAreaElement>('#knowledge-thought')!
     const release = deferred()
@@ -173,12 +173,13 @@ describe('workspace navigation and local capture', () => {
       act(() => saveButton().click())
       await until(() => entered)
       expect(saveButton().disabled).toBe(true)
-      type(textarea, 'A newer thought I started while waiting.')
+      const newer = edit === 'append' ? textarea.value + '\nAnother line while waiting.' : 'A newer thought I started while waiting.'
+      type(textarea, newer)
       await act(async () => release.resolve())
       await until(() => saveButton().textContent?.includes('Save thought') === true)
       expect(await store.listNodes()).toHaveLength(1)
       expect([...useWorld.getState().nodes.values()][0].contentMd).toBe('The first thought is being saved.')
-      expect(textarea.value).toBe('A newer thought I started while waiting.')
+      expect(textarea.value).toBe(newer)
       expect(useWorkspace.getState().draft).toBe(textarea.value)
       expect(fetcher).not.toHaveBeenCalled()
     } finally { release.resolve() }
@@ -245,16 +246,41 @@ describe('workspace navigation and local capture', () => {
     expect(host.querySelector('.knowledge-reader')?.textContent).toContain('earlier retained source version')
   })
 
-  it('routes a capture intent from Library and focuses the visible Today composer', async () => {
+  it('keeps the Library filter, route and invoker when capturing in context', async () => {
     await render('library')
     const filter = host.querySelector<HTMLInputElement>('#library-filter')!
+    type(filter, 'retained query')
+    const route = location.hash
     act(() => { filter.focus(); window.dispatchEvent(new CustomEvent('worldview:capture')) })
-    expect(location.hash).toBe('#/today')
+    const panel = host.querySelector<HTMLElement>('.knowledge-companion')!
+    await until(() => document.activeElement === panel.querySelector('textarea'))
+    expect(location.hash).toBe(route)
+    key(panel.querySelector('textarea')!, 'Escape')
+    expect(document.activeElement).toBe(filter)
+    expect(filter.value).toBe('retained query')
+  })
+
+  it('focuses the existing Today editor without resetting its selection or either draft', async () => {
     await render('today')
     const textarea = host.querySelector<HTMLTextAreaElement>('#knowledge-thought')!
-    await until(() => document.activeElement === textarea)
-    expect(textarea.closest<HTMLElement>('[data-section="today"]')?.style.display).not.toBe('none')
-    expect(host.querySelector('[data-section="library"]')?.getAttribute('style')).toContain('display: none')
+    type(textarea, 'A Today draft')
+    await act(async () => useWorkspace.setState({ quickCaptureDraft: 'Another independently saved draft' }))
+    for (const [start, end] of [[2, 7], [7, 7]]) {
+      textarea.setSelectionRange(start, end)
+      act(() => byLabel('Open quick capture').click())
+      key(window, 'N', { metaKey: true, shiftKey: true })
+      key(window, 'N', { metaKey: true, shiftKey: true })
+      expect(document.activeElement).toBe(textarea)
+      expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([start, end])
+    }
+    expect(host.querySelector('.knowledge-companion')).toBeNull()
+    const resume = [...host.querySelectorAll('button')].find(b => b.textContent === 'Resume panel draft')!
+    act(() => resume.click())
+    expect(host.querySelector<HTMLTextAreaElement>('.knowledge-companion textarea')?.value).toBe('Another independently saved draft')
+    expect(textarea.closest('[hidden]')).not.toBeNull()
+    key(host.querySelector('.knowledge-companion textarea')!, 'Escape')
+    expect(textarea.value).toBe('A Today draft')
+    expect(document.activeElement).toBe(resume)
   })
 
   it('remembers sidebar and appearance on this device without changing the portable world', async () => {
@@ -304,7 +330,7 @@ describe('workspace navigation and local capture', () => {
     act(() => byLabel('Open quick capture').click())
     await until(() => host.querySelector('section[aria-label="Quick capture"]') !== null && useChat.getState().cloudAi === 'disabled')
     const capture = host.querySelector('section[aria-label="Quick capture"]')!
-    expect(capture.textContent).toContain('Save to world')
+    expect(capture.textContent).toContain('Save thought')
     expect(capture.textContent).toContain('Cloud AI off')
     expect(capture.querySelector('[aria-label="Send to AI"]')).toBeNull()
     expect(capture.textContent).not.toContain('Find connections')

@@ -10,6 +10,9 @@ import { ArticleCapture } from '../../server/articleCapture.ts'
 import { openWorldDb, type WorldDb } from '../../server/worldDb.ts'
 import type { CrmProfileCaptureDraft } from '../../src/crm/profileCaptureTypes.ts'
 import { PORTABLE_WORLD_KEYS } from '../../src/data/worldSnapshot.ts'
+import { createRequire } from 'node:module'
+import { randomUUID } from 'node:crypto'
+import { extractProfile } from '../../extensions/worldview-reader/extract.js'
 
 let db: WorldDb
 beforeEach(() => { db = openWorldDb(':memory:'); db.putSettings({ T0: 0, yPerYear: 12, stepsPerYear: 600, physicsSeed: 42, qualityTier: 'auto', firstRunComplete: true, lastBackupAt: null, autoBackupEnabled: false, createdAt: 1, schemaVersion: 1 }) })
@@ -17,6 +20,27 @@ afterEach(() => db.close())
 type StageInput = Record<string, unknown> & { requestId: string; current: () => void }
 const origin = `chrome-extension://${'a'.repeat(32)}`
 const input = { saveProfileData: true as const, sequence: 1, url: 'https://example.org/ada', title: 'Ada Example', text: 'Ada Example\nEducation\nExample University', profile: { entityType: 'person', name: 'Ada Example' } }
+
+it('enriches a saved contact via the paired Reader endpoint using the employer beside the headline', async () => {
+  const { JSDOM } = createRequire(import.meta.url)('jsdom')
+  const url = 'https://www.linkedin.com/in/ada-example/'
+  const page = new JSDOM('<title>Ada Example | LinkedIn</title><main><section><h1>Ada Example</h1><p class="text-body-medium">Astrophysicist</p><a href="overlay/contact-info/">Contact info</a><button><img alt="">Example Labs + 1 more</button></section></main>', { url })
+  const blobDir = await mkdtemp(join(tmpdir(), 'wv-paired-enrich-'))
+  try {
+    db.crm.command({requestId:'saved-contact',operation:'create',collection:'people',record:{id:'ada',fullName:'Ada Example',urls:[url],jobTitle:'My saved title'}})
+    db.crm.command({requestId:'saved-employer',operation:'create',collection:'companies',record:{id:'lab',name:'Example Labs'}})
+    const service = new ArticleCapture({ db, blobDir })
+    const paired = service.pair({ origin })
+    const request = { action:'enrich', id:'ada', entityType:'person', url, workspace:db.crm.workspaceFingerprint(), requestId:randomUUID(), visibleProfile:extractProfile(page.window.document) }
+    expect(await service.organization(request,origin,paired.token)).toMatchObject({
+      record: { id:'ada', jobTitle:'My saved title' },
+      connections: [expect.objectContaining({ id:'lab', name:'Example Labs' })],
+      enrichment: { status:'updated', message:expect.stringContaining('Example Labs'), sources:expect.arrayContaining([expect.objectContaining({provider:'Open profile',url})]) },
+    })
+    expect(await service.organization({...request,requestId:randomUUID()},origin,paired.token)).toMatchObject({ enrichment:{status:'unchanged'} })
+    expect(db.crm.rows('companies')).toHaveLength(1)
+  } finally { page.window.close(); await rm(blobDir,{recursive:true,force:true}) }
+})
 const draft: CrmProfileCaptureDraft = { id: 'capture-ada', draftId: 'capture-ada', revision: 1, status: 'pending', profile: { entityType: 'person', name: 'Ada Example', headline: '', description: '', location: '', industry: '', emails: [], phones: [], urls: [input.url], affiliations: [], images: [] }, source: { url: input.url, title: input.title, text: input.text, originalAssetId: `crm-file-${'a'.repeat(64)}`, capturedAt: 1, contentHash: 'b'.repeat(64), captureMethod: 'browser-extension' }, matches: [], targetId: null, reviewUrl: '/#/people?capture=capture-ada', cloudAiUsed: false }
 
 it('stages explicit profile data privately and replays a confirmed receipt across worker restarts', async () => {
@@ -94,4 +118,31 @@ it('records a source-bound successful application submission with the observed t
   expect(()=>service.applicationSubmitted({...payload,form:{...payload.form,submitted:false}},origin,paired.token)).toThrow()
   expect(service.applicationSubmitted(payload,origin,paired.token)).toMatchObject({id,appliedAt:now})
   expect(decodeStudy(db.getKv(STUDY_KEY)).applications[0]).toMatchObject({deadline:'11/25',appliedAt:now,revisions:[expect.anything(),expect.objectContaining({step:'Submission confirmation',submitted:true,answers:[{question:'Why apply?',answer:'The exact final answer.'}]})]})
+})
+
+it('recognizes an imported company link and attaches the capture to the original company', async () => {
+  const blobDir = await mkdtemp(join(tmpdir(), 'wv-company-capture-'))
+  try {
+    const store = db.crm
+    const capture = new CrmProfileCapture({ db, store, blobDir })
+    const service = new ArticleCapture({ db, blobDir, saveProfileData: input => capture.stage(input, { authorize: input.current }),
+      quickAddProfile: (draft, key, group, guard, choice) => quickAddProfile({ capture, store, media: null }, draft, key, group, guard, undefined, choice) })
+    const paired = service.pair({ origin })
+    const url = 'https://www.linkedin.com/company/northwood-space/'
+    store.command({ requestId: 'existing', operation: 'create', collection: 'companies', record: {
+      id: 'northwood', name: 'Northwood', urls: ['linkedin.com/company/northwood-space'], description: 'My description',
+    } })
+    const params = { ...input, url, quickAdd: true, profile: { entityType: 'company', name: 'Northwood', description: 'From capture', location: 'California', urls: [url] } }
+    expect(service.profileGroups('company', origin, paired.token, url).existing?.recordId).toBe('northwood')
+    const saved = await service.capture(params, origin, paired.token)
+    expect(saved.quickAdd).toMatchObject({ status: 'saved', recordId: 'northwood' })
+    expect(store.get('companies', 'northwood')).toMatchObject({ location: 'California', description: 'My description' })
+    const other = { ...params, sequence: 2, url: 'https://northwood.example.org/', profile: { ...params.profile, urls: ['https://northwood.example.org/'] } }
+    const review = await service.capture(other, origin, paired.token)
+    const [option] = review.quickAdd!.companies!
+    expect(option.id).toBe('northwood')
+    expect((await service.capture({ ...other, sequence: 3, companyChoice: JSON.stringify([option.id, option.revision]) }, origin, paired.token)).quickAdd)
+      .toMatchObject({ status: 'saved', recordId: 'northwood' })
+    expect(store.rows('companies')).toHaveLength(1)
+  } finally { await rm(blobDir, { recursive: true, force: true }) }
 })

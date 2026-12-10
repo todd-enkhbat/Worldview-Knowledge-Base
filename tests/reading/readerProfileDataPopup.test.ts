@@ -7,13 +7,14 @@ import { expect, it, vi } from 'vitest'
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as { JSDOM: new (html: string, options?: { url?: string }) => { window: { document: Document; close(): void } } }
 
 interface PreviewOverrides { entityType?: 'person' | 'company'; name?: string; headline?: string; role?: string; current?: string[]; schools?: string[]; location?: string; photoUrl?: string }
-async function popup(existing = true, queued = false, canAdd = false, prefs: Record<string, string> = {}, overrides: PreviewOverrides = {}, experienceNotice = '', savedRecord?: {recordId: string; groupIds: string[]}) {
+async function popup(existing = true, queued = false, canAdd = false, prefs: Record<string, string> = {}, overrides: PreviewOverrides = {}, experienceNotice = '', savedRecord?: {recordId: string; groupIds: string[]}, nameMatch = false) {
   const page = new JSDOM(readFileSync('extensions/worldview-reader/popup.html', 'utf8')), doc = page.window.document
   let pending = queued
   const retry = vi.fn(async () => ({ ok: true, result: { sourceId: 'later-article', versionId: 'article-version' } }))
-  const send = vi.fn(async (message: { type: string }) => {
+  const send = vi.fn(async (message: { type: string; companyChoice?: string }) => {
     if (message.type === 'reader-status') return { paired: true, tracked: {}, folkTracked: {}, pending: [], queued: pending ? 1 : 0 }
     if (canAdd && message.type === 'reader-profile-preview') return { ok: true, existing: savedRecord, preview: { name: 'Ada Example', entityType: 'person', url: 'https://www.linkedin.com/in/ada-example/', headline: 'Founder at Acme', role: 'Founder', current: ['Acme'], schools: ['Columbia University'], location: 'Cambridge', ...overrides }, groups: [{ id: 'founders', name: '💼 Founders' }, { id: 'school', name: '🦁 Columbia', emoji: '🦁' }] }
+    if (nameMatch && message.type === 'reader-profile-add' && !message.companyChoice) return { ok: true, result: { profileDraft: { id: 'capture-company' }, quickAdd: { status: 'review', companies: [{ id: 'old', revision: 1, name: 'Northwood', detail: 'northwoodspace.io' }] } } }
     if (canAdd && message.type === 'reader-profile-add') return queued ? { ok: true, result: { queued: true } } : { ok: true, result: { quickAdd: { status: 'saved', recordId: 'ada' }, experienceNotice } }
     if (message.type === 'reader-retry') { const result = await retry(); pending = false; return result }
     return { ok: true, result: queued ? { queued: true } : { profileDraft: { id: 'capture-ada', profile: { name: 'Ada Example' } }, reviewUrl: 'https://untrusted.example/' } }
@@ -185,4 +186,20 @@ it('updates an existing contact from the visible profile without selecting a new
   expect(f.doc.getElementById('membership-summary')!.textContent).toContain('Columbia')
   expect(f.tabs.update).not.toHaveBeenCalled()
   f.page.window.close()
+})
+
+it('lets a same-name company be selected inside the popup', async () => {
+  const f = await popup(true, false, true, {}, { entityType: 'company', name: 'Northwood' }, '', undefined, true)
+  try {
+    f.doc.getElementById('quick-add')!.click()
+    await settle()
+    const button = f.doc.querySelector<HTMLButtonElement>('#company-destinations button')!
+    expect(button.textContent).toContain('Add to Northwood · northwoodspace.io')
+    button.click()
+    await settle()
+    expect(f.send).toHaveBeenCalledWith(expect.objectContaining({ companyChoice: JSON.stringify(['old', 1]) }))
+    expect(f.doc.getElementById('quick-panel')!.dataset.saveState).toBe('saved')
+    expect(f.tabs.update).not.toHaveBeenCalled()
+    expect(f.tabs.create).not.toHaveBeenCalled()
+  } finally { f.page.window.close() }
 })

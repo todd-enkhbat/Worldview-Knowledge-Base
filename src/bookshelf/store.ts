@@ -5,6 +5,7 @@ import { bookValue, createShelfBook, decodeBookshelf, emptyBookshelf, validateSh
 import { BOOKSHELF_KV, type BookAttribution, type BookPatch, type BookRevision, type BookshelfImport, type BookshelfSnapshot, type CreateBookInput, type ShelfBook } from './types.ts'
 import type { KnowledgeSnapshot } from '../knowledge/types.ts'
 import { decodeReading } from '../reading/model.ts'
+import { articleIdentity } from '../reading/articleIdentity.ts'
 import { safeBookUrl } from './model.ts'
 import { authorNameKey, editionIsbn } from './catalog.ts'
 export * from './types.ts'
@@ -104,6 +105,38 @@ export function createBook(input: CreateBookInput): Promise<ShelfBook> {
     return book
   })
 }
+/** Resolve a pasted citation against current workspace data before adding a link-only article. */
+export function resolveArticleLink(value: string) {
+  const { canonicalUrl } = articleIdentity(value)
+  const matches = (candidate: unknown) => {
+    if (typeof candidate !== 'string' || !candidate) return false
+    try { return articleIdentity(candidate).canonicalUrl === canonicalUrl } catch { return false }
+  }
+  return mutate(async (snapshot, scope) => {
+    const corpus = await scope.store.getKv<KnowledgeSnapshot>('knowledge.v1')
+    if (!current(scope)) throw changed()
+    const sources = new Map(corpus?.sources.filter(source => !source.deleted && !source.excluded).map(source => [source.id, source]))
+    const versions = new Map(corpus?.versions.map(version => [version.id, version]))
+    const articles = snapshot.books.filter(book => book.kind === 'article' && !book.archivedAt)
+    const saved = articles.find(book => matches(book.url) && book.sourceId && sources.has(book.sourceId))
+    if (saved) return { book: saved }
+    for (const source of sources.values()) {
+      const version = versions.get(source.currentVersionId)
+      const metadata = version?.metadata
+      if (version && metadata?.format === 'article' && [metadata.canonicalUrl, metadata.url, metadata.sourceUrl].some(matches)) {
+        const book = articles.find(article => article.sourceId === source.id && article.sourceVersionId === version.id)
+        return book ? { book } : { source, version }
+      }
+    }
+    const existing = articles.find(book => matches(book.url))
+    if (existing) return { book: existing }
+    const book = createShelfBook({ kind: 'article', format: 'digital', title: canonicalUrl.slice(0, 500), url: canonicalUrl })
+    snapshot.books.push(book)
+    retain(snapshot, book, 'created', 'Added from a quote reference')
+    return { book }
+  })
+}
+
 /** Link retained evidence once, leaving its original bytes, annotations, and topics authoritative. */
 export function createBookFromSource(sourceId: string, kind?: ShelfBook['kind']): Promise<ShelfBook> {
   return mutate(async (snapshot, scope) => {

@@ -240,13 +240,19 @@ export function extractProfile(doc = document, reportError = false) {
   if (linkedIn && !personPage && !companyPage) throw new Error('Open a person’s main LinkedIn profile or a company page before saving profile data.')
   if (linkedIn && main === doc.body) throw new Error('Reader could not find LinkedIn’s primary profile content. Wait for the main profile to load, then try again. Messaging and unrelated page areas are not captured.')
   const titleSubject = personPage && /\|\s*LinkedIn\s*$/i.test(doc.title) ? clean(doc.title.replace(/^\(\d+\)\s*/, '').replace(/\s*\|\s*LinkedIn\s*$/i, '')).slice(0, 200) : ''
+  const titleMatchesPerson = value => {
+    if (!titleSubject) return false
+    const visibleName = clean(value).replace(/\s*[·•]\s*(?:1st|2nd|3rd\+?).*$/i, '')
+    return nameKey(visibleName) === nameKey(titleSubject) ||
+      nameKey(visibleName.replace(/\s+\([^()]+\)(?=\s|$)/g, '')) === nameKey(titleSubject)
+  }
   let heading = [...main.querySelectorAll('h1,[role="heading"][aria-level="1"]')].find(shown), headingName = clean(textOf(heading)).slice(0, 200), subjectHeader = null, titleContactMatches = 0
   if (personPage && !headingName) {
     const verification = /\s+View\s+.+?[’']s\s+verifications?\s*$/i, anchors = [...main.querySelectorAll('a[href]')].filter(shown)
     const contacts = anchors.filter(anchor => { const href = url(anchor.getAttribute('href')); if (!href || !['contact info', 'contact information'].includes(nameKey(textOf(anchor) || anchor.getAttribute('aria-label')))) return false; const target = new URL(href); return target.origin === page.origin && target.pathname.replace(/\/$/, '') === `${page.pathname.replace(/\/$/, '')}/overlay/contact-info` })
     const candidates = anchors.flatMap(anchor => {
       const href = url(anchor.getAttribute('href')); if (!href) return []
-      const label = clean(textOf(anchor) || anchor.getAttribute('aria-label')), primaryHeader = anchor.closest('header,[role="banner"],.pv-top-card'), titleAgreement = !!titleSubject && nameKey(label) === nameKey(titleSubject)
+      const label = clean(textOf(anchor) || anchor.getAttribute('aria-label')), primaryHeader = anchor.closest('header,[role="banner"],.pv-top-card'), titleAgreement = titleMatchesPerson(label)
       let boundHeader = canonical(href) === canonical(page.href) && (primaryHeader || verification.test(label)) ? primaryHeader || anchor.parentElement : null
       let contactBound = false
       if (!boundHeader && (verification.test(label) || titleAgreement)) for (let part = anchor.parentElement, depth = 0; part && part !== main && depth < 8; part = part.parentElement, depth++) {
@@ -274,10 +280,10 @@ export function extractProfile(doc = document, reportError = false) {
     const candidates = []
     for (const contact of contacts) for (let scope = contact.parentElement, depth = 0; scope && scope !== main && depth < 7; scope = scope.parentElement, depth++) {
       if ([...scope.querySelectorAll('h2,h3,[role="heading"]')].some(node => shown(node) && ['activity','experience','education','more profiles for you','people also viewed'].includes(nameKey(textOf(node))))) break
-      const names = [...scope.querySelectorAll('h1,h2,h3,[role="heading"],p,span')].filter(node => shown(node) && nameKey(textOf(node).replace(/\s*[·•]\s*(?:1st|2nd|3rd\+?).*$/i, '')) === nameKey(titleSubject))
+      const names = [...scope.querySelectorAll('h1,h2,h3,[role="heading"],p,span')].filter(node => shown(node) && titleMatchesPerson(textOf(node)))
       if (names.length) { candidates.push({ node: names[0], scope }); break }
     }
-    if (candidates.length === 1) { heading = candidates[0].node; headingName = titleSubject; subjectHeader = candidates[0].scope }
+    if (candidates.length === 1) { heading = candidates[0].node; headingName = clean(textOf(heading)).replace(/\s*[·•]\s*(?:1st|2nd|3rd\+?).*$/i, '').slice(0, 200); subjectHeader = candidates[0].scope }
   }
   const companyHero = '.org-top-card,.org-top-card-primary-content,[data-view-name="organization-top-card"],[data-view-name="organization-header"],header,[role="banner"]'
   const organizationRecommendations = /^(?:more pages to follow|recommended (?:pages|companies)|similar (?:companies|pages|organizations)|people also (?:viewed|follow)|affiliated pages|pages people also viewed|people you may know)$/i
@@ -321,29 +327,64 @@ export function extractProfile(doc = document, reportError = false) {
     }
     if (!headingName) throw new Error('Reader couldn’t confirm the organization. Open its LinkedIn Overview or About page and keep the organization name visible.')
   }
-  // Keep these rules in sync with the URL collector. The browser runs this function in isolation.
+  // Reader runs this extractor in isolation and can use the rendered faculty layout.
   function facultyDegree(raw) {
     const excerpt = raw.trim().replace(/\s+/g, ' ')
-    if (excerpt.length > 1000 || /\b(?:postdoc(?:toral)?|candidate|expected|in progress|fellowship)\b/i.test(excerpt) || !/^(?:Ph\.?D\b|D\.?Phil\b|[BM]\.?\s?(?:S(?:c)?|A|Eng|Tech)\b|Bachelor\b|Master\b|Doctorate\b|Diploma\b)/i.test(excerpt)) return null
+    if (excerpt.length > 1000 || /\b(?:postdoc(?:toral)?|candidate|expected|in progress|fellowship)\b/i.test(excerpt) || !/^(?:Ph\.?D\b|Dr\.\s+[\p{L}.]+|D\.?Phil\b|[BM]\.?\s?(?:S(?:c)?|A|Eng|Tech)\b|Bachelor\b|Master\b|Doctorate\b|Diploma\b)/iu.test(excerpt)) return null
     const item = excerpt.match(/^([^,;]{1,100}?)\s+((?:19|20)\d{2})\s+in\s+([^,;]{2,300}),\s*(.{2,300})$/i)
     const csv = !item && excerpt.match(/^([^,;]{1,100}),\s*([^,;]{2,300}),\s*([^,;]{2,300}),\s*((?:19|20)\d{2})\.?$/)
-    if (!item && !csv) return null
-    const [, degree, year, field, school] = item || [csv[0], csv[1], csv[4], csv[2], csv[3]]
+    const parenthesized = excerpt.match(/^([^,;]{1,100}),\s*([^,;]{2,300}),\s*(.{2,300}?)\s+\(((?:19|20)\d{2})\)\.?$/)
+    const columns = csv || parenthesized
+    if (!item && !columns) return null
+    const [, degree, year, field, school] = item || [columns[0], columns[1], columns[4], columns[2], columns[3]]
     const institute = school.match(/^(.+?\b(?:Institute|Department|School|College)\b.*?)\s+at\s+(?:the\s+)?(University\s+of\s+.+)$/i)
     return { kind: 'education', degree: degree.trim(), field: field.trim(), endDate: year, organization: (institute?.[2] || school).trim(), ...(institute ? { description: institute[1] } : {}), excerpt }
   }
-  const facultyDirectory = /(?:\.edu(?:\.[a-z]{2})?|\.ac\.[a-z]{2})$/i.test(page.hostname) &&
-    /\/(?:people(?:_individual)?|faculty(?:-directory)?|directory|academic-staff|profiles)\/[^/]+/i.test(page.pathname)
+  const academicHost = /(?:\.edu(?:\.[a-z]{2})?|\.ac\.[a-z]{2})$/i.test(page.hostname)
+  const facultyDirectory = /\/(?:people(?:_individual)?|faculty(?:-directory)?|directory|academic-staff|profiles)\/[^/]+/i.test(page.pathname)
   let faculty = null
-  if (facultyDirectory && main !== doc.body) {
-    const titleName = clean(doc.title.split(/\s+[–—|-]\s+/)[0]), names = [...main.querySelectorAll('h1,h2')].filter(node => shown(node) && nameKey(textOf(node)) === nameKey(titleName))
-    const degreeHeading = [...main.querySelectorAll('h2,h3,h4')].filter(node => shown(node) && nameKey(textOf(node)) === 'education')
-    const list = degreeHeading[0]?.nextElementSibling
-    const surname = nameKey(titleName).split(' ').at(-1), slug = nameKey(page.pathname.split('/').filter(Boolean).at(-1) || '').replace(/ /g, '')
-    if (names.length === 1 && titleName.length <= 120 && titleName.split(/\s+/).length >= 2 && surname && slug.includes(surname) && degreeHeading.length === 1 &&
-        (names[0].compareDocumentPosition(degreeHeading[0]) & 4) && list?.matches('ol,ul') && shown(list)) {
-      const rows = [...list.children].filter(node => node.tagName === 'LI' && shown(node)).map(node => facultyDegree(textOf(node))).filter(Boolean).slice(0, 60)
-      if (rows.length) { heading = names[0]; headingName = clean(textOf(heading)); faculty = rows }
+  if (academicHost && main !== doc.body) {
+    const titleName = clean(doc.title.split(/\s+[–—|-]\s+/)[0]), titleKey = nameKey(titleName)
+    const names = [...main.querySelectorAll('h1,h2')].filter(node => shown(node) && nameKey(textOf(node)) === titleKey)
+    const labels = [...main.querySelectorAll('h2,h3,h4')].filter(shown)
+    const education = labels.filter(node => nameKey(textOf(node)) === 'education')
+    const biography = labels.filter(node => /^(?:biography|bio|about)$/.test(nameKey(textOf(node))))
+    const surname = titleKey.split(' ').at(-1), slug = nameKey(page.pathname.split('/').filter(Boolean).at(-1) || '').replace(/ /g, '')
+    const profilePath = slug === titleKey.replace(/ /g, '')
+    if (names.length === 1 && titleName.length <= 120 && titleKey.includes(' ') && surname && (profilePath || facultyDirectory && slug.includes(surname))) {
+      const followsName = node => node && (names[0].compareDocumentPosition(node) & 4)
+      const educationBody = education.length === 1 && followsName(education[0]) ? education[0].nextElementSibling : null
+      const rows = []
+      if (educationBody && shown(educationBody)) {
+        if (educationBody.matches('ol,ul')) rows.push(...[...educationBody.children].filter(node => node.matches('li') && shown(node)).map(node => textOf(node)))
+        if (educationBody.matches('p')) {
+          const paragraph = educationBody.cloneNode(true)
+          for (const br of paragraph.querySelectorAll('br')) br.replaceWith('\n')
+          rows.push(...paragraph.textContent.split('\n'))
+        }
+      }
+      const degrees = rows.map(facultyDegree).filter(Boolean).slice(0, 60)
+      const bio = []
+      if (biography.length === 1 && followsName(biography[0])) {
+        for (let paragraph = biography[0].nextElementSibling; paragraph?.matches('p') && bio.length < 12; paragraph = paragraph.nextElementSibling) {
+          if (shown(paragraph)) bio.push(textOf(paragraph))
+        }
+      }
+      // Scope sidebar evidence to the one card with a portrait named for this subject.
+      const cards = [...main.querySelectorAll('aside section')].flatMap(card => {
+        const images = [...card.querySelectorAll('img[alt]')].filter(image => nameKey(image.alt.replace(/^(?:photo|portrait) of /i, '')) === titleKey)
+        const visible = element => {
+          for (let node = element; node && node !== main; node = node.parentElement) if (!rendered(node) || node.matches('[hidden],[aria-hidden="true"]')) return false
+          return true
+        }
+        if (images.length !== 1 || !visible(images[0])) return []
+        const role = card.querySelector('[itemprop="jobTitle"], [class*="title-department"]')
+        return [{ image: images[0], role: role && visible(role) ? clean(role.textContent).slice(0, 500) : '' }]
+      })
+      if ((facultyDirectory && degrees.length) || (profilePath && bio.some(value => value.length >= 40) && (degrees.length || cards.length === 1 && cards[0].role))) {
+        heading = names[0]; headingName = clean(textOf(heading))
+        faculty = { degrees, bio, card: cards.length === 1 ? cards[0] : null }
+      }
     }
   }
   const schemas = []
@@ -365,6 +406,60 @@ export function extractProfile(doc = document, reportError = false) {
   const meta = key => clean(doc.querySelector(`meta[property="${key}"],meta[name="${key}"]`)?.content)
     // Social pages are identified from their profile URL and rendered primary
   // header. Feed posts, suggestions and inboxes never become profile evidence.
+  const xProfile = /^(?:(?:www|mobile)\.)?(?:x|twitter)\.com$/i.test(page.hostname)
+  if (xProfile) {
+    const handle = page.pathname.match(/^\/([a-z0-9_]{1,15})\/?$/i)?.[1]
+    if (!handle || /^(?:home|explore|notifications|messages|search|settings|compose|login|logout|signup|i|intent|share|about|help|privacy|tos|bookmarks|communities|premium)$/i.test(handle)) {
+      throw new Error('Open the main X profile to capture it.')
+    }
+    const primary = main.querySelector('[data-testid="primaryColumn"]') || main
+    const profileField = node => shown(node) && !node.closest('article,[role="article"],[data-testid="tweet"],[data-testid="UserCell"],[data-testid="sidebarColumn"]')
+    const names = [...primary.querySelectorAll('[data-testid="UserName"]')].filter(node =>
+      profileField(node) && [...node.querySelectorAll('span')].some(span => shown(span) && clean(span.textContent).toLowerCase() === '@' + handle.toLowerCase()))
+    const displayName = names.length === 1 && [...names[0].querySelectorAll('span')].find(node =>
+      shown(node) && !node.querySelector('span') && clean(node.textContent) && !clean(node.textContent).startsWith('@'))
+    const name = clean(displayName?.textContent).slice(0, 200)
+    if (!name) throw new Error('Reader could not find the named X profile header. Wait for the profile to load and reopen Reader.')
+    const canonicalProfile = 'https://x.com/' + handle
+    const bio = [...primary.querySelectorAll('[data-testid="UserDescription"]')].find(profileField)
+    const description = clean(textOf(bio)).replace(/\s+([.,;:!?])/g, '$1').slice(0, 12_000)
+    const location = clean(textOf([...primary.querySelectorAll('[data-testid="UserLocation"]')].find(profileField))).slice(0, 500)
+    const urls = new Set([canonicalProfile])
+    const emails = new Set()
+    for (const anchor of primary.querySelectorAll('[data-testid="UserUrl"],[data-testid="UserDescription"] a[href]')) {
+      if (!profileField(anchor)) continue
+      const href = anchor.getAttribute('href') || anchor.querySelector('a[href]')?.getAttribute('href') || ''
+      const email = href.match(/^mailto:([^?]+@[\w.-]+\.[a-z]{2,})(?:\?|$)/i)?.[1]
+      if (email) { emails.add(email.slice(0, 320)); continue }
+      let link = url(href)
+      if (link && new URL(link).hostname === 't.co') {
+        const shownUrl = clean(anchor.getAttribute('title') || anchor.textContent)
+        if (!/[.…]$/.test(shownUrl) && /^(?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?:[/?#].*)?$/i.test(shownUrl)) {
+          link = url(/^https?:/i.test(shownUrl) ? shownUrl : 'https://' + shownUrl) || link
+        }
+      }
+      if (link && !/(^|\.)(?:x|twitter)\.com$/i.test(new URL(link).hostname)) urls.add(link)
+    }
+    const portraits = new Set()
+    const avatarRoots = primary.querySelectorAll('a[href], [data-testid^="UserAvatar-Container-"]')
+    for (const root of avatarRoots) {
+      const avatar = root.getAttribute('data-testid')?.toLowerCase() === 'useravatar-container-' + handle.toLowerCase()
+      const href = url(root.getAttribute('href'))
+      const photo = href && new URL(href).origin === page.origin && new URL(href).pathname.toLowerCase() === '/' + handle.toLowerCase() + '/photo'
+      if (!avatar && !photo) continue
+      for (const image of root.querySelectorAll('img[src]')) {
+        const source = url(image.currentSrc || image.getAttribute('src'))
+        if (source && profileField(image) && /^https:\/\/pbs\.twimg\.com\/profile_images\//i.test(source)) portraits.add(source)
+      }
+    }
+    const images = portraits.size === 1 ? [{ url: [...portraits][0], label: name + ' profile photo', isProfile: true, subjectName: name }] : []
+    const declared = matching.find(row => row.kind === 'company' && nameKey(row.name) === nameKey(name))
+    const entityType = declared ? 'company' : 'person'
+    const profile = { entityType, name, headline: description.slice(0, 500), description, location, urls: [...urls].slice(0, 32), emails: [...emails].slice(0, 32), phones: [], industry: '', images, affiliations: [] }
+    const text = [name, '@' + handle, description, location, ...profile.urls].filter(Boolean).join('\n')
+    const article = doc.createElement('article'); article.textContent = text
+    return { url: canonicalProfile, title: name, text, html: article.outerHTML, profile }
+  }
   const instagram = /(^|\.)instagram\.com$/i.test(page.hostname), facebook = /(^|\.)facebook\.com$/i.test(page.hostname)
   let social = null
   if (instagram || facebook) {
@@ -390,11 +485,34 @@ export function extractProfile(doc = document, reportError = false) {
       social = { header, name: clean(textOf(node)) }
     }
   }
+  // A lightweight personal site may keep its name in a masthead and its bio in main.
+  let personalBio = ''
+  const bioPath = /^\/(?:about(?:-me)?|bio(?:graphy)?|profile|people\/[^/]+|team\/[^/]+)?\/?$/i.test(page.pathname)
+  if (!linkedIn && !social && !matching.length && bioPath && meta('og:type').toLowerCase() !== 'article') {
+    const mastheads = [...doc.querySelectorAll('header h1,[role="banner"] h1')].filter(shown)
+    const bioHeading = !headingName || /^(?:about(?: me)?|bio(?:graphy)?|profile)$/i.test(headingName)
+    const identity = bioHeading && mastheads.length === 1 ? mastheads[0] : heading
+    const candidate = clean(textOf(identity)), key = nameKey(candidate), nameParts = key.split(' ')
+    const compact = value => nameKey(value).replace(/ /g, '')
+    const domain = page.hostname.replace(/^www\./, '').split('.')[0]
+    const slug = page.pathname.split('/').filter(Boolean).at(-1) || ''
+    const titleMatches = [doc.title, meta('og:title')].some(value => value.split(/\s+[|–—-]\s+/).some(part => nameKey(part) === key))
+    const nameBound = nameKey(meta('author')) === key || compact(domain) === compact(candidate) || compact(slug) === compact(candidate)
+    if (nameParts.length >= 2 && nameParts.length <= 6 && candidate.length <= 120 && titleMatches && nameBound) {
+      personalBio = [...main.querySelectorAll('p')].filter(shown).slice(0, 8).map(node => clean(textOf(node)).replace(/\s+([.,;:!?])/g, '$1')).find(value => {
+        const intro = nameKey(value)
+        const startsWithName = [key, nameParts[0]].some(name =>
+          /^(?:is|was|works|leads|builds|founded|studies|teaches|researches|specializes|serves|writes|has) /.test(intro.slice(name.length + 1)) && intro.startsWith(name + ' '))
+        return value.length >= 24 && (startsWithName || /^(?:(?:hi|hello|hey)[!, .]+)?(?:i(?:['’]m| am| work| build| founded| study| teach| write| research)\b|my name is\b)/i.test(value))
+      }) || ''
+      if (personalBio) { heading = identity; headingName = candidate }
+    }
+  }
   const namedPortrait = !!headingName && [...main.querySelectorAll('img[alt]')].some(image => shown(image) && nameKey(image.alt) === nameKey(headingName))
   const resume = labeledHeadings.includes('education') && labeledHeadings.some(label => ['experience', 'work experience', 'employment'].includes(label))
   const personalLinks = [...main.querySelectorAll('a[rel~="me"][href]')].some(shown)
   const explicitPerson = [meta('profile:first_name'), meta('profile:last_name')].filter(Boolean).join(' ')
-  const genericPerson = !!faculty || !linkedIn && !matching.length && !!headingName && (namedPortrait && (resume || personalLinks) || meta('og:type') === 'profile' && nameKey(explicitPerson) === nameKey(headingName))
+  const genericPerson = !!(faculty || personalBio) || !linkedIn && !matching.length && !!headingName && (namedPortrait && (resume || personalLinks) || meta('og:type') === 'profile' && nameKey(explicitPerson) === nameKey(headingName))
   const homepage = !linkedIn && !matching.length && !genericPerson && page.pathname === '/'
   const siteName = meta('og:site_name'), titleBrand = clean(doc.title.split(/\s+[|–—-]\s+/)[0])
   const companyName = siteName || titleBrand, brandKey = nameKey(companyName).replace(/ /g, '')
@@ -414,15 +532,15 @@ export function extractProfile(doc = document, reportError = false) {
   const top = social?.header || subjectHeader || heading?.closest('section,header,[role="banner"],[itemscope],.pv-top-card,.org-top-card') || (companyPage ? main.querySelector('.org-top-card') : null) || heading?.parentElement || main
   const profile = { entityType, name, headline: '', description: '', location: '', emails: [], phones: [], urls: [], industry: '', affiliations: [], images: [] }
   let headerEmployer = null
-  const headerSchoolEvidence = []
+  const headerAffiliationEvidence = []
   const addUrl = value => { const next = url(value); if (next && profile.urls.length < 32 && !profile.urls.includes(next)) profile.urls.push(next) }
   addUrl(personPage || companyPage ? `${page.origin}/${personPage ? 'in' : page.pathname.split('/')[1]}/${page.pathname.split('/')[2]}/` : page.href)
   const addImage = (value, label, isProfile = false) => { const next = url(value); if (next && profile.images.length < 8 && !profile.images.some(image => image.url === next)) profile.images.push({ url: next, label: clean(label).slice(0, 200), isProfile, subjectName: name }) }
   const addAffiliation = value => {
     const organization = clean(value.organization).slice(0, 300)
-    if (!organization || profile.affiliations.length >= 60) return
+    if (!organization || profile.affiliations.length >= 60 || !value.organizationUrl && /^(?:(?:view|open|edit|change) )?(?:cover|background|profile) (?:photo|picture|image)$/i.test(organization)) return
     const description = typeof value.description === 'string' ? clean(value.description).slice(0, 12_000) : ''
-    const row = { kind: value.kind, organization, ...(description ? { description } : {}), ...Object.fromEntries(['role', 'degree', 'field', 'startDate', 'endDate', 'excerpt'].flatMap(key => clean(value[key]) ? [[key, clean(value[key]).slice(0, key === 'excerpt' ? 2000 : 300)]] : [])), ...(value.current === true ? { current: true } : {}), ...(url(value.organizationUrl) ? { organizationUrl: url(value.organizationUrl) } : {}), ...(url(value.organizationLogoUrl) ? { organizationLogoUrl: url(value.organizationLogoUrl) } : {}) }
+    const row = { kind: value.kind, organization, ...(value.sourceSection ? { sourceSection: value.sourceSection } : {}), ...(description ? { description } : {}), ...Object.fromEntries(['role', 'degree', 'field', 'startDate', 'endDate', 'excerpt'].flatMap(key => clean(value[key]) ? [[key, clean(value[key]).slice(0, key === 'excerpt' ? 2000 : 300)]] : [])), ...(value.current === true ? { current: true } : {}), ...(url(value.organizationUrl) ? { organizationUrl: url(value.organizationUrl) } : {}), ...(url(value.organizationLogoUrl) ? { organizationLogoUrl: url(value.organizationLogoUrl) } : {}) }
     if (!profile.affiliations.some(old => JSON.stringify(old) === JSON.stringify(row))) profile.affiliations.push(row)
   }
   if (social) {
@@ -444,7 +562,7 @@ export function extractProfile(doc = document, reportError = false) {
     return { url: page.href, title: clean(doc.title || name).slice(0, 300), text, html: article.outerHTML, profile }
   }
   const schemaText = value => typeof value === 'string' ? clean(value) : value && typeof value === 'object' ? clean(value.name) : ''
-  if (!linkedIn && !faculty) profile.description = (meta('description') || meta('og:description')).slice(0, 12000)
+  if (!linkedIn && !faculty) profile.description = (personalBio || meta('description') || meta('og:description')).slice(0, 12000)
   if (schema) {
     profile.headline = schemaText(schema.jobTitle || schema.slogan).slice(0, 500); profile.description = schemaText(schema.description).slice(0, 12_000) || profile.description
     profile.location = typeof schema.address === 'string' ? clean(schema.address).slice(0, 500) : schema.address && typeof schema.address === 'object' ? ['addressLocality', 'addressRegion', 'addressCountry'].map(key => schemaText(schema.address[key])).filter(Boolean).join(', ').slice(0, 500) : ''
@@ -473,13 +591,29 @@ export function extractProfile(doc = document, reportError = false) {
     }
   }
   if (faculty) {
-    for (const row of faculty) addAffiliation(row)
-    // Keep the person's education source. Faculty pages often put administrative
-    // assistants' addresses, publication authors, and departmental news beside it.
-    const article = doc.createElement('article'), identity = doc.createElement('h1'), label = doc.createElement('h2'), list = doc.createElement('ul')
-    identity.textContent = name; label.textContent = 'Education'; article.append(identity, label, list)
-    for (const row of faculty) { const item = doc.createElement('li'); item.textContent = row.excerpt; list.append(item) }
-    return { url: page.href, title: clean(doc.title).slice(0, 300), text: [name, 'Education', ...faculty.map(row => row.excerpt)].join('\n'), html: article.outerHTML, profile }
+    for (const row of faculty.degrees) addAffiliation(row)
+    profile.description = faculty.bio.join('\n\n').slice(0, 12_000) || profile.description
+    if (faculty.card) {
+      const { image, role } = faculty.card
+      profile.headline = role || profile.headline
+      addImage(image.currentSrc || image.getAttribute('src'), image.alt, true)
+    }
+    // Retain the selected bio, role and degrees without adjacent department contacts or news.
+    const article = doc.createElement('article')
+    const append = (tag, value) => { const node = doc.createElement(tag); node.textContent = value; article.append(node) }
+    append('h1', name)
+    if (profile.headline) append('p', profile.headline)
+    if (faculty.degrees.length) {
+      append('h2', 'Education')
+      const list = doc.createElement('ul'); article.append(list)
+      for (const row of faculty.degrees) { const item = doc.createElement('li'); item.textContent = row.excerpt; list.append(item) }
+    }
+    if (faculty.bio.length) {
+      append('h2', 'Biography')
+      for (const paragraph of profile.description.split('\n\n')) append('p', paragraph)
+    }
+    const text = [...article.children].map(node => node.matches('ul') ? [...node.children].map(item => item.textContent).join('\n') : node.textContent).join('\n')
+    return { url: page.href, title: clean(doc.title).slice(0, 300), text, html: article.outerHTML, profile }
   }
   const findSection = (id, labels) => {
     const anchor = main.querySelector(`[id="${id}"]`)
@@ -489,7 +623,7 @@ export function extractProfile(doc = document, reportError = false) {
     for (let part = label?.parentElement, depth = 0; part && part !== main && depth < 8; part = part.parentElement, depth++) {
       const headings = [...part.querySelectorAll('h2,h3,[role="heading"]')].filter(shown).map(element => nameKey(textOf(element)))
       if (headings.some(value => ['education', 'experience', 'work experience', 'employment', 'organizations', 'affiliations', 'more profiles for you', 'people also viewed'].includes(value) && !labels.includes(value))) return null
-      if (part.querySelector('ul,ol,[role="list"]')) return part
+      if (part.querySelector('ul,ol,[role="list"]') || id === 'education' && part.querySelector('a[href*="/school/"]')) return part
     }
     return null
   }
@@ -502,13 +636,22 @@ export function extractProfile(doc = document, reportError = false) {
     for (const [id, labels, kind] of [['education', ['education'], 'education'], ['experience', ['experience', 'work experience', 'employment'], 'employment'], ['volunteering_experience', ['volunteering', 'volunteer experience'], 'membership'], ['organizations', ['organizations', 'affiliations'], 'membership']]) {
       const section = findSection(id, labels); if (!section) continue
       const records = [...new Set([...section.querySelectorAll('li,[role="listitem"]'), ...[...section.querySelectorAll('ul,ol,[role="list"]')].flatMap(list => [...list.children])])].filter(record => shown(record) && (!record.querySelector(listSelector) || datePattern.test(textOf(record, true))))
+      if (kind === 'education' && !records.length) {
+        for (const anchor of section.querySelectorAll('a[href*="/school/"],a[href*="/company/"]')) {
+          if (shown(anchor) && textOf(anchor)) records.push(anchor)
+        }
+      }
       for (const record of records.slice(0, 40)) {
         if (kind !== 'employment' && record.parentElement?.closest('li,[role="listitem"]') && !record.querySelector('.t-bold,h3,h4,[role="heading"],[data-field="title"]')) continue
-        const parts = textOf(record, true).split('\n').map(clean).filter(Boolean), linkSelector = kind === 'education' ? 'a[href*="/school/"]' : 'a[href*="/company/"],a[href*="/school/"]'
-        const ownLinks = [...record.querySelectorAll(linkSelector)].filter(anchor => shown(anchor) && !record.contains(anchor.closest(listSelector))), ownIdentities = new Set(ownLinks.map(anchor => canonical(url(anchor.getAttribute('href')))))
-        if (kind === 'employment' && ownIdentities.size > 1) continue
+        const parts = textOf(record, true).split('\n').map(clean).filter(Boolean), linkSelector = 'a[href*="/company/"],a[href*="/school/"]'
+        const ownLinks = (record.matches(linkSelector) ? [record] : [...record.querySelectorAll(linkSelector)]).filter(anchor => shown(anchor) && !record.contains(anchor.closest(listSelector))), ownIdentities = new Set(ownLinks.map(anchor => canonical(url(anchor.getAttribute('href')))))
+        if ((kind === 'employment' || kind === 'education') && ownIdentities.size > 1) continue
         const organizationLabel = anchor => {
           const label = textOf(anchor)
+          if (kind === 'education') {
+            const title = anchor.querySelector('.t-bold,h3,h4,[data-field="title"],p')
+            if (title && shown(title) && textOf(title)) return textOf(title)
+          }
           if (label && !datePattern.test(label)) return label.split('\n')[0]
           const image = anchor.querySelector('img[alt]')
           const alt = image && shown(image) ? clean(image.alt) : ''
@@ -528,14 +671,24 @@ export function extractProfile(doc = document, reportError = false) {
         const degreeLine = kind === 'education' ? parts.find(part => nameKey(part) !== nameKey(organization) && !/\b(?:19|20)\d{2}\b/.test(part)) || '' : '', degreeParts = degreeLine.split(/,\s+/)
         const role = parts.map(part => { const date = part.match(datePattern); return date ? part.slice(0, date.index).trim() : part }).find(part => part && part !== organization && !/^(?:full.time|part.time|self.employed|contract|internship|freelance|\d+\s+(?:yrs?|years?|mos?|months?))\b/i.test(part))
         const linkedLogo = organizationLink?.querySelector('img') || [...record.querySelectorAll('img[alt]')].find(img => nameKey(img.alt) === nameKey(organization + ' logo'))
-        addAffiliation({ kind, organization, organizationLogoUrl: linkedLogo && shown(linkedLogo) ? linkedLogo.currentSrc || linkedLogo.getAttribute('src') : '', organizationUrl: organizationLink?.getAttribute('href'), ...(kind === 'education' ? { degree: degreeParts[0], field: degreeParts.slice(1).join(', ') } : { role }), ...recordDates, excerpt: parts.join(' · ').slice(0, 2000) })
+        addAffiliation({ kind, organization, organizationLogoUrl: linkedLogo && shown(linkedLogo) ? linkedLogo.currentSrc || linkedLogo.getAttribute('src') : '', organizationUrl: organizationLink?.getAttribute('href'), ...(kind === 'education' ? { sourceSection: 'Education', degree: degreeParts[0], field: degreeParts.slice(1).join(', ') } : { role }), ...recordDates, excerpt: parts.join(' · ').slice(0, 2000) })
       }
     }
     // LinkedIn renders the photo link in a sibling of the name and Contact info.
     // Both belong to the same top-card section, above the activity and experience sections.
     const headerSelector = 'section,header,[role="banner"],.pv-top-card'
     const photoHeader = personPage && heading?.closest(headerSelector)
-    const photoScope = photoHeader || top
+    let photoScope = photoHeader || top
+    // The identity and the two affiliation buttons can be sibling columns.
+    // In a header without a section landmark, stop at the first section boundary.
+    if (personPage && !photoHeader && top !== main) {
+      const contactPath = page.pathname.replace(/\/$/, '') + '/overlay/contact-info'
+      for (let card = top; card && card !== main; card = card.parentElement) {
+        if (card.querySelector('aside,nav,section,[role="complementary"],[aria-label="Aside" i]') ||
+          [...card.querySelectorAll('h1,h2,h3,[role="heading"]')].some(el => el !== heading && !el.contains(heading) && !heading?.contains(el) && shown(el) && nameKey(textOf(el)) !== nameKey(name))) break
+        if ([...card.querySelectorAll('a[href]')].some(link => link.origin === page.origin && link.pathname.replace(/\/$/, '') === contactPath && shown(link))) photoScope = card
+      }
+    }
     if (personPage && photoScope !== main) {
       const inHeader = element => !photoHeader || element.closest(headerSelector) === photoHeader
       const exactContact = `${page.origin}${page.pathname.replace(/\/$/, '')}/overlay/contact-info`
@@ -594,7 +747,55 @@ export function extractProfile(doc = document, reportError = false) {
             return nameKey(label) === nameKey(profile.headline) &&
               !/\b(?:university|college|school|institute|academy)\b/i.test(label)
           })
-        if (employerControls.length === 1) headerEmployer = { organization: profile.headline, additional: 0 }
+        if (employerControls.length === 1) {
+          headerEmployer = { organization: profile.headline, additional: 0 }
+          if (!profile.affiliations.some(row => row.kind === 'employment' && row.current && nameKey(row.organization) === nameKey(profile.headline))) {
+            addAffiliation({ kind: 'employment', organization: profile.headline, current: true, excerpt: profile.headline })
+          }
+        }
+      }
+      // A headline can be just an occupation. The identity card can name the
+      // current employer through its own company link, labeled control or logo.
+      if (!headerEmployer) {
+        const employers = new Map()
+        for (const control of photoScope.querySelectorAll('button,[role="button"],a[href]')) {
+          if (!inHeader(control) || !shown(control.parentElement) || !rendered(control)) continue
+          const label = clean(control.innerText || control.textContent)
+          const accessible = clean(control.getAttribute('aria-label'))
+          const href = url(control.getAttribute('href'))
+          const companyLink = href && new URL(href).origin === page.origin && /^\/company\/[^/]+\/?$/.test(new URL(href).pathname)
+          const currentLabel = accessible.match(/^current (?:company|employer|position)\s*[:：]\s*(.+?)(?:[.,]\s*(?:click|see|view|show)\b.*)?$/i)
+          const logo = control.querySelector('img')
+          const alt = clean(logo?.getAttribute('alt'))
+          // Only an explicitly named logo can supply a badge name on its own.
+          // Portrait and cover controls also contain images with accessible names.
+          const logoName = alt.match(/^(.+?)(?:['’]s)?\s+logo$/i)?.[1] || alt.match(/^logo (?:of|for) (.+)$/i)?.[1] || ''
+          const mediaLabel = /\b(?:cover|background|profile)\s+(?:photo|image|picture)\b/i
+          if (!companyLink && [label, accessible, alt].some(value => mediaLabel.test(value))) continue
+          const raw = label || currentLabel?.[1] || logoName || (companyLink ? alt : '')
+          const count = raw.match(/\s*\+\s*(\d{1,3})\s+more$/i)
+          const organization = (count ? raw.slice(0, count.index) : raw).trim()
+          const companyBadge = logo && rendered(logo) && !/\b(?:university|college|school|institute|academy)\b/i.test(organization) &&
+            (nameKey(logoName || alt) === nameKey(organization) || !alt && /\b(?:labs|laboratories|corporation|inc\.?|llc)$/i.test(organization))
+          if (!organization || organization.length > 250 || /^(?:view|show|see|open|more)\b/i.test(organization)) continue
+          const target = href && new URL(href)
+          const experienceControl = target && target.origin === page.origin && (target.pathname.replace(/\/$/, '') === page.pathname.replace(/\/$/, '') + '/details/experience' || target.pathname.replace(/\/$/, '') === page.pathname.replace(/\/$/, '') && target.hash === '#experience') && organization.toLowerCase() !== 'experience'
+          const listedEmployer = count && [...main.querySelectorAll('a[href*="/company/"]')].some(link =>
+            !link.closest('aside,nav') && shown(link) && (link.innerText || link.textContent || link.getAttribute('aria-label') || '').toLowerCase().includes(organization.toLowerCase()))
+          if (!companyLink && !currentLabel && !experienceControl && !companyBadge && !listedEmployer) continue
+          if (/education|school:/i.test(accessible) || control.matches('[data-field="school"],[data-field="education"]') || href && new URL(href).pathname.startsWith('/school/')) continue
+          employers.set(nameKey(organization), { organization, additional: Number(count?.[1] || 0), organizationUrl: companyLink ? href : '', organizationLogoUrl: logo && rendered(logo) ? logo.currentSrc || logo.getAttribute('src') : '', excerpt: currentLabel ? accessible : raw })
+        }
+        if (employers.size === 1) {
+          const employer = [...employers.values()][0]
+          headerEmployer = { organization: employer.organization, additional: employer.additional }
+          if (!profile.affiliations.some(row => row.kind === 'employment' && row.current && nameKey(row.organization) === nameKey(employer.organization))) {
+            addAffiliation({ kind: 'employment', current: true, organization: employer.organization, organizationUrl: employer.organizationUrl, organizationLogoUrl: employer.organizationLogoUrl, excerpt: employer.excerpt })
+          }
+          const evidence = doc.createElement('p')
+          evidence.textContent = employer.excerpt
+          headerAffiliationEvidence.push(evidence)
+        }
       }
       // LinkedIn may mount the school summary before its lazy Education section.
       // Read only controls in this person's identity card, never recommendations.
@@ -605,7 +806,10 @@ export function extractProfile(doc = document, reportError = false) {
         let target
         try { target = new URL(control.getAttribute('href'), page.href) } catch { /* A button may have no link. */ }
         const schoolLink = target?.origin === page.origin && /^\/school\/[^/]+\/?$/.test(target.pathname)
-        const educationLink = target?.origin === page.origin && target.pathname.replace(/\/$/, '') === page.pathname.replace(/\/$/, '') && /^#education$/i.test(target.hash)
+        const profilePath = page.pathname.replace(/\/$/, '')
+        const educationLink = target?.origin === page.origin && (
+          target.pathname.replace(/\/$/, '') === profilePath + '/details/education' ||
+          target.pathname.replace(/\/$/, '') === profilePath && /^#education$/i.test(target.hash))
         const schoolControl = control.matches('[data-field="school"],[data-field="education"],[data-generated-suggestion-target="school-name"]')
         // Unlabelled institution buttons are usable only beside a separately
         // confirmed employer. A university employer alone is not education.
@@ -621,11 +825,11 @@ export function extractProfile(doc = document, reportError = false) {
         if (profile.affiliations.some(row => row.kind === 'education' && (nameKey(row.organization) === nameKey(organization) || schoolLink && canonical(row.organizationUrl) === canonical(target.href)))) continue
         const logo = control.querySelector('img'), image = logo && rendered(logo) ? logo.currentSrc || logo.getAttribute('src') : ''
         const excerpt = educationLabel || visibleLabel || accessibleLabel
-        addAffiliation({ kind: 'education', organization, ...(schoolLink ? { organizationUrl: target.origin + target.pathname } : {}), organizationLogoUrl: image, excerpt })
+        addAffiliation({ kind: 'education', sourceSection: 'Profile introduction', organization, ...(schoolLink ? { organizationUrl: target.origin + target.pathname } : {}), organizationLogoUrl: image, excerpt })
         // Buttons are normally omitted from the readable source; retain the exact
         // observed label alongside the field so it can be reviewed later.
         const evidence = doc.createElement('p'); evidence.textContent = excerpt
-        headerSchoolEvidence.push(evidence)
+        headerAffiliationEvidence.push(evidence)
       }
     }
     if (personPage && !profile.affiliations.some(row => row.kind === 'education')) {
@@ -640,9 +844,9 @@ export function extractProfile(doc = document, reportError = false) {
         }
         if (school.size === 1) {
           const row = school.values().next().value
-          addAffiliation({kind:'education',...row})
+          addAffiliation({ kind: 'education', sourceSection: 'Highlights', ...row })
           const evidence = doc.createElement('p'); evidence.textContent = row.excerpt
-          headerSchoolEvidence.push(evidence)
+          headerAffiliationEvidence.push(evidence)
         }
       }
     }
@@ -828,9 +1032,11 @@ export function extractProfile(doc = document, reportError = false) {
     }
     for (const child of source.childNodes) { if (htmlSize > 384 * 1024) throw new Error('This profile snapshot is too large. Open a smaller profile section.'); copy(child, target) }
   }
+  const nameOutsideMain = personalBio && heading && !main.contains(heading)
+  if (nameOutsideMain) copy(heading, snapshot)
   for (const child of main.childNodes) copy(child, snapshot)
-  for (const evidence of headerSchoolEvidence) snapshot.append(evidence)
-  let text = [textOf(main), ...headerSchoolEvidence.map(node => node.textContent)].filter(Boolean).join('\n')
+  for (const evidence of headerAffiliationEvidence) snapshot.append(evidence)
+  let text = [nameOutsideMain ? name : '', textOf(main), ...headerAffiliationEvidence.map(node => node.textContent)].filter(Boolean).join('\n')
   if (!text && genericCompany && ownCompanyUrl) {
     // Some sites hide the page wrapper until a startup animation finishes. Archive
     // the independently identified public metadata rather than hidden page text.
@@ -1042,4 +1248,102 @@ export function extractVisiblePeople(doc = document, selectedUrl = '') {
   const escape = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return { sourcePageUrl: page.href, url: row.url, title: row.name, text, html: '<article><pre>' + escape(text) + '</pre></article>',
     profile: { entityType: 'person', name: row.name, headline: row.headline, urls: [row.url], images: row.photoUrl ? [{ url: row.photoUrl, label: row.name, isProfile: true, subjectName: row.name }] : [], affiliations: [] } }
+}
+
+// Serialized into the selected profile tab. Read school evidence only inside the
+// person's Education section or its exact, explicitly linked continuation.
+// The shared profile extractor also reads the primary identity card's school.
+export async function captureEducation(sourceUrl, load, doc = document) {
+  const source = new URL(sourceUrl), mainPath = source.pathname.replace(/\/$/, ''), here = new URL(doc.location.href)
+  const detailsPath = mainPath + '/details/education', path = here.pathname.replace(/\/$/, '')
+  if (!/(^|\.)linkedin\.com$/i.test(source.hostname) || !/^\/in\/[^/]+$/.test(mainPath) || here.origin !== source.origin || ![mainPath, detailsPath].includes(path)) return { roles: [] }
+  const main = doc.querySelector('main,[role="main"],[aria-label="Primary content" i]')
+  if (!main) return { roles: [] }
+  const text = node => {
+    if (!node) return ''
+    const walker = doc.createTreeWalker(node, 4), parts = []
+    let next
+    while ((next = walker.nextNode())) if (visible(next.parentElement)) parts.push(next.nodeValue)
+    return parts.join(' ').replace(/\s+/g, ' ').trim()
+  }
+  const visible = node => {
+    for (let p = node; p; p = p.parentElement) {
+      if (p.matches('aside,nav,footer,form,[hidden],[role="complementary"],[aria-label="Aside" i],.visually-hidden,.sr-only')) return false
+      const st = doc.defaultView.getComputedStyle(p)
+      if (st.display === 'none' || st.visibility === 'hidden') return false
+    }
+    return true
+  }
+  const locate = () => {
+    if (path === detailsPath) return main
+    const heading = [...main.querySelectorAll('h2,h3,[role="heading"]')].find(el => text(el).toLowerCase() === 'education' && visible(el))
+    const section = (heading || main.querySelector('#education'))?.closest('section,[role="region"]')
+    if (section && section !== main) return section
+    for (let p = heading?.parentElement; p && p !== main; p = p.parentElement) {
+      if (p.querySelectorAll('h2,[role="heading"][aria-level="2"]').length > 1) break
+      if (p.querySelector('a[href*="/school/"],a[href*="/details/education"],ul,[role="list"]')) return p
+    }
+    return null
+  }
+  let scroll = main
+  while (scroll && !(scroll.scrollHeight > scroll.clientHeight && /auto|scroll|overlay/.test(doc.defaultView.getComputedStyle(scroll).overflowY))) scroll = scroll.parentElement
+  scroll ||= doc.scrollingElement || doc.documentElement
+  const start = scroll.scrollTop, height = scroll.clientHeight || doc.defaultView.innerHeight || 700
+  let section = locate()
+  try {
+    for (let i = 0; load && !section && i < 18 && scroll.scrollHeight > height; i++) {
+      const at = scroll.scrollTop
+      scroll.scrollTop = Math.min(at + height * .85, scroll.scrollHeight - height)
+      await new Promise(resolve => setTimeout(resolve, 180))
+      if (doc.location.href !== here.href) throw new Error('The selected tab changed.')
+      section = locate()
+      if (!section && at === scroll.scrollTop && i > 1) break
+    }
+    const continuation = path === mainPath && [...main.querySelectorAll('a[href*="/details/education"]')].find(a => a.origin === source.origin && a.pathname.replace(/\/$/, '') === detailsPath && visible(a))?.href
+    if (!section) return { roles: [], ...(continuation ? { continuation } : {}) }
+    const links = [...section.querySelectorAll('a[href]')].filter(a => a.origin === source.origin && visible(a))
+    const roles = []
+    const schoolLink = a => a.origin === source.origin && /^\/(?:school|company)\/[^/]+\/?$/.test(a.pathname)
+    const entries = new Set(links.filter(schoolLink).map(a => a.closest('li,[role="listitem"]') || a))
+    for (const row of section.querySelectorAll('li,[role="listitem"]')) {
+      if (visible(row) && !row.querySelector('li,[role="listitem"]') && row.querySelector('.t-bold,h3,h4,[data-field="title"]')) entries.add(row)
+    }
+    for (const entry of entries) {
+      const within = entry.matches('a') ? [entry] : [...entry.querySelectorAll('a[href]')].filter(a => visible(a) && schoolLink(a))
+      if (new Set(within.map(a => a.pathname.replace(/\/$/, ''))).size > 1) continue
+      const link = within.find(a => text(a)) || within[0]
+      const selectors = 'p,h3,h4,.t-bold,[data-field="title"],span[aria-hidden="true"]'
+      const nodes = [...entry.querySelectorAll(selectors)].filter(node => visible(node) && !node.querySelector(selectors))
+      const lines = [...new Set(nodes.map(text).filter(Boolean))]
+      const named = entry.querySelector('.t-bold,[data-field="title"],h3,h4')
+      const logoLabel = link?.querySelector('img[alt]')?.alt?.match(/^(.+?)\s+logo$/i)?.[1]
+      const linkTitle = link && nodes.find(node => link.contains(node))
+      const organization = text(named) || text(linkTitle) || logoLabel || text(link) || lines[0]
+      if (!organization || organization.length > 300 || /^(?:show all|see all)\b/i.test(organization)) continue
+      if (!lines.includes(organization)) lines.unshift(organization)
+      const date = lines.map(s => s.match(/\b((?:[A-Z][a-z]{2,8}\s+)?(?:19|20)\d{2})\s*[–—-]\s*(Present|Current|(?:[A-Z][a-z]{2,8}\s+)?(?:19|20)\d{2})\b/i)).find(Boolean)
+      const degreeLine = lines.find(s => s !== organization && !/\b(?:19|20)\d{2}\b/.test(s) && /\b(?:bachelor|master|doctoral|doctorate|diploma|ph\.?d|MBA|B\.?[AS]\b|M\.?[AS]\b|degree|certificate)/i.test(s))
+      const [degree, ...fields] = (degreeLine || '').split(/,\s*/)
+      const organizationUrl = link && link.origin + link.pathname.replace(/\/?$/, '/')
+      const logo = links.filter(a => a.pathname === link?.pathname).map(a => a.querySelector('img')).find(Boolean)
+      const image = logo?.currentSrc || logo?.src
+      const result = { kind: 'education', sourceSection: 'Education', organization, ...(organizationUrl ? {organizationUrl} : {}), ...(image && /^https?:\/\//.test(image) ? { organizationLogoUrl: image } : {}), ...(degree ? { degree } : {}), ...(fields.length ? { field: fields.join(', ') } : {}), ...(date ? { startDate: date[1], ...(/^(present|current)$/i.test(date[2]) ? { current: true } : { endDate: date[2] }) } : {}), excerpt: lines.join(' · ').slice(0,2000) }
+      if (!roles.some(r => r.organization === organization && r.degree === result.degree && r.startDate === result.startDate)) roles.push(result)
+    }
+    return { roles, ...(continuation ? { continuation } : {}) }
+  } finally { if (doc.location.href === here.href && scroll.scrollTop !== start) scroll.scrollTop = start }
+}
+
+export function mergeEducation(data, source, rows = []) {
+  const all = data.profile.affiliations ||= []
+  for (const row of rows) {
+    const same = all.filter(old => old.kind === 'education' && (old.organization.toLowerCase() === row.organization.toLowerCase() || row.organizationUrl && old.organizationUrl === row.organizationUrl) && (!old.startDate || !row.startDate || old.startDate === row.startDate) && (!old.degree || !row.degree || old.degree === row.degree))
+    if (same.length === 1) { const excerpt = [same[0].excerpt || '', row.excerpt || ''].sort((a,b) => b.length - a.length)[0]; Object.assign(same[0], row, { excerpt }) }
+    else if (same.length === 0 && all.length < 60) all.push(row)
+  }
+  if (rows.length && source) {
+    const evidence = ['Education · ' + source, ...rows.map(r => r.excerpt || r.organization)].join('\n')
+    data.text += '\n\n' + evidence
+    data.html += '<section><h2>Captured education</h2><p>' + evidence.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</p></section>'
+  }
 }

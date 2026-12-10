@@ -87,6 +87,19 @@ it('fails closed on unknown LinkedIn body layouts and serializes actionable extr
 })
 
 const topCard = (controls: string, headline = 'Investing @General Catalyst | ex-a16z') => `<title>Ada Example | LinkedIn</title><main><section><h1>Ada Example</h1><p class="text-body-medium">${headline}</p><a href="${source}overlay/contact-info/">Contact info</a>${controls}</section><aside><button>Wrong University</button><a href="/school/wrong/">Wrong School</a></aside><section><h2>People you may know</h2><a href="/school/other/">Other University</a></section></main>`
+it('reads the employer in the identity card when the headline only gives a profession', () => {
+  const company = '<a href="/company/frontier-labs/"><img alt="Frontier Labs logo">Frontier Labs + 2 more</a>'
+  const html = topCard(company, 'Astrophysicist')
+  const result = capture(html)
+  expect(result.profile.affiliations).toEqual([expect.objectContaining({ kind: 'employment', organization: 'Frontier Labs', current: true, organizationUrl: 'https://www.linkedin.com/company/frontier-labs/' })])
+  expect(result.headerEmployer).toEqual({ organization: 'Frontier Labs', additional: 2 })
+  expect(result.text).toContain('Frontier Labs')
+  expect(capture(topCard('<button><img alt="Frontier Labs logo">Frontier Labs</button>', 'Astrophysicist')).profile.affiliations).toHaveLength(1)
+  expect(capture(topCard('<button><img alt="">Frontier Labs + 1 more</button>', 'Astrophysicist')).profile.affiliations).toEqual([expect.objectContaining({ organization: 'Frontier Labs', current: true })])
+  expect(capture(html.replace(company, '<aside>' + company + '</aside>')).profile.affiliations).toEqual([])
+  expect(capture(topCard('<button>Message</button><button>More</button>', 'Astrophysicist')).profile.affiliations).toEqual([])
+})
+
 it('reads the top-card school beside a confirmed employer before Education is mounted, including the screenshot headline syntax', () => {
   const result = capture(topCard('<button>General Catalyst</button><button><img alt="Columbia University logo" src="https://media.licdn.com/school.jpg">Columbia University in the City of New York</button>'))
   expect(result.profile.affiliations).toEqual([
@@ -139,4 +152,18 @@ it('reads the adjacent Berkeley school when the headline is just the employer na
   }))
   expect(result.text).toContain('University of California, Berkeley')
   expect(capture(html.replace('<button>Core Automation</button>', '')).profile.affiliations?.filter(row => row.kind === 'education')).toEqual([])
+})
+
+it('reads school controls in the sibling column of a modern profile identity', () => {
+  const result = capture(`<title>Ada Example | LinkedIn</title><main><div><div><h2>Ada Example</h2><a href="${source}overlay/contact-info/">Contact info</a></div><div><a href="${source}details/education/">Harvard Law School</a></div></div><aside><a href="/school/other/">Other University</a></aside></main>`)
+  expect(result.profile.affiliations).toEqual([expect.objectContaining({ kind: 'education', organization: 'Harvard Law School' })])
+})
+
+it('preserves a visible nickname when the LinkedIn title omits it and Contact info identifies the same profile', () => {
+  const html = `<title>Ada Example | LinkedIn</title><main><section>
+    <div><h2>Ada (Ace) Example</h2><button aria-label="Verified profile">Verified</button><span>· 2nd</span></div>
+    <p>Founder</p><a href="${source}overlay/contact-info/">Contact info</a>
+  </section><aside><a href="/in/unrelated/">Other Person</a></aside></main>`
+  expect(capture(html).profile.name).toBe('Ada (Ace) Example')
+  expect(() => capture(html.replace(source, 'https://www.linkedin.com/in/other/'))).toThrow('No single named')
 })

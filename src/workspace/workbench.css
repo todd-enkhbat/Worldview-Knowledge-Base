@@ -52,3 +52,8 @@
 .knowledge-retrieval-trace pre { max-height:320px; overflow:auto; padding:14px; background:var(--kb-nav); font:12px/1.6 var(--font-mono); }
 .knowledge-source-filter { display:grid; gap:6px; max-width:480px; font-size:13px; margin-block:16px; }
 .knowledge-source-filter input,.knowledge-scope-options input:not([type=checkbox]) { min-width:0; padding:9px 12px; border:1px solid var(--kb-line); border-radius:6px; background:var(--kb-panel); color:var(--kb-text); font:16px var(--font-sans); }
+.knowledge-capture-footer{flex-wrap:wrap;align-items:center;gap:12px}
+.knowledge-capture-save-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex-wrap:wrap}
+.knowledge-capture-save-actions>.knowledge-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;margin:0;line-height:1.2;white-space:nowrap}
+.knowledge-capture-add{display:flex;align-items:center;gap:8px}
+@media(max-width:640px){.knowledge-capture-save-actions{width:100%;margin-left:0;display:grid;grid-template-columns:minmax(0,1fr) auto}.knowledge-capture-save-actions>.knowledge-button{font-size:12px}}

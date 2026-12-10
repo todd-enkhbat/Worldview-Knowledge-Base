@@ -60,27 +60,27 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 			i = n(l);
 		}
 	}
-	function ee(e) {
+	function x(e) {
 		if (h = !1, b(e), !m) {
-			if (n(c) !== null) m = !0, te || (te = !0, w());
+			if (n(c) !== null) m = !0, ee || (ee = !0, w());
 			else {
 				var t = n(l);
-				t !== null && oe(ee, t.startTime - e);
+				t !== null && oe(x, t.startTime - e);
 			}
 		}
 	}
-	var te = !1, ne = -1, x = 5, S = -1;
+	var ee = !1, te = -1, ne = 5, S = -1;
 	function re() {
-		return g ? !0 : !(e.unstable_now() - S < x);
+		return g ? !0 : !(e.unstable_now() - S < ne);
 	}
 	function C() {
-		if (g = !1, te) {
+		if (g = !1, ee) {
 			var t = e.unstable_now();
 			S = t;
 			var i = !0;
 			try {
 				a: {
-					m = !1, h && (h = !1, v(ne), ne = -1), p = !0;
+					m = !1, h && (h = !1, v(te), te = -1), p = !0;
 					var a = f;
 					try {
 						b: {
@@ -100,7 +100,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 							if (d !== null) i = !0;
 							else {
 								var u = n(l);
-								u !== null && oe(ee, u.startTime - t), i = !1;
+								u !== null && oe(x, u.startTime - t), i = !1;
 							}
 						}
 						break a;
@@ -110,7 +110,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 					i = void 0;
 				}
 			} finally {
-				i ? w() : te = !1;
+				i ? w() : ee = !1;
 			}
 		}
 	}
@@ -127,14 +127,14 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 		_(C, 0);
 	};
 	function oe(t, n) {
-		ne = _(function() {
+		te = _(function() {
 			t(e.unstable_now());
 		}, n);
 	}
 	e.unstable_IdlePriority = 5, e.unstable_ImmediatePriority = 1, e.unstable_LowPriority = 4, e.unstable_NormalPriority = 3, e.unstable_Profiling = null, e.unstable_UserBlockingPriority = 2, e.unstable_cancelCallback = function(e) {
 		e.callback = null;
 	}, e.unstable_forceFrameRate = function(e) {
-		0 > e || 125 < e ? console.error("forceFrameRate takes a positive int between 0 and 125, forcing frame rates higher than 125 fps is not supported") : x = 0 < e ? Math.floor(1e3 / e) : 5;
+		0 > e || 125 < e ? console.error("forceFrameRate takes a positive int between 0 and 125, forcing frame rates higher than 125 fps is not supported") : ne = 0 < e ? Math.floor(1e3 / e) : 5;
 	}, e.unstable_getCurrentPriorityLevel = function() {
 		return f;
 	}, e.unstable_next = function(e) {
@@ -195,7 +195,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 			startTime: a,
 			expirationTime: s,
 			sortIndex: -1
-		}, a > o ? (r.sortIndex = a, t(l, r), n(c) === null && r === n(l) && (h ? (v(ne), ne = -1) : h = !0, oe(ee, a - o))) : (r.sortIndex = s, t(c, r), m || p || (m = !0, te || (te = !0, w()))), r;
+		}, a > o ? (r.sortIndex = a, t(l, r), n(c) === null && r === n(l) && (h ? (v(te), te = -1) : h = !0, oe(x, a - o))) : (r.sortIndex = s, t(c, r), m || p || (m = !0, ee || (ee = !0, w()))), r;
 	}, e.unstable_shouldYield = re, e.unstable_wrapCallback = function(e) {
 		var t = f;
 		return function() {
@@ -234,13 +234,13 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 	};
 	function b() {}
 	b.prototype = y.prototype;
-	function ee(e, t, n) {
+	function x(e, t, n) {
 		this.props = e, this.context = t, this.refs = v, this.updater = n || g;
 	}
-	var te = ee.prototype = new b();
-	te.constructor = ee, _(te, y.prototype), te.isPureReactComponent = !0;
-	var ne = Array.isArray;
-	function x() {}
+	var ee = x.prototype = new b();
+	ee.constructor = x, _(ee, y.prototype), ee.isPureReactComponent = !0;
+	var te = Array.isArray;
+	function ne() {}
 	var S = {
 		H: null,
 		A: null,
@@ -280,7 +280,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 		switch (e.status) {
 			case "fulfilled": return e.value;
 			case "rejected": throw e.reason;
-			default: switch (typeof e.status == "string" ? e.then(x, x) : (e.status = "pending", e.then(function(t) {
+			default: switch (typeof e.status == "string" ? e.then(ne, ne) : (e.status = "pending", e.then(function(t) {
 				e.status === "pending" && (e.status = "fulfilled", e.value = t);
 			}, function(t) {
 				e.status === "pending" && (e.status = "rejected", e.reason = t);
@@ -310,12 +310,12 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 				case d: return c = e._init, le(c(e._payload), r, i, a, o);
 			}
 		}
-		if (c) return o = o(e), c = a === "" ? "." + se(e, 0) : a, ne(o) ? (i = "", c != null && (i = c.replace(oe, "$&/") + "/"), le(o, r, i, "", function(e) {
+		if (c) return o = o(e), c = a === "" ? "." + se(e, 0) : a, te(o) ? (i = "", c != null && (i = c.replace(oe, "$&/") + "/"), le(o, r, i, "", function(e) {
 			return e;
 		})) : o != null && (ie(o) && (o = w(o, i + (o.key == null || e && e.key === o.key ? "" : ("" + o.key).replace(oe, "$&/") + "/") + c)), r.push(o)), 1;
 		c = 0;
 		var l = a === "" ? "." : a + ":";
-		if (ne(e)) for (var u = 0; u < e.length; u++) a = e[u], s = l + se(a, u), c += le(a, r, i, s, o);
+		if (te(e)) for (var u = 0; u < e.length; u++) a = e[u], s = l + se(a, u), c += le(a, r, i, s, o);
 		else if (u = h(e), typeof u == "function") for (e = u.call(e), u = 0; !(a = e.next()).done;) a = a.value, s = l + se(a, u++), c += le(a, r, i, s, o);
 		else if (s === "object") {
 			if (typeof e.then == "function") return le(ce(e), r, i, a, o);
@@ -323,14 +323,14 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 		}
 		return c;
 	}
-	function T(e, t, n) {
+	function ue(e, t, n) {
 		if (e == null) return e;
 		var r = [], i = 0;
 		return le(e, r, "", "", function(e) {
 			return t.call(n, e, i++);
 		}), r;
 	}
-	function ue(e) {
+	function de(e) {
 		if (e._status === -1) {
 			var t = e._result, n = t();
 			n.then(function(t) {
@@ -342,7 +342,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 		if (e._status === 1) return e._result.default;
 		throw e._result;
 	}
-	var de = typeof reportError == "function" ? reportError : function(e) {
+	var fe = typeof reportError == "function" ? reportError : function(e) {
 		if (typeof window == "object" && typeof window.ErrorEvent == "function") {
 			var t = new window.ErrorEvent("error", {
 				bubbles: !0,
@@ -357,14 +357,14 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 		}
 		console.error(e);
 	};
-	function fe(e) {
+	function T(e) {
 		var t = S.T, n = {};
 		n.types = t === null ? null : t.types, S.T = n;
 		try {
 			var r = e(), i = S.S;
-			i !== null && i(n, r), typeof r == "object" && r && typeof r.then == "function" && r.then(x, de);
+			i !== null && i(n, r), typeof r == "object" && r && typeof r.then == "function" && r.then(ne, fe);
 		} catch (e) {
-			de(e);
+			fe(e);
 		} finally {
 			t !== null && n.types !== null && (t.types = n.types), S.T = t;
 		}
@@ -374,23 +374,23 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 		if (t !== null) {
 			var n = t.types;
 			n === null ? t.types = [e] : n.indexOf(e) === -1 && n.push(e);
-		} else fe(pe.bind(null, e));
+		} else T(pe.bind(null, e));
 	}
 	var me = {
-		map: T,
+		map: ue,
 		forEach: function(e, t, n) {
-			T(e, function() {
+			ue(e, function() {
 				t.apply(this, arguments);
 			}, n);
 		},
 		count: function(e) {
 			var t = 0;
-			return T(e, function() {
+			return ue(e, function() {
 				t++;
 			}), t;
 		},
 		toArray: function(e) {
-			return T(e, function(e) {
+			return ue(e, function(e) {
 				return e;
 			}) || [];
 		},
@@ -399,7 +399,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 			return e;
 		}
 	};
-	e.Activity = f, e.Children = me, e.Component = y, e.Fragment = r, e.Profiler = a, e.PureComponent = ee, e.StrictMode = i, e.Suspense = l, e.ViewTransition = p, e.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE = S, e.__COMPILER_RUNTIME = {
+	e.Activity = f, e.Children = me, e.Component = y, e.Fragment = r, e.Profiler = a, e.PureComponent = x, e.StrictMode = i, e.Suspense = l, e.ViewTransition = p, e.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE = S, e.__COMPILER_RUNTIME = {
 		__proto__: null,
 		c: function(e) {
 			return S.H.useMemoCache(e);
@@ -458,7 +458,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 				_status: -1,
 				_result: e
 			},
-			_init: ue
+			_init: de
 		};
 	}, e.memo = function(e, t) {
 		return {
@@ -466,7 +466,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 			type: e,
 			compare: t === void 0 ? null : t
 		};
-	}, e.startTransition = fe, e.unstable_useCacheRefresh = function() {
+	}, e.startTransition = T, e.unstable_useCacheRefresh = function() {
 		return S.H.useCacheRefresh();
 	}, e.use = function(e) {
 		return S.H.use(e);
@@ -789,12 +789,12 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 			default: throw Error(i(559));
 		}
 	}
-	var ee = null, te = null;
-	function ne(e, t, n) {
-		return e === n || e === t && (ee = e, !0);
+	var x = null, ee = null;
+	function te(e, t, n) {
+		return e === n || e === t && (x = e, !0);
 	}
-	function x(e, t, n) {
-		return e === n ? (te = e, !1) : e === t && (te !== null && (ee = e), !0);
+	function ne(e, t, n) {
+		return e === n ? (ee = e, !1) : e === t && (ee !== null && (x = e), !0);
 	}
 	function S(e) {
 		if (e === null) return null;
@@ -815,7 +815,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 		}
 		return null;
 	}
-	var C = Object.assign, w = Symbol.for("react.element"), ie = Symbol.for("react.transitional.element"), ae = Symbol.for("react.portal"), oe = Symbol.for("react.fragment"), se = Symbol.for("react.strict_mode"), ce = Symbol.for("react.profiler"), le = Symbol.for("react.consumer"), T = Symbol.for("react.context"), ue = Symbol.for("react.forward_ref"), de = Symbol.for("react.suspense"), fe = Symbol.for("react.suspense_list"), pe = Symbol.for("react.memo"), me = Symbol.for("react.lazy"), he = Symbol.for("react.activity"), ge = Symbol.for("react.legacy_hidden"), _e = Symbol.for("react.memo_cache_sentinel"), ve = Symbol.for("react.view_transition"), ye = Symbol.for("react.recoverable"), be = Symbol.iterator;
+	var C = Object.assign, w = Symbol.for("react.element"), ie = Symbol.for("react.transitional.element"), ae = Symbol.for("react.portal"), oe = Symbol.for("react.fragment"), se = Symbol.for("react.strict_mode"), ce = Symbol.for("react.profiler"), le = Symbol.for("react.consumer"), ue = Symbol.for("react.context"), de = Symbol.for("react.forward_ref"), fe = Symbol.for("react.suspense"), T = Symbol.for("react.suspense_list"), pe = Symbol.for("react.memo"), me = Symbol.for("react.lazy"), he = Symbol.for("react.activity"), ge = Symbol.for("react.legacy_hidden"), _e = Symbol.for("react.memo_cache_sentinel"), ve = Symbol.for("react.view_transition"), ye = Symbol.for("react.recoverable"), be = Symbol.iterator;
 	function xe(e) {
 		return typeof e != "object" || !e ? null : (e = be && e[be] || e["@@iterator"], typeof e == "function" ? e : null);
 	}
@@ -828,16 +828,16 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 			case oe: return "Fragment";
 			case ce: return "Profiler";
 			case se: return "StrictMode";
-			case de: return "Suspense";
-			case fe: return "SuspenseList";
+			case fe: return "Suspense";
+			case T: return "SuspenseList";
 			case he: return "Activity";
 			case ve: return "ViewTransition";
 		}
 		if (typeof e == "object") switch (e.$$typeof) {
 			case ae: return "Portal";
-			case T: return e.displayName || "Context";
+			case ue: return e.displayName || "Context";
 			case le: return (e._context.displayName || "Context") + ".Consumer";
-			case ue:
+			case de:
 				var t = e.render;
 				return e = e.displayName, e ||= (e = t.displayName || t.name || "", e === "" ? "ForwardRef" : "ForwardRef(" + e + ")"), e;
 			case pe: return t = e.displayName || null, t === null ? Ce(e.type) || "Memo" : t;
@@ -2172,8 +2172,8 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 				s = 8, a |= 24;
 				break;
 			case ce: return e = Vi(12, n, t, a | 2), e.elementType = ce, e.lanes = o, e;
-			case de: return e = Vi(13, n, t, a), e.elementType = de, e.lanes = o, e;
-			case fe: return e = Vi(19, n, t, a), e.elementType = fe, e.lanes = o, e;
+			case fe: return e = Vi(13, n, t, a), e.elementType = fe, e.lanes = o, e;
+			case T: return e = Vi(19, n, t, a), e.elementType = T, e.lanes = o, e;
 			case ge:
 			case ve: return e = a | 32, e = Vi(30, n, t, e), e.elementType = ve, e.lanes = o, e.stateNode = {
 				autoName: null,
@@ -2183,13 +2183,13 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 			}, e;
 			default:
 				if (typeof r == "object" && r) switch (r.$$typeof) {
-					case T:
+					case ue:
 						s = 10;
 						break a;
 					case le:
 						s = 9;
 						break a;
-					case ue:
+					case de:
 						s = 11;
 						break a;
 					case pe:
@@ -2454,7 +2454,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 			});
 		};
 	}, La = t.unstable_scheduleCallback, Ra = t.unstable_NormalPriority, N = {
-		$$typeof: T,
+		$$typeof: ue,
 		Consumer: null,
 		Provider: null,
 		_currentValue: null,
@@ -2662,7 +2662,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 				}
 				if (we(t) || xe(t)) return t = Ki(t, e.mode, n, null), t.return = e, t;
 				if (typeof t.then == "function") return f(e, ho(t), n);
-				if (t.$$typeof === T) return f(e, Pa(e, t), n);
+				if (t.$$typeof === ue) return f(e, Pa(e, t), n);
 				_o(e, t);
 			}
 			return null;
@@ -2678,7 +2678,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 				}
 				if (we(n) || xe(n)) return i === null ? d(e, t, n, r, null) : null;
 				if (typeof n.then == "function") return p(e, t, ho(n), r);
-				if (n.$$typeof === T) return p(e, t, Pa(e, n), r);
+				if (n.$$typeof === ue) return p(e, t, Pa(e, n), r);
 				_o(e, n);
 			}
 			return null;
@@ -2693,7 +2693,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 				}
 				if (we(r) || xe(r)) return e = e.get(n) || null, d(t, e, r, i, null);
 				if (typeof r.then == "function") return m(e, t, n, ho(r), i);
-				if (r.$$typeof === T) return m(e, t, n, Pa(t, r), i);
+				if (r.$$typeof === ue) return m(e, t, n, Pa(t, r), i);
 				_o(t, r);
 			}
 			return null;
@@ -2787,7 +2787,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 					return o = l.call(o), g(e, r, o, c);
 				}
 				if (typeof o.then == "function") return _(e, r, ho(o), c);
-				if (o.$$typeof === T) return _(e, r, Pa(e, o), c);
+				if (o.$$typeof === ue) return _(e, r, Pa(e, o), c);
 				_o(e, o);
 			}
 			return typeof o == "string" && o !== "" || typeof o == "number" || typeof o == "bigint" ? (o = "" + o, r !== null && r.tag === 6 ? (n(e, r.sibling), c = a(r, o), c.return = e, e = c) : (n(e, r), c = qi(o, e.mode, c), c.return = e, e = c), s(e)) : n(e, r);
@@ -3104,7 +3104,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 		if (typeof e == "object" && e) {
 			if (typeof e.then == "function") return ps(e);
 			if (e.$$typeof === ye) return;
-			if (e.$$typeof === T) return Na(e);
+			if (e.$$typeof === ue) return Na(e);
 		}
 		throw Error(i(438, String(e)));
 	}
@@ -4393,7 +4393,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 					else {
 						if (e != null) {
 							var a = e.$$typeof;
-							if (a === ue) {
+							if (a === de) {
 								t.tag = 11, t = Rc(null, t, e, r, n);
 								break a;
 							}
@@ -4401,7 +4401,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 								t.tag = 14, t = zc(null, t, e, r, n);
 								break a;
 							}
-							if (a === T) {
+							if (a === ue) {
 								t.tag = 10, t.type = e, t = dl(null, t, n);
 								break a;
 							}
@@ -7960,7 +7960,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 			}
 			return a;
 		}
-		return e & Node.DOCUMENT_POSITION_PRECEDING ? ((t = !!a) && !(t = a === n) && (t = re(n, a, S), t === null ? t = !1 : (h(t, !0, ne, a, n), a = ee, ee = null, t = a !== null)), t) : e & Node.DOCUMENT_POSITION_FOLLOWING ? ((t = !!a) && !(t = a === r) && (t = re(r, a, S), t === null ? t = !1 : (h(t, !0, x, a, r), a = ee, te = ee = null, t = a !== null)), t) : !1;
+		return e & Node.DOCUMENT_POSITION_PRECEDING ? ((t = !!a) && !(t = a === n) && (t = re(n, a, S), t === null ? t = !1 : (h(t, !0, te, a, n), a = x, x = null, t = a !== null)), t) : e & Node.DOCUMENT_POSITION_FOLLOWING ? ((t = !!a) && !(t = a === r) && (t = re(r, a, S), t === null ? t = !1 : (h(t, !0, ne, a, r), a = x, ee = x = null, t = a !== null)), t) : !1;
 	}
 	function Zp(e, t) {
 		var n = e.ownerDocument.createRange();
@@ -8602,7 +8602,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 		}
 	}
 	var sh = {
-		$$typeof: T,
+		$$typeof: ue,
 		Provider: null,
 		Consumer: null,
 		_currentValue: Te,
@@ -9043,61 +9043,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 		}
 	}
 	n(), t.exports = h();
-})), _ = /* @__PURE__ */ c(f(), 1), v = /* @__PURE__ */ new Map([
-	["bold", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", { d: "M230.14,70.54,185.46,25.85a20,20,0,0,0-28.29,0L33.86,149.17A19.85,19.85,0,0,0,28,163.31V208a20,20,0,0,0,20,20H92.69a19.86,19.86,0,0,0,14.14-5.86L230.14,98.82a20,20,0,0,0,0-28.28ZM91,204H52V165l84-84,39,39ZM192,103,153,64l18.34-18.34,39,39Z" }))],
-	["duotone", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", {
-		d: "M221.66,90.34,192,120,136,64l29.66-29.66a8,8,0,0,1,11.31,0L221.66,79A8,8,0,0,1,221.66,90.34Z",
-		opacity: "0.2"
-	}), /* @__PURE__ */ _.createElement("path", { d: "M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z" }))],
-	["fill", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", { d: "M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM192,108.68,147.31,64l24-24L216,84.68Z" }))],
-	["light", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", { d: "M225.9,74.78,181.21,30.09a14,14,0,0,0-19.8,0L38.1,153.41a13.94,13.94,0,0,0-4.1,9.9V208a14,14,0,0,0,14,14H92.69a13.94,13.94,0,0,0,9.9-4.1L225.9,94.58a14,14,0,0,0,0-19.8ZM94.1,209.41a2,2,0,0,1-1.41.59H48a2,2,0,0,1-2-2V163.31a2,2,0,0,1,.59-1.41L136,72.48,183.51,120ZM217.41,86.1,192,111.51,144.49,64,169.9,38.58a2,2,0,0,1,2.83,0l44.68,44.69a2,2,0,0,1,0,2.83Z" }))],
-	["regular", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", { d: "M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z" }))],
-	["thin", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", { d: "M224.49,76.2,179.8,31.51a12,12,0,0,0-17,0L133.17,61.17h0L39.52,154.83A11.9,11.9,0,0,0,36,163.31V208a12,12,0,0,0,12,12H92.69a12,12,0,0,0,8.48-3.51L224.48,93.17a12,12,0,0,0,0-17Zm-129,134.63A4,4,0,0,1,92.69,212H48a4,4,0,0,1-4-4V163.31a4,4,0,0,1,1.17-2.83L136,69.65,186.34,120ZM218.83,87.51,192,114.34,141.66,64l26.82-26.83a4,4,0,0,1,5.66,0l44.69,44.68a4,4,0,0,1,0,5.66Z" }))]
-]), y = /* @__PURE__ */ new Map([
-	["bold", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", { d: "M216,48H180V36A28,28,0,0,0,152,8H104A28,28,0,0,0,76,36V48H40a12,12,0,0,0,0,24h4V208a20,20,0,0,0,20,20H192a20,20,0,0,0,20-20V72h4a12,12,0,0,0,0-24ZM100,36a4,4,0,0,1,4-4h48a4,4,0,0,1,4,4V48H100Zm88,168H68V72H188ZM116,104v64a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Zm48,0v64a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Z" }))],
-	["duotone", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", {
-		d: "M200,56V208a8,8,0,0,1-8,8H64a8,8,0,0,1-8-8V56Z",
-		opacity: "0.2"
-	}), /* @__PURE__ */ _.createElement("path", { d: "M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z" }))],
-	["fill", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", { d: "M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM112,168a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm0-120H96V40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8Z" }))],
-	["light", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", { d: "M216,50H174V40a22,22,0,0,0-22-22H104A22,22,0,0,0,82,40V50H40a6,6,0,0,0,0,12H50V208a14,14,0,0,0,14,14H192a14,14,0,0,0,14-14V62h10a6,6,0,0,0,0-12ZM94,40a10,10,0,0,1,10-10h48a10,10,0,0,1,10,10V50H94ZM194,208a2,2,0,0,1-2,2H64a2,2,0,0,1-2-2V62H194ZM110,104v64a6,6,0,0,1-12,0V104a6,6,0,0,1,12,0Zm48,0v64a6,6,0,0,1-12,0V104a6,6,0,0,1,12,0Z" }))],
-	["regular", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", { d: "M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z" }))],
-	["thin", /* @__PURE__ */ _.createElement(_.Fragment, null, /* @__PURE__ */ _.createElement("path", { d: "M216,52H172V40a20,20,0,0,0-20-20H104A20,20,0,0,0,84,40V52H40a4,4,0,0,0,0,8H52V208a12,12,0,0,0,12,12H192a12,12,0,0,0,12-12V60h12a4,4,0,0,0,0-8ZM92,40a12,12,0,0,1,12-12h48a12,12,0,0,1,12,12V52H92ZM196,208a4,4,0,0,1-4,4H64a4,4,0,0,1-4-4V60H196ZM108,104v64a4,4,0,0,1-8,0V104a4,4,0,0,1,8,0Zm48,0v64a4,4,0,0,1-8,0V104a4,4,0,0,1,8,0Z" }))]
-]), b = (0, _.createContext)({
-	color: "currentColor",
-	size: "1em",
-	weight: "regular",
-	mirrored: !1
-}), ee = _.forwardRef((e, t) => {
-	let { alt: n, color: r, size: i, weight: a, mirrored: o, children: s, weights: c, ...l } = e, { color: u = "currentColor", size: d, weight: f = "regular", mirrored: p = !1, ...m } = _.useContext(b);
-	return /* @__PURE__ */ _.createElement("svg", {
-		ref: t,
-		xmlns: "http://www.w3.org/2000/svg",
-		width: i ?? d,
-		height: i ?? d,
-		fill: r ?? u,
-		viewBox: "0 0 256 256",
-		transform: o || p ? "scale(-1, 1)" : void 0,
-		...m,
-		...l
-	}, !!n && /* @__PURE__ */ _.createElement("title", null, n), s, c.get(a ?? f));
-});
-ee.displayName = "IconBase";
-//#endregion
-//#region node_modules/@phosphor-icons/react/dist/csr/PencilSimple.es.js
-var te = _.forwardRef((e, t) => /* @__PURE__ */ _.createElement(ee, {
-	ref: t,
-	...e,
-	weights: v
-}));
-te.displayName = "PencilSimpleIcon";
-var ne = te, x = _.forwardRef((e, t) => /* @__PURE__ */ _.createElement(ee, {
-	ref: t,
-	...e,
-	weights: y
-}));
-x.displayName = "TrashIcon";
-var S = x, re = g(), C = /* @__PURE__ */ o(((e) => {
+})), _ = /* @__PURE__ */ o(((e) => {
 	var t = Symbol.for("react.transitional.element"), n = Symbol.for("react.fragment");
 	function r(e, n, r) {
 		var i = null;
@@ -9112,17 +9058,157 @@ var S = x, re = g(), C = /* @__PURE__ */ o(((e) => {
 		};
 	}
 	e.Fragment = n, e.jsx = r, e.jsxs = r;
-})), w = (/* @__PURE__ */ o(((e, t) => {
-	t.exports = C();
-})))(), ie = (e) => "worldview.enki.list." + e, ae = (e) => "worldview.enki.draft." + e;
-function oe(e) {
+})), v = /* @__PURE__ */ o(((e, t) => {
+	t.exports = _();
+})), y = g(), b = /* @__PURE__ */ c(f(), 1), x = v(), ee = async (e) => {
+	let t = await fetch("/api/todos/mentions", {
+		method: "POST",
+		headers: {
+			"content-type": "application/json",
+			"x-wv-client": "enki-todo"
+		},
+		body: JSON.stringify(e)
+	});
+	if (!t.ok) throw Error("Search unavailable");
+	return t.json();
+};
+function te({ search: e, token: t, onText: n, value: r, onKeyDown: i, ...a }) {
+	let [o, s] = (0, b.useState)(null), [c, l] = (0, b.useState)([]), [u, d] = (0, b.useState)(""), [f, p] = (0, b.useState)(0), m = (0, b.useId)(), h = o === null ? null : r.slice(0, o).match(/(?:^|\s)(@@?)([^@\n\[\]]{1,100})$/), g = h?.[2].trim(), _ = h?.[1] === "@@";
+	(0, b.useEffect)(() => {
+		let n = !0;
+		if (l([]), p(0), d(""), !g || !t) return;
+		let r = setTimeout(() => {
+			e({
+				workspaceToken: t,
+				query: g,
+				topicsOnly: _
+			}).then((e) => {
+				n && (l(e), d(e.length ? "" : "No matching records"));
+			}).catch(() => {
+				n && d("Mention search unavailable");
+			});
+		}, 120);
+		return () => {
+			n = !1, clearTimeout(r);
+		};
+	}, [
+		g,
+		_,
+		t,
+		e
+	]);
+	function v(e, t) {
+		if (!h || o === null) return;
+		let i = o - h[1].length - h[2].length, a = "[" + e.label.replace(/[\[\]\n]/g, " ") + "](" + e.href.replace(/\)/g, "%29") + ") ", c = r.slice(0, i) + a + r.slice(o);
+		c.length > 4e3 ? d("Shorten the task to insert this mention") : (n(c), s(null), t.focus(), requestAnimationFrame(() => t.setSelectionRange(i + a.length, i + a.length)));
+	}
+	return /* @__PURE__ */ (0, x.jsxs)("div", {
+		className: "enki-task-input",
+		children: [
+			/* @__PURE__ */ (0, x.jsx)("textarea", {
+				...a,
+				value: r,
+				"aria-controls": c.length ? m : void 0,
+				"aria-activedescendant": c.length ? m + "-" + f : void 0,
+				onChange: (e) => {
+					n(e.target.value), s(e.target.selectionStart);
+				},
+				onClick: (e) => s(e.currentTarget.selectionStart),
+				onBlur: () => s(null),
+				onKeyDown: (e) => {
+					!e.nativeEvent.isComposing && c.length && [
+						"ArrowDown",
+						"ArrowUp",
+						"Enter"
+					].includes(e.key) && !e.shiftKey ? (e.preventDefault(), e.key === "Enter" ? v(c[f], e.currentTarget) : p((t) => (t + (e.key === "ArrowDown" ? 1 : -1) + c.length) % c.length)) : h && e.key === "Escape" ? (e.preventDefault(), s(null)) : i?.(e);
+				}
+			}),
+			h && c.length > 0 && /* @__PURE__ */ (0, x.jsx)("div", {
+				role: "listbox",
+				"aria-label": "Matching records",
+				id: m,
+				children: c.map((e, t) => /* @__PURE__ */ (0, x.jsxs)("button", {
+					type: "button",
+					tabIndex: -1,
+					role: "option",
+					id: m + "-" + t,
+					"aria-selected": f === t,
+					onMouseDown: (e) => e.preventDefault(),
+					onClick: (t) => v(e, t.currentTarget.closest(".enki-task-input").querySelector("textarea")),
+					children: [
+						e.label,
+						" ",
+						/* @__PURE__ */ (0, x.jsx)("small", { children: e.kind })
+					]
+				}, e.href))
+			}),
+			h && u && /* @__PURE__ */ (0, x.jsx)("small", {
+				role: "status",
+				children: u
+			})
+		]
+	});
+}
+function ne(e) {
+	let t = [], n = 0;
+	for (let r of e.matchAll(/\[([^\]\n]+)\]\((#\/[\w-]+\?[^\s)]+|https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>]+)/gi)) {
+		let i = r[2] ?? r[3].replace(/[.,;!]+$/, "");
+		r.index > n && t.push({ text: e.slice(n, r.index) }), t.push({
+			text: r[1] ?? i,
+			href: i.startsWith("#/") && location.protocol === "chrome-extension:" ? "http://127.0.0.1:5173/" + i : i
+		}), n = r.index + (r[2] ? r[0].length : i.length);
+	}
+	return n < e.length && t.push({ text: e.slice(n) }), t;
+}
+//#endregion
+//#region ../../node_modules/@phosphor-icons/react/dist/defs/Trash.es.js
+var S = /* @__PURE__ */ new Map([
+	["bold", /* @__PURE__ */ b.createElement(b.Fragment, null, /* @__PURE__ */ b.createElement("path", { d: "M216,48H180V36A28,28,0,0,0,152,8H104A28,28,0,0,0,76,36V48H40a12,12,0,0,0,0,24h4V208a20,20,0,0,0,20,20H192a20,20,0,0,0,20-20V72h4a12,12,0,0,0,0-24ZM100,36a4,4,0,0,1,4-4h48a4,4,0,0,1,4,4V48H100Zm88,168H68V72H188ZM116,104v64a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Zm48,0v64a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Z" }))],
+	["duotone", /* @__PURE__ */ b.createElement(b.Fragment, null, /* @__PURE__ */ b.createElement("path", {
+		d: "M200,56V208a8,8,0,0,1-8,8H64a8,8,0,0,1-8-8V56Z",
+		opacity: "0.2"
+	}), /* @__PURE__ */ b.createElement("path", { d: "M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z" }))],
+	["fill", /* @__PURE__ */ b.createElement(b.Fragment, null, /* @__PURE__ */ b.createElement("path", { d: "M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM112,168a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm0-120H96V40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8Z" }))],
+	["light", /* @__PURE__ */ b.createElement(b.Fragment, null, /* @__PURE__ */ b.createElement("path", { d: "M216,50H174V40a22,22,0,0,0-22-22H104A22,22,0,0,0,82,40V50H40a6,6,0,0,0,0,12H50V208a14,14,0,0,0,14,14H192a14,14,0,0,0,14-14V62h10a6,6,0,0,0,0-12ZM94,40a10,10,0,0,1,10-10h48a10,10,0,0,1,10,10V50H94ZM194,208a2,2,0,0,1-2,2H64a2,2,0,0,1-2-2V62H194ZM110,104v64a6,6,0,0,1-12,0V104a6,6,0,0,1,12,0Zm48,0v64a6,6,0,0,1-12,0V104a6,6,0,0,1,12,0Z" }))],
+	["regular", /* @__PURE__ */ b.createElement(b.Fragment, null, /* @__PURE__ */ b.createElement("path", { d: "M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z" }))],
+	["thin", /* @__PURE__ */ b.createElement(b.Fragment, null, /* @__PURE__ */ b.createElement("path", { d: "M216,52H172V40a20,20,0,0,0-20-20H104A20,20,0,0,0,84,40V52H40a4,4,0,0,0,0,8H52V208a12,12,0,0,0,12,12H192a12,12,0,0,0,12-12V60h12a4,4,0,0,0,0-8ZM92,40a12,12,0,0,1,12-12h48a12,12,0,0,1,12,12V52H92ZM196,208a4,4,0,0,1-4,4H64a4,4,0,0,1-4-4V60H196ZM108,104v64a4,4,0,0,1-8,0V104a4,4,0,0,1,8,0Zm48,0v64a4,4,0,0,1-8,0V104a4,4,0,0,1,8,0Z" }))]
+]), re = (0, b.createContext)({
+	color: "currentColor",
+	size: "1em",
+	weight: "regular",
+	mirrored: !1
+}), C = b.forwardRef((e, t) => {
+	let { alt: n, color: r, size: i, weight: a, mirrored: o, children: s, weights: c, ...l } = e, { color: u = "currentColor", size: d, weight: f = "regular", mirrored: p = !1, ...m } = b.useContext(re);
+	return /* @__PURE__ */ b.createElement("svg", {
+		ref: t,
+		xmlns: "http://www.w3.org/2000/svg",
+		width: i ?? d,
+		height: i ?? d,
+		fill: r ?? u,
+		viewBox: "0 0 256 256",
+		transform: o || p ? "scale(-1, 1)" : void 0,
+		...m,
+		...l
+	}, !!n && /* @__PURE__ */ b.createElement("title", null, n), s, c.get(a ?? f));
+});
+C.displayName = "IconBase";
+//#endregion
+//#region ../../node_modules/@phosphor-icons/react/dist/csr/Trash.es.js
+var w = b.forwardRef((e, t) => /* @__PURE__ */ b.createElement(C, {
+	ref: t,
+	...e,
+	weights: S
+}));
+w.displayName = "TrashIcon";
+var ie = w, ae = (e) => "worldview.enki.list." + e, oe = (e) => "worldview.enki.draft." + e;
+function se(e) {
 	try {
-		return JSON.parse(sessionStorage.getItem(ae(e)) || "{}") || {};
+		return JSON.parse(sessionStorage.getItem(oe(e)) || "{}") || {};
 	} catch {
 		return {};
 	}
 }
-async function se(e) {
+async function ce(e) {
 	let t = await fetch("/api/todos/" + (e ? "mutate" : "state"), {
 		method: e ? "POST" : "GET",
 		cache: "no-store",
@@ -9138,142 +9224,142 @@ async function se(e) {
 	}
 	return await t.json();
 }
-function ce(e) {
+function le(e) {
 	e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (e.preventDefault(), e.currentTarget.form?.requestSubmit());
 }
-function le({ onSummon: e, onCelebrate: t, requestTodos: n = se, showHeading: r = !0 }) {
-	let [i, a] = (0, _.useState)(null), [o, s] = (0, _.useState)("inbox"), [c, l] = (0, _.useState)(""), [u, d] = (0, _.useState)(null), [f, p] = (0, _.useState)(null), [m, h] = (0, _.useState)(null), [g, v] = (0, _.useState)(""), [y, b] = (0, _.useState)(""), [ee, te] = (0, _.useState)(""), [x, re] = (0, _.useState)(!1), [C, le] = (0, _.useState)(0), T = (0, _.useRef)(null), ue = (0, _.useRef)(null), de = (0, _.useRef)(null), fe = (0, _.useRef)(null), pe = (0, _.useRef)(null), me = (0, _.useRef)(!1), he = (0, _.useRef)(0), ge = (0, _.useRef)(!1), _e = (0, _.useRef)({
+function ue({ onSummon: e, onCelebrate: t, requestTodos: n = ce, searchMentions: r = ee, showHeading: i = !0 }) {
+	let [a, o] = (0, b.useState)(null), [s, c] = (0, b.useState)("inbox"), [l, u] = (0, b.useState)(""), [d, f] = (0, b.useState)(null), [p, m] = (0, b.useState)(null), [h, g] = (0, b.useState)(null), [_, v] = (0, b.useState)(""), [y, S] = (0, b.useState)(""), [re, C] = (0, b.useState)(""), [w, ue] = (0, b.useState)(!1), [de, fe] = (0, b.useState)(0), T = (0, b.useRef)(null), pe = (0, b.useRef)(null), me = (0, b.useRef)(null), he = (0, b.useRef)(null), ge = (0, b.useRef)(null), _e = (0, b.useRef)(!1), ve = (0, b.useRef)(0), ye = (0, b.useRef)(!1), be = (0, b.useRef)({
 		task: "",
 		list: ""
-	}), ve = (0, _.useRef)(null);
-	function ye(e) {
-		if (te(""), !(i?.workspaceToken === e.workspaceToken && e.revision < i.revision)) {
-			if (a(e), !i || i.workspaceToken !== e.workspaceToken) {
-				let t = localStorage.getItem(ie(e.workspaceToken)), n = e.lists.find((e) => e.id === t)?.id ?? "inbox", r = oe(e.workspaceToken);
-				s(n), l((e) => !i && e || r.text || ""), d(r.newList ?? null), p(e.tasks.some((e) => e.id === r.edit?.id && e.listId === n) ? r.edit ?? null : null), _e.current = r.createId ?? {
+	}), xe = (0, b.useRef)(null);
+	function Se(e) {
+		if (C(""), !(a?.workspaceToken === e.workspaceToken && e.revision < a.revision)) {
+			if (o(e), !a || a.workspaceToken !== e.workspaceToken) {
+				let t = localStorage.getItem(ae(e.workspaceToken)), n = e.lists.find((e) => e.id === t)?.id ?? "inbox", r = se(e.workspaceToken);
+				c(n), u((e) => !a && e || r.text || ""), f(r.newList ?? null), m(e.tasks.some((e) => e.id === r.edit?.id && e.listId === n) ? r.edit ?? null : null), be.current = r.createId ?? {
 					task: "",
 					list: ""
-				}, h(null), i && v("Showing the current workspace.");
-			} else e.revision !== i.revision && (e.lists.some((e) => e.id === o) || (s("inbox"), localStorage.setItem(ie(e.workspaceToken), "inbox"), _e.current.task = "", v("That list was deleted in another window. Showing Inbox.")), f && !e.tasks.some((e) => e.id === f.id) && (l((e) => [e, f.text].filter(Boolean).join("\n")), p(null), v("That task was deleted in another window. Your edit is in the new-task field.")), m && (h(null), b("Your lists changed. Review the latest version before deleting."), T.current?.focus()));
+				}, g(null), a && v("Showing the current workspace.");
+			} else e.revision !== a.revision && (e.lists.some((e) => e.id === s) || (c("inbox"), localStorage.setItem(ae(e.workspaceToken), "inbox"), be.current.task = "", v("That list was deleted in another window. Showing Inbox.")), p && !e.tasks.some((e) => e.id === p.id) && (u((e) => [e, p.text].filter(Boolean).join("\n")), m(null), v("That task was deleted in another window. Your edit is in the new-task field.")), h && (g(null), S("Your lists changed. Review the latest version before deleting."), T.current?.focus()));
 		}
 	}
-	let be = (0, _.useEffectEvent)(ye);
-	(0, _.useEffect)(() => {
+	let Ce = (0, b.useEffectEvent)(Se);
+	(0, b.useEffect)(() => {
 		function e() {
-			document.hidden || T.current?.closest("[hidden]") || (me.current ? ge.current = !0 : le((e) => e + 1));
+			document.hidden || T.current?.closest("[hidden]") || (_e.current ? ye.current = !0 : fe((e) => e + 1));
 		}
 		window.addEventListener("focus", e), window.addEventListener("worldview:todos-refresh", e), document.addEventListener("visibilitychange", e);
 		let t = typeof BroadcastChannel == "function" ? new BroadcastChannel("worldview-todos") : null;
-		ve.current = t, t?.addEventListener("message", e);
+		xe.current = t, t?.addEventListener("message", e);
 		let n = window.setInterval(e, 5e3);
 		return () => {
-			window.removeEventListener("focus", e), window.removeEventListener("worldview:todos-refresh", e), document.removeEventListener("visibilitychange", e), window.clearInterval(n), ve.current = null, t?.close();
+			window.removeEventListener("focus", e), window.removeEventListener("worldview:todos-refresh", e), document.removeEventListener("visibilitychange", e), window.clearInterval(n), xe.current = null, t?.close();
 		};
-	}, []), (0, _.useEffect)(() => {
-		let e = !0, t = he.current;
+	}, []), (0, b.useEffect)(() => {
+		let e = !0, t = ve.current;
 		return n().then((n) => {
-			e && t === he.current && !me.current && be(n);
+			e && t === ve.current && !_e.current && Ce(n);
 		}).catch((n) => {
-			e && t === he.current && te(n instanceof Error ? n.message : "Could not refresh your lists.");
+			e && t === ve.current && C(n instanceof Error ? n.message : "Could not refresh your lists.");
 		}), () => {
 			e = !1;
 		};
-	}, [C, n]);
-	let xe = i?.workspaceToken;
-	(0, _.useEffect)(() => {
-		xe && (!c && u === null && !f ? sessionStorage.removeItem(ae(xe)) : sessionStorage.setItem(ae(xe), JSON.stringify({
-			text: c,
-			newList: u,
-			edit: f,
-			createId: _e.current
+	}, [de, n]);
+	let we = a?.workspaceToken;
+	(0, b.useEffect)(() => {
+		we && (!l && d === null && !p ? sessionStorage.removeItem(oe(we)) : sessionStorage.setItem(oe(we), JSON.stringify({
+			text: l,
+			newList: d,
+			edit: p,
+			createId: be.current
 		})));
 	}, [
-		xe,
-		c,
-		u,
-		f,
-		x
-	]), (0, _.useEffect)(() => (T.current?.focus(), e?.(() => (pe.current || de.current || ue.current || T.current)?.focus())), [e]);
-	let Se = u !== null;
-	(0, _.useEffect)(() => {
-		Se && ue.current?.focus();
-	}, [Se]);
-	let Ce = f?.id;
-	(0, _.useEffect)(() => {
-		Ce && de.current?.focus();
-	}, [Ce]), (0, _.useEffect)(() => {
-		m && pe.current?.focus();
-	}, [m]);
-	function we(e) {
-		e !== o && (_e.current.task = ""), s(e), i && localStorage.setItem(ie(i.workspaceToken), e), p(null), h(null), v(""), b(""), T.current?.focus();
+		we,
+		l,
+		d,
+		p,
+		w
+	]), (0, b.useEffect)(() => (T.current?.focus(), e?.(() => (ge.current || me.current || pe.current || T.current)?.focus())), [e]);
+	let E = d !== null;
+	(0, b.useEffect)(() => {
+		E && pe.current?.focus();
+	}, [E]);
+	let D = p?.id;
+	(0, b.useEffect)(() => {
+		D && me.current?.focus();
+	}, [D]), (0, b.useEffect)(() => {
+		h && ge.current?.focus();
+	}, [h]);
+	function Te(e) {
+		e !== s && (be.current.task = ""), c(e), a && localStorage.setItem(ae(a.workspaceToken), e), m(null), g(null), v(""), S(""), T.current?.focus();
 	}
-	async function E(e, t = i?.revision) {
-		if (!i || t === void 0 || me.current) return !1;
-		me.current = !0, he.current++, re(!0), b(""), v("Saving…");
+	async function Ee(e, t = a?.revision) {
+		if (!a || t === void 0 || _e.current) return !1;
+		_e.current = !0, ve.current++, ue(!0), S(""), v("Saving…");
 		try {
 			let r = await n({
 				...e,
-				workspaceToken: i.workspaceToken,
+				workspaceToken: a.workspaceToken,
 				expectedRevision: t
 			});
-			return a(r), ve.current?.postMessage("changed"), te(""), v("Saved to Worldview."), !0;
+			return o(r), xe.current?.postMessage("changed"), C(""), v("Saved to Worldview."), !0;
 		} catch (e) {
 			v("");
 			let t = e instanceof Error ? e.message : "Could not save this change.";
 			if (e.status === 409) {
-				h(null);
+				g(null);
 				try {
-					ye(await n()), t = "Your lists changed. Review the latest version and try your change again.";
+					Se(await n()), t = "Your lists changed. Review the latest version and try your change again.";
 				} catch {}
 			}
-			return b(t), !1;
+			return S(t), !1;
 		} finally {
-			me.current = !1, re(!1), ge.current && (ge.current = !1, le((e) => e + 1));
+			_e.current = !1, ue(!1), ye.current && (ye.current = !1, fe((e) => e + 1));
 		}
 	}
-	async function D(e) {
-		e.preventDefault(), !c.trim() || !i ? T.current?.focus() : (_e.current.task ||= crypto.randomUUID(), await E({
+	async function De(e) {
+		e.preventDefault(), !l.trim() || !a ? T.current?.focus() : (be.current.task ||= crypto.randomUUID(), await Ee({
 			action: "add-task",
-			id: _e.current.task,
-			listId: o,
-			text: c.trim()
-		}) && (_e.current.task = "", l(""), T.current?.focus()));
+			id: be.current.task,
+			listId: s,
+			text: l.trim()
+		}) && (be.current.task = "", u(""), T.current?.focus()));
 	}
-	async function Te(e) {
-		if (e.preventDefault(), !u?.trim()) {
-			ue.current?.focus();
+	async function Oe(e) {
+		if (e.preventDefault(), !d?.trim()) {
+			pe.current?.focus();
 			return;
 		}
-		let t = _e.current.list ||= crypto.randomUUID();
-		await E({
+		let t = be.current.list ||= crypto.randomUUID();
+		await Ee({
 			action: "add-list",
 			id: t,
-			name: u.trim()
-		}) && (_e.current.list = "", d(null), we(t), v("List created."));
+			name: d.trim()
+		}) && (be.current.list = "", f(null), Te(t), v("List created."));
 	}
-	async function Ee(e) {
-		e.preventDefault(), f?.text.trim() && await E({
+	async function O(e) {
+		e.preventDefault(), p?.text.trim() && await Ee({
 			action: "edit-task",
-			id: f.id,
-			text: f.text.trim()
-		}) && (p(null), T.current?.focus());
+			id: p.id,
+			text: p.text.trim()
+		}) && (m(null), T.current?.focus());
 	}
-	let De = i?.tasks.filter((e) => e.listId === o) || [], Oe = i?.lists.find((e) => e.id === o);
-	function O(e, t) {
-		!me.current && i && Oe && (t || o !== "inbox" || De.length) && (fe.current = e, h({
-			action: t ? "delete-task" : o === "inbox" ? "clear-inbox" : "delete-list",
-			id: t?.id ?? o,
-			name: t?.text ?? Oe.name,
-			count: De.length,
-			revision: i.revision
-		}), b(""));
+	let k = a?.tasks.filter((e) => e.listId === s) || [], ke = a?.lists.find((e) => e.id === s);
+	function Ae(e, t) {
+		!_e.current && a && ke && (t || s !== "inbox" || k.length) && (he.current = e, g({
+			action: t ? "delete-task" : s === "inbox" ? "clear-inbox" : "delete-list",
+			id: t?.id ?? s,
+			name: t?.text ?? ke.name,
+			count: k.length,
+			revision: a.revision
+		}), S(""));
 	}
-	function k(e) {
+	function je(e) {
 		let t = (t) => {
-			if (x || e && f?.id === e.id) return;
+			if (w || e && p?.id === e.id) return;
 			t.preventDefault(), t.stopPropagation();
 			let n = t.currentTarget.querySelector("button[data-delete]") ?? T.current;
-			n && O(n, e);
+			n && Ae(n, e);
 		};
 		return {
 			onContextMenu: t,
@@ -9285,60 +9371,60 @@ function le({ onSummon: e, onCelebrate: t, requestTodos: n = se, showHeading: r 
 			}
 		};
 	}
-	function ke() {
-		h(null), fe.current?.focus();
+	function Me() {
+		g(null), he.current?.focus();
 	}
-	async function Ae() {
-		if (!m) return;
-		let { action: e, id: t, revision: n } = m;
-		await E(e === "clear-inbox" ? {
+	async function Ne() {
+		if (!h) return;
+		let { action: e, id: t, revision: n } = h;
+		await Ee(e === "clear-inbox" ? {
 			action: e,
 			id: "inbox"
 		} : {
 			action: e,
 			id: t
-		}, n) && (h(null), e === "delete-list" ? we("inbox") : (f?.id === t || e === "clear-inbox") && p(null), v(e === "delete-task" ? "Task deleted." : e === "clear-inbox" ? "Inbox cleared." : "List deleted."), T.current?.focus());
+		}, n) && (g(null), e === "delete-list" ? Te("inbox") : (p?.id === t || e === "clear-inbox") && m(null), v(e === "delete-task" ? "Task deleted." : e === "clear-inbox" ? "Inbox cleared." : "List deleted."), T.current?.focus());
 	}
-	function je(e) {
+	function Pe(e) {
 		let t = e.action === "clear-inbox", n = e.action === "delete-task", r = e.count + (e.count === 1 ? " task" : " tasks"), i = n ? "Delete “" + e.name + "”?" : t ? "Clear " + r + " from “" + e.name + "”?" : "Delete “" + e.name + "”" + (e.count ? " and its " + r : "") + "?";
-		return /* @__PURE__ */ (0, w.jsxs)("div", {
+		return /* @__PURE__ */ (0, x.jsxs)("div", {
 			className: "enki-delete-confirm",
 			role: "group",
 			"aria-labelledby": "enki-delete-question",
 			onKeyDown: (e) => {
-				e.key === "Escape" && !x && (e.preventDefault(), e.stopPropagation(), ke());
+				e.key === "Escape" && !w && (e.preventDefault(), e.stopPropagation(), Me());
 			},
-			children: [/* @__PURE__ */ (0, w.jsx)("p", {
+			children: [/* @__PURE__ */ (0, x.jsx)("p", {
 				id: "enki-delete-question",
 				children: i
-			}), /* @__PURE__ */ (0, w.jsxs)("div", {
+			}), /* @__PURE__ */ (0, x.jsxs)("div", {
 				className: "enki-delete-actions",
-				children: [/* @__PURE__ */ (0, w.jsx)("button", {
+				children: [/* @__PURE__ */ (0, x.jsx)("button", {
 					type: "button",
-					ref: pe,
-					disabled: x,
-					onClick: ke,
+					ref: ge,
+					disabled: w,
+					onClick: Me,
 					children: "Cancel"
-				}), /* @__PURE__ */ (0, w.jsx)("button", {
+				}), /* @__PURE__ */ (0, x.jsx)("button", {
 					type: "button",
 					className: "enki-confirm-delete",
-					disabled: x,
-					onClick: () => void Ae(),
+					disabled: w,
+					onClick: () => void Ne(),
 					children: n ? "Delete task" : t ? "Clear Inbox" : "Delete list"
 				})]
 			})]
 		});
 	}
-	let Me = De.filter((e) => e.done), Ne = (e) => {
-		let n = f?.id === e.id && f.original !== void 0 && f.original !== e.text;
-		return /* @__PURE__ */ (0, w.jsxs)("li", {
+	let Fe = k.filter((e) => e.done), Ie = (e) => {
+		let n = ne(e.text), i = p?.id === e.id && p.original !== void 0 && p.original !== e.text;
+		return /* @__PURE__ */ (0, x.jsxs)("li", {
 			className: "enki-task",
-			...k(e),
-			children: [f?.id === e.id ? /* @__PURE__ */ (0, w.jsxs)("form", {
+			...je(e),
+			children: [p?.id === e.id ? /* @__PURE__ */ (0, x.jsxs)("form", {
 				className: "enki-edit",
-				onSubmit: Ee,
+				onSubmit: O,
 				children: [
-					n && /* @__PURE__ */ (0, w.jsxs)("p", {
+					i && /* @__PURE__ */ (0, x.jsxs)("p", {
 						className: "enki-edit-conflict",
 						role: "status",
 						children: [
@@ -9347,240 +9433,271 @@ function le({ onSummon: e, onCelebrate: t, requestTodos: n = se, showHeading: r 
 							"”"
 						]
 					}),
-					/* @__PURE__ */ (0, w.jsx)("textarea", {
-						ref: de,
+					/* @__PURE__ */ (0, x.jsx)(te, {
+						search: r,
+						token: a?.workspaceToken,
+						ref: me,
 						"aria-label": "Edit task",
 						name: "editedTask",
-						value: f.text,
+						value: p.text,
 						rows: 2,
 						required: !0,
 						maxLength: 4e3,
-						readOnly: x,
-						onChange: (e) => p({
-							...f,
-							text: e.target.value
+						readOnly: w,
+						onText: (e) => m({
+							...p,
+							text: e
 						}),
 						onKeyDown: (e) => {
-							e.key === "Escape" ? (e.preventDefault(), p(null), T.current?.focus()) : n || ce(e);
+							e.key === "Escape" ? (e.preventDefault(), m(null), T.current?.focus()) : i || le(e);
 						}
 					}),
-					/* @__PURE__ */ (0, w.jsxs)("div", { children: [
-						/* @__PURE__ */ (0, w.jsx)("button", {
+					/* @__PURE__ */ (0, x.jsxs)("div", { children: [
+						/* @__PURE__ */ (0, x.jsx)("button", {
 							type: "submit",
-							disabled: x,
-							children: n ? "Save my edit" : "Save"
+							disabled: w,
+							children: i ? "Save my edit" : "Save"
 						}),
 						" ",
-						/* @__PURE__ */ (0, w.jsx)("button", {
+						/* @__PURE__ */ (0, x.jsx)("button", {
 							type: "button",
-							disabled: x,
+							disabled: w,
 							onClick: () => {
-								p(null), T.current?.focus();
+								m(null), T.current?.focus();
 							},
 							children: "Cancel"
 						})
 					] })
 				]
-			}) : /* @__PURE__ */ (0, w.jsxs)(w.Fragment, { children: [
-				/* @__PURE__ */ (0, w.jsxs)("label", {
-					className: e.done ? "is-complete" : void 0,
-					children: [/* @__PURE__ */ (0, w.jsx)("input", {
+			}) : /* @__PURE__ */ (0, x.jsxs)(x.Fragment, { children: [
+				/* @__PURE__ */ (0, x.jsx)("label", {
+					className: "enki-task-check",
+					children: /* @__PURE__ */ (0, x.jsx)("input", {
 						type: "checkbox",
+						"aria-label": `Mark ${e.text} ${e.done ? "incomplete" : "complete"}`,
 						checked: e.done,
-						disabled: x,
+						disabled: w,
 						onChange: async (n) => {
 							let r = n.target.checked;
-							await E({
+							await Ee({
 								action: "edit-task",
 								id: e.id,
 								done: r
 							}) && (r && !e.done && t?.(), T.current?.focus());
 						}
-					}), /* @__PURE__ */ (0, w.jsx)("span", { children: e.text })]
+					})
 				}),
-				/* @__PURE__ */ (0, w.jsx)("button", {
-					className: "enki-icon-button",
+				n.some((e) => e.href) ? /* @__PURE__ */ (0, x.jsxs)("div", {
+					className: "enki-task-title" + (e.done ? " is-complete" : ""),
+					children: [
+						n.map((e, t) => e.href ? /* @__PURE__ */ (0, x.jsx)("a", {
+							href: e.href,
+							target: "_blank",
+							rel: "noopener noreferrer",
+							children: e.text
+						}, t) : e.text),
+						" ",
+						/* @__PURE__ */ (0, x.jsx)("button", {
+							type: "button",
+							disabled: w,
+							onClick: () => m({
+								id: e.id,
+								text: e.text,
+								original: e.text
+							}),
+							children: "Edit"
+						})
+					]
+				}) : /* @__PURE__ */ (0, x.jsx)("button", {
+					type: "button",
+					className: "enki-task-title" + (e.done ? " is-complete" : ""),
 					title: "Edit task",
 					"aria-label": "Edit " + e.text,
-					disabled: x,
-					onClick: () => p({
+					disabled: w,
+					onClick: () => m({
 						id: e.id,
 						text: e.text,
 						original: e.text
 					}),
-					children: /* @__PURE__ */ (0, w.jsx)(ne, {
-						"aria-hidden": "true",
-						size: 16
-					})
+					children: e.text
 				}),
-				/* @__PURE__ */ (0, w.jsx)("button", {
+				/* @__PURE__ */ (0, x.jsx)("button", {
 					type: "button",
 					className: "enki-icon-button enki-delete-task",
 					"data-delete": !0,
 					"aria-label": "Delete " + e.text,
 					title: "Delete task",
-					disabled: x,
-					onClick: (t) => O(t.currentTarget, e),
-					children: /* @__PURE__ */ (0, w.jsx)(S, {
+					disabled: w,
+					onClick: (t) => Ae(t.currentTarget, e),
+					children: /* @__PURE__ */ (0, x.jsx)(ie, {
 						"aria-hidden": "true",
 						size: 15
 					})
 				})
-			] }), m?.action === "delete-task" && m.id === e.id && je(m)]
+			] }), h?.action === "delete-task" && h.id === e.id && Pe(h)]
 		}, e.id);
 	};
-	return /* @__PURE__ */ (0, w.jsxs)("section", {
+	return /* @__PURE__ */ (0, x.jsxs)("section", {
 		className: "enki-todos",
 		"aria-label": "TO-DO lists",
 		children: [
-			/* @__PURE__ */ (0, w.jsxs)("div", {
-				className: "enki-todo-heading" + (r ? "" : " enki-todo-actions"),
-				children: [r && /* @__PURE__ */ (0, w.jsx)("h1", { children: "To-do" }), /* @__PURE__ */ (0, w.jsx)("button", {
+			/* @__PURE__ */ (0, x.jsxs)("div", {
+				className: "enki-todo-heading" + (i ? "" : " enki-todo-actions"),
+				children: [i && /* @__PURE__ */ (0, x.jsx)("h1", { children: "To-do" }), /* @__PURE__ */ (0, x.jsx)("button", {
 					type: "button",
 					className: "enki-new-list",
-					disabled: !i || x,
-					"aria-expanded": u !== null,
+					disabled: !a || w,
+					"aria-expanded": d !== null,
 					onClick: () => {
-						_e.current.list = "", d(u === null ? "" : null), b("");
+						be.current.list = "", f(d === null ? "" : null), S("");
 					},
 					children: "New list"
 				})]
 			}),
-			u !== null && /* @__PURE__ */ (0, w.jsxs)("form", {
+			d !== null && /* @__PURE__ */ (0, x.jsxs)("form", {
 				className: "enki-create-list",
-				onSubmit: Te,
-				children: [/* @__PURE__ */ (0, w.jsx)("input", {
+				onSubmit: Oe,
+				children: [/* @__PURE__ */ (0, x.jsx)("input", {
 					name: "listName",
-					ref: ue,
+					ref: pe,
 					"aria-label": "New list name",
 					placeholder: "List name…",
 					maxLength: 120,
 					required: !0,
 					autoComplete: "off",
-					value: u,
-					readOnly: x,
+					value: d,
+					readOnly: w,
 					onChange: (e) => {
-						_e.current.list = "", d(e.target.value);
+						be.current.list = "", f(e.target.value);
 					},
 					onKeyDown: (e) => {
-						e.key === "Escape" && (e.preventDefault(), d(null), T.current?.focus());
+						e.key === "Escape" && (e.preventDefault(), f(null), T.current?.focus());
 					}
-				}), /* @__PURE__ */ (0, w.jsx)("button", {
+				}), /* @__PURE__ */ (0, x.jsx)("button", {
 					type: "submit",
-					disabled: x,
+					disabled: w,
 					children: "Create"
 				})]
 			}),
-			i && /* @__PURE__ */ (0, w.jsxs)("div", {
+			a && /* @__PURE__ */ (0, x.jsxs)("div", {
 				className: "enki-list-controls",
-				...k(),
-				children: [/* @__PURE__ */ (0, w.jsxs)("label", {
+				...je(),
+				children: [/* @__PURE__ */ (0, x.jsxs)("label", {
 					className: "enki-list-picker",
-					children: ["List", /* @__PURE__ */ (0, w.jsx)("select", {
+					children: ["List", /* @__PURE__ */ (0, x.jsx)("select", {
 						"aria-label": "Current to-do list",
-						value: o,
-						disabled: x,
-						onChange: (e) => we(e.target.value),
-						children: i.lists.map((e) => /* @__PURE__ */ (0, w.jsx)("option", {
+						value: s,
+						disabled: w,
+						onChange: (e) => Te(e.target.value),
+						children: a.lists.map((e) => /* @__PURE__ */ (0, x.jsx)("option", {
 							value: e.id,
 							children: e.name
 						}, e.id))
 					})]
-				}), Oe && /* @__PURE__ */ (0, w.jsx)("button", {
+				}), ke && /* @__PURE__ */ (0, x.jsx)("button", {
 					type: "button",
-					className: "enki-icon-button " + (o === "inbox" ? "enki-clear-inbox" : "enki-delete-list"),
+					className: "enki-icon-button " + (s === "inbox" ? "enki-clear-inbox" : "enki-delete-list"),
 					"data-delete": !0,
-					"aria-label": o === "inbox" ? "Clear Inbox" : "Delete list",
-					title: o === "inbox" ? "Clear Inbox" : "Delete list",
-					"aria-expanded": !!m && m.action !== "delete-task",
-					disabled: x || o === "inbox" && !De.length,
-					onClick: (e) => O(e.currentTarget),
-					children: /* @__PURE__ */ (0, w.jsx)(S, {
+					"aria-label": s === "inbox" ? "Clear Inbox" : "Delete list",
+					title: s === "inbox" ? "Clear Inbox" : "Delete list",
+					"aria-expanded": !!h && h.action !== "delete-task",
+					disabled: w || s === "inbox" && !k.length,
+					onClick: (e) => Ae(e.currentTarget),
+					children: /* @__PURE__ */ (0, x.jsx)(ie, {
 						"aria-hidden": "true",
 						size: 17
 					})
 				})]
 			}),
-			m && m.action !== "delete-task" && je(m),
-			/* @__PURE__ */ (0, w.jsxs)("form", {
+			h && h.action !== "delete-task" && Pe(h),
+			/* @__PURE__ */ (0, x.jsxs)("form", {
 				className: "enki-compose",
-				onSubmit: D,
-				children: [/* @__PURE__ */ (0, w.jsx)("textarea", {
+				onSubmit: De,
+				children: [/* @__PURE__ */ (0, x.jsx)(te, {
+					search: r,
+					token: a?.workspaceToken,
 					ref: T,
 					name: "task",
 					"aria-label": "New task",
 					rows: 2,
 					required: !0,
 					maxLength: 4e3,
-					readOnly: x,
-					placeholder: "Add a task…",
-					value: c,
-					onChange: (e) => {
-						_e.current.task = "", l(e.target.value);
+					readOnly: w,
+					placeholder: ke ? `Add to ${ke.name} · @mention or paste a link…` : "Add a task…",
+					value: l,
+					onText: (e) => {
+						be.current.task = "", u(e);
 					},
-					onKeyDown: ce
-				}), /* @__PURE__ */ (0, w.jsx)("button", {
+					onKeyDown: le
+				}), /* @__PURE__ */ (0, x.jsx)("button", {
 					type: "submit",
 					className: "enki-submit",
-					disabled: !i || x,
+					disabled: !a || w,
 					children: "Add task"
 				})]
 			}),
-			y && /* @__PURE__ */ (0, w.jsx)("div", {
+			y && /* @__PURE__ */ (0, x.jsx)("div", {
 				className: "enki-error",
 				role: "alert",
 				children: y
 			}),
-			ee && /* @__PURE__ */ (0, w.jsxs)("div", {
+			re && /* @__PURE__ */ (0, x.jsxs)("div", {
 				className: "enki-error",
 				role: "alert",
 				children: [
-					ee,
+					re,
 					" ",
-					/* @__PURE__ */ (0, w.jsx)("button", {
-						disabled: x,
-						onClick: () => le((e) => e + 1),
+					/* @__PURE__ */ (0, x.jsx)("button", {
+						disabled: w,
+						onClick: () => fe((e) => e + 1),
 						children: "Retry"
 					})
 				]
 			}),
-			!i && !ee && /* @__PURE__ */ (0, w.jsx)("p", {
+			!a && !re && /* @__PURE__ */ (0, x.jsx)("p", {
 				role: "status",
 				className: "enki-note",
 				children: "Loading lists…"
 			}),
-			i && !De.length && /* @__PURE__ */ (0, w.jsx)("p", {
+			a && !k.length && /* @__PURE__ */ (0, x.jsx)("p", {
 				className: "enki-note",
 				children: "No tasks yet. Press Enter to add your first."
 			}),
-			De.length > Me.length && /* @__PURE__ */ (0, w.jsx)("ul", {
+			k.length > Fe.length && /* @__PURE__ */ (0, x.jsx)("ul", {
 				className: "enki-task-list",
 				"aria-label": "Open tasks",
-				children: De.filter((e) => !e.done).map(Ne)
+				children: k.filter((e) => !e.done).map(Ie)
 			}),
-			!!Me.length && /* @__PURE__ */ (0, w.jsxs)("details", {
+			!!Fe.length && /* @__PURE__ */ (0, x.jsxs)("details", {
 				className: "enki-completed",
-				children: [/* @__PURE__ */ (0, w.jsxs)("summary", { children: [
+				children: [/* @__PURE__ */ (0, x.jsxs)("summary", { children: [
 					"Completed (",
-					Me.length,
+					Fe.length,
 					")"
-				] }), /* @__PURE__ */ (0, w.jsx)("ul", {
+				] }), /* @__PURE__ */ (0, x.jsx)("ul", {
 					className: "enki-task-list",
 					"aria-label": "Completed tasks",
-					children: Me.map(Ne)
+					children: Fe.map(Ie)
 				})]
 			}),
-			/* @__PURE__ */ (0, w.jsx)("p", {
+			/* @__PURE__ */ (0, x.jsx)("p", {
 				role: "status",
 				className: "enki-save-status",
-				children: g
+				children: _
 			})
 		]
 	});
 }
 //#endregion
 //#region src/study/readerTodos.tsx
-var T = /* @__PURE__ */ new WeakMap(), ue = async (e) => {
+var de = async (e) => {
+	let t = await chrome.runtime.sendMessage({
+		type: "todos-mentions",
+		body: e
+	});
+	if (!t?.ok || !Array.isArray(t.state)) throw Error("Mention search unavailable");
+	return t.state;
+}, fe = /* @__PURE__ */ new WeakMap(), T = async (e) => {
 	let t = await chrome.runtime.sendMessage({
 		type: e ? "todos-mutate" : "todos-state",
 		...e ? { body: e } : {}
@@ -9588,9 +9705,12 @@ var T = /* @__PURE__ */ new WeakMap(), ue = async (e) => {
 	if (!t?.ok) throw Object.assign(Error(t?.error || "Open Worldview and reconnect your reader."), { status: t?.status });
 	return t.state;
 };
-function de(e) {
-	let t = T.get(e);
-	t ? (window.dispatchEvent(new Event("worldview:todos-refresh")), e.querySelector(".enki-delete-actions button, textarea[name=\"editedTask\"], input[name=\"listName\"], textarea[name=\"task\"]")?.focus()) : (t = (0, re.createRoot)(e), T.set(e, t), t.render(/* @__PURE__ */ (0, w.jsx)(le, { requestTodos: ue })));
+function pe(e) {
+	let t = fe.get(e);
+	t ? (window.dispatchEvent(new Event("worldview:todos-refresh")), e.querySelector(".enki-delete-actions button, textarea[name=\"editedTask\"], input[name=\"listName\"], textarea[name=\"task\"]")?.focus()) : (t = (0, y.createRoot)(e), fe.set(e, t), t.render(/* @__PURE__ */ (0, x.jsx)(ue, {
+		requestTodos: T,
+		searchMentions: de
+	})));
 }
 //#endregion
-export { de as mountTodos };
+export { pe as mountTodos };

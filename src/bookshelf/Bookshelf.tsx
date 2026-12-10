@@ -1,3 +1,4 @@
+import { useBookDialogResize } from './useBookDialogResize'
 import {CopyEvidence} from './CopyEvidence'
 import {deskPref} from './DeskActions.tsx'
 import { editionCover, catalogLink } from './catalog.ts'
@@ -264,8 +265,9 @@ function BookDetails({ book, hash, initialKind, initialStage, snapshot, onClose,
     })
   }
   const existingEdition = !book && form.catalog && snapshot.books.find((entry) => !entry.archivedAt && entry.catalog?.editionId === form.catalog?.editionId)
+  const resizeHandlers = useBookDialogResize()
   const editable = writer && !busy, conflict = !!book && book.updatedAt !== baseline.current?.updatedAt && dirty
-  return <dialog ref={dialog} className="bookshelf-dialog" data-new={!book || undefined} data-stage={form.status} data-view={tab} aria-labelledby="book-detail-title"
+  return <dialog ref={dialog} {...resizeHandlers} className="bookshelf-dialog" data-new={!book || undefined} data-stage={form.status} data-view={tab} aria-labelledby="book-detail-title"
     onCancel={(event) => { event.preventDefault(); requestClose() }}
     onKeyDown={(event) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node)) return

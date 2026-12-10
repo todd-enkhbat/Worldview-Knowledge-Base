@@ -1,9 +1,10 @@
 import { buildPhotoPlaces } from './build-photo-places.mjs'
 import { buildEnkiBracket } from './build-enki-bracket.mjs'
 import { packager } from '@electron/packager'
-import { checkBundle } from './check-bundle.mjs'
+import { checkBundle, checkArchiveSignature } from './check-bundle.mjs'
 import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, createReadStream } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join, resolve, dirname, relative } from 'node:path'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
@@ -54,12 +55,44 @@ async function dependency(name, from = root, optional = false) {
 for (const name of roots) await dependency(name)
 for (const value of packages.values()) await cp(value.folder, join(stage, 'runtime/node_modules', relative(join(root, 'node_modules'), value.folder)), { recursive: true, verbatimSymlinks: true, filter: (path) => !path.includes('/.cache/') && !path.includes('/__tests__/') })
 await writeFile(join(stage, 'runtime/package.json'), JSON.stringify({ name: 'worldview-runtime', private: true, type: 'module', dependencies: Object.fromEntries(roots.map((name) => [name, [...packages.values()].find((value) => value.folder === join(root, 'node_modules', name)).version])) }, null, 2)+'\n')
-await writeFile(join(stage, 'package.json'), JSON.stringify({ name: 'worldview-desktop', productName: 'Worldview', version: '0.1.0', main: 'electron/main.cjs', private: true }, null, 2)+'\n')
+await writeFile(join(stage, 'package.json'), JSON.stringify({ name: 'worldview-desktop', productName: 'Worldview', version: JSON.parse(await readFile(join(root, 'electron/package.json'), 'utf8')).version, main: 'electron/main.cjs', private: true }, null, 2)+'\n')
 await mkdir(out, { recursive: true })
 const temporaryOutput = await mkdtemp(join(tmpdir(), 'worldview-desktop-build-'))
-const targets = await packager({ dir: stage, out: temporaryOutput, name: 'Worldview', appBundleId: 'org.mindcorpus.worldview', protocols: [{ name: 'Open Worldview', schemes: ['worldview-local'] }], appCategoryType: 'public.app-category.productivity', icon: existsSync(resolve('data/desktop/Worldview.icns')) ? resolve('data/desktop/Worldview.icns') : undefined, platform: 'darwin', arch: process.arch, electronVersion: '45.4.1', asar: false, prune: false, overwrite: true, darwinDarkModeSupport: true, extendInfo: { NSContactsUsageDescription: 'Match contact names to existing people in your local CRM. Worldview checks names only.', NSPhotoLibraryUsageDescription: 'Show the locations and dates of the photos you choose to share in your local Worldview map.', NSAppleEventsUsageDescription: 'Read the visible profile in the Dia tab you select for Add to Worldview.', NSMicrophoneUsageDescription: 'Record an explicit voice note for local transcription in your selected Worldview workspace.' } })
+const electronVersion = '45.4.1'
+const electronZipDir = process.env.WORLDVIEW_ELECTRON_ZIP_DIR
+if (electronZipDir) {
+  const archive = `electron-v${electronVersion}-darwin-${process.arch}.zip`
+  const checksums = JSON.parse(await readFile(join(root, 'node_modules/electron/checksums.json'), 'utf8'))
+  const digest = createHash('sha256')
+  for await (const bytes of createReadStream(join(electronZipDir, archive))) digest.update(bytes)
+  if (digest.digest('hex') !== checksums[archive]) throw new Error('Cached Electron archive does not match the installed Electron checksum.')
+}
+const targets = await packager({ dir: stage, out: temporaryOutput, name: 'Worldview', appBundleId: 'org.mindcorpus.worldview', protocols: [{ name: 'Open Worldview', schemes: ['worldview-local'] }], appCategoryType: 'public.app-category.productivity', icon: existsSync(resolve('data/desktop/Worldview.icns')) ? resolve('data/desktop/Worldview.icns') : undefined, platform: 'darwin', arch: process.arch, electronVersion, electronZipDir, asar: false, prune: false, overwrite: true, darwinDarkModeSupport: true, extendInfo: { NSContactsUsageDescription: 'Match contact names to existing people in your local CRM. Worldview checks names only.', NSPhotoLibraryUsageDescription: 'Show the locations and dates of the photos you choose to share in your local Worldview map.', NSAppleEventsUsageDescription: 'Read the visible profile in the Dia tab you select for Add to Worldview.', NSMicrophoneUsageDescription: 'Record an explicit voice note for local transcription in your selected Worldview workspace.' } })
 for (const target of targets) await checkBundle(join(target, 'Worldview.app'))
 const report = { schemaVersion: 1, builtAt: new Date().toISOString(), electron: '45.4.1', node: JSON.parse(await readFile(join(nodeRoot, 'worldview-runtime.json'), 'utf8')), platform: process.platform, arch: process.arch, directories: [join(out, 'Worldview-darwin-' + process.arch)], runtimeDependencies: Object.fromEntries([...packages.values()].map((value) => [`${value.name}@${value.version}`, value.version])), privateDataIncluded: false, cloudAi: 'off' }
-for (const target of targets) { const app = join(target, 'Worldview.app'), destination = join(out, 'Worldview-darwin-' + process.arch), zip = join(out, `Worldview-mac-${process.arch}.zip`), temporary = `${zip}.tmp`; spawnSync('/usr/bin/xattr', ['-d', 'com.apple.FinderInfo', app], { stdio: 'ignore' }); const signed = spawnSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' }); if (signed.status !== 0) throw new Error('The local ad-hoc app signature could not be created.'); const verified = spawnSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' }); if (verified.status !== 0) throw new Error('The local app signature did not verify.'); const compressed = spawnSync('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, temporary], { stdio: 'inherit' }); if (compressed.status !== 0) throw new Error('The desktop app was packaged, but its download archive could not be created.'); await rename(temporary, zip); await rm(destination, { recursive: true, force: true }); await cp(target, destination, { recursive: true, verbatimSymlinks: true }); console.log(`Packaged desktop app: ${join(destination, 'Worldview.app')}`); console.log(`Desktop download: ${zip}`) }
+for (const target of targets) {
+  const app = join(target, 'Worldview.app'), destination = join(out, 'Worldview-darwin-' + process.arch)
+  const zip = join(out, `Worldview-mac-${process.arch}.zip`), temporary = `${zip}.tmp`
+  spawnSync('/usr/bin/xattr', ['-d', 'com.apple.FinderInfo', app], { stdio: 'ignore' })
+  const signed = spawnSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' })
+  if (signed.status !== 0) throw new Error('The local ad-hoc app signature could not be created.')
+  const verify = path => spawnSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', path], { encoding: 'utf8' })
+  if (verify(app).status !== 0) throw new Error('The local app signature did not verify.')
+  try {
+    const compressed = spawnSync('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, temporary], { stdio: 'inherit' })
+    if (compressed.status !== 0) throw new Error('The desktop app was packaged, but its download archive could not be created.')
+    await checkArchiveSignature(temporary)
+    await rename(temporary, zip)
+  } finally {
+    await rm(temporary, { force: true })
+  }
+  await rm(destination, { recursive: true, force: true })
+  await cp(target, destination, { recursive: true, verbatimSymlinks: true })
+  const copied = verify(join(destination, 'Worldview.app'))
+  report.copiedBundleSignatureVerified = copied.status === 0
+  if (report.copiedBundleSignatureVerified) console.log(`Verified desktop app: ${join(destination, 'Worldview.app')}`)
+  else console.warn('The release folder copy failed signature verification. The extracted ZIP passed.', copied.stderr?.trim())
+  console.log(`Desktop download: ${zip}`)
+}
 
-report.signing = { type: 'ad-hoc', verified: true, notarized: false }; await writeFile(join(out, 'worldview-desktop-build.json'), JSON.stringify(report, null, 2)+'\n')
+report.signing = { type: 'ad-hoc', verified: true, extractedArchiveVerified: true, notarized: false }; await writeFile(join(out, 'worldview-desktop-build.json'), JSON.stringify(report, null, 2)+'\n')

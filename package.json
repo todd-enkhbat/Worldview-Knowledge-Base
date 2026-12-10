@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:preview": "HYPERSPACE_DATA_DIR=data/live-preview vite --host 127.0.0.1 --port 5174 --strictPort",
     "build": "node scripts/desktop/build-reader-todos.mjs && vite build",
     "serve": "vite build && vite preview",
     "preview": "vite preview",
@@ -36,6 +37,7 @@
     "@tanstack/react-virtual": "3.14.28",
     "@tiptap/core": "3.35.0",
     "@tiptap/extension-highlight": "3.35.0",
+    "@tiptap/extension-list": "3.35.0",
     "@tiptap/extension-placeholder": "3.35.0",
     "@tiptap/extension-table": "3.35.0",
     "@tiptap/extension-text-align": "3.35.0",

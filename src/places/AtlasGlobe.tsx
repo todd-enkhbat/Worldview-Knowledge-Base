@@ -88,6 +88,7 @@ export function AtlasGlobe({groups, active, select, focus, switcher, openMap}: {
     const element=scene.current
     if (!element) return
     const wheel=(event:WheelEvent) => {
+      if (!element.contains(document.activeElement)) return
       event.preventDefault()
       const dy = event.deltaY*(event.deltaMode===1?16:1)
       adjust(Math.exp(-Math.max(-220,Math.min(220,dy))*.0025),false)

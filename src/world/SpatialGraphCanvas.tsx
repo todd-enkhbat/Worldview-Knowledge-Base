@@ -1,9 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { CameraControls } from '@react-three/drei'
 import { BufferAttribute, BufferGeometry, Color, InstancedMesh, Object3D, Vector3 } from 'three'
 import type { GraphEdge, GraphNode } from '../reading/graphModel.ts'
-import { graphEdgeColor, graphNodeKind, type Point3 } from './spatialGraph.ts'
+import { graph2dHref, graphEdgeColor, graphNodeKind, type Point3 } from './spatialGraph.ts'
 
 export const graphColors = { topic: '#ffd189', source: '#6adfcf', writing: '#c1b0fb' }
 type Layout = { positions: Map<string, Point3>; radius: number }
@@ -175,9 +175,22 @@ function ProjectLabels({ labels, layout, selected, elements }: Pick<GraphCanvasP
 
 export default function SpatialGraphCanvas(props: GraphCanvasProps) {
   const labelElements = useRef(new Map<string, HTMLButtonElement>())
-  return <div className="spatial-viewport">
+  const viewport = useRef<HTMLDivElement>(null)
+  const [contextLost, setContextLost] = useState(false)
+  useEffect(() => {
+    const surface = viewport.current
+    const lost = () => setContextLost(true)
+    surface?.addEventListener('webglcontextlost', lost, true)
+    return () => surface?.removeEventListener('webglcontextlost', lost, true)
+  }, [])
+  const twoDimensions = <a href={graph2dHref(props.selected)}>Open 2D graph</a>
+  return <div ref={viewport} className="spatial-viewport">
+    {contextLost ? <div className="spatial-stage-message" role="status">
+      <p>The 3D view lost its graphics connection.</p>
+      <button type="button" onClick={() => setContextLost(false)}>Retry 3D view</button> {twoDimensions}
+    </div> : <>
     <Canvas className="spatial-canvas" frameloop="demand" dpr={[1, 1.75]} camera={{ fov: 42, near: 0.05, far: Math.max(3000, props.layout.radius * 40) }}
-      gl={{ alpha: true, antialias: true }} fallback={<p className="spatial-stage-message">Open the 2D graph on a device without WebGL.</p>}>
+      gl={{ alpha: true, antialias: true }} fallback={<p className="spatial-stage-message">{twoDimensions}</p>}>
       <ambientLight intensity={1.65} />
       <directionalLight position={[8, 14, 12]} color="#d8edff" intensity={2.4} />
       <directionalLight position={[-9, 2, -10]} color="#a999f4" intensity={1.2} />
@@ -192,6 +205,6 @@ export default function SpatialGraphCanvas(props: GraphCanvasProps) {
         else labelElements.current.delete(node.key)
       }} type="button" tabIndex={-1} className="spatial-label" data-selected={node.key === props.selected}
         data-kind={graphNodeKind(node)} onClick={() => props.onSelect(node.key, true)}>{node.title}</button>)}
-    </div>
+    </div></>}
   </div>
 }

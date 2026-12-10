@@ -59,7 +59,7 @@ export function writingOriginalReferences(kv: Record<string, unknown>): Set<stri
     while (queue.length) {
       const current = queue.pop()!
       if (++count > 50000 || current.depth > 64) throw new Error('Writing rich text exceeds the supported backup structure.')
-      if (current.value.type === 'writingMedia') add(object(current.value.attrs) ? current.value.attrs.assetId : undefined)
+      if (['writingMedia', 'writingFile'].includes(String(current.value.type))) add(object(current.value.attrs) ? current.value.attrs.assetId : undefined)
       if (current.value.content !== undefined) { if (!Array.isArray(current.value.content)) throw new Error('Writing contains an invalid media structure.'); for (const child of current.value.content) { if (!object(child)) throw new Error('Writing contains an invalid media structure.'); queue.push({ value: child, depth: current.depth + 1 }) } }
     }
   }

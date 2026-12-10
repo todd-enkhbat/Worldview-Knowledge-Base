@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Worldview Reader",
-  "version": "0.11.6",
+  "version": "0.11.9",
   "icons": {
     "128": "worldview-128.png"
   },

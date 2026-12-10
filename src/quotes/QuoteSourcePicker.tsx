@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BookOpen, Check, FileText, MagnifyingGlass, PencilSimple } from '@phosphor-icons/react'
+import { BookOpen, Check, FileText, LinkSimple, MagnifyingGlass, PencilSimple } from '@phosphor-icons/react'
 import { useBookshelfCover } from '../bookshelf/useCover.ts'
 import type { ShelfBook } from '../bookshelf/types.ts'
 import { usePersonalLibrary } from '../reading/personalLibrary.ts'
@@ -25,8 +25,9 @@ function SourceButton({ choice, selected, choose }: { choice: Choice; selected: 
   </button>
 }
 
-export function QuoteSourcePicker({ books, corpus, reference, onChoose, onManual, onCategory, onPendingArticle }: {
+export function QuoteSourcePicker({ books, corpus, reference, onChoose, onManual, onCategory, onPendingArticle, articleUrl, invalidArticleUrl, onArticleUrl }: {
   books: ShelfBook[]; corpus: Corpus; reference: QuoteSource; onChoose: (book?: ShelfBook, sourceId?: string) => void
+  articleUrl: string; invalidArticleUrl: boolean; onArticleUrl: (value: string) => void
   onManual: (article: boolean) => void; onCategory: (article: boolean) => void; onPendingArticle: () => void
 }) {
   const [category, setCategory] = useState<Category | null>(null)
@@ -73,11 +74,16 @@ export function QuoteSourcePicker({ books, corpus, reference, onChoose, onManual
       <button type="button" className="quote-manual" onClick={() => onManual(active === 'Articles')}><PencilSimple size={13} />Enter manually</button>
     </div>
     {(group.length > 6 || query) && <label className="quote-source-search"><MagnifyingGlass size={15} aria-hidden="true" /><input type="search" aria-label={'Find in ' + active} placeholder={'Find in ' + active.toLowerCase()} value={query} onChange={event => { setQuery(event.target.value); setLimit(6) }} /></label>}
-    {active === 'Articles' && <button type="button" className="quote-pending-article" aria-pressed={reference.kind === 'article' && !reference.title && !reference.url && !selectedKey} onClick={onPendingArticle}>
+    {active === 'Articles' && <label className="quote-source-search">
+      <LinkSimple size={15} aria-hidden="true" />
+      <input type="text" inputMode="url" autoComplete="off" maxLength={2000} aria-label="Paste an article link" aria-invalid={invalidArticleUrl} placeholder="Paste an article link" value={articleUrl} onChange={event => onArticleUrl(event.target.value)} />
+    </label>}
+    {active === 'Articles' && invalidArticleUrl && <p className="quote-source-empty" role="alert">Enter a complete http or https article URL.</p>}
+    {active === 'Articles' && <button type="button" className="quote-pending-article" aria-pressed={!articleUrl && reference.kind === 'article' && !reference.title && !reference.url && !selectedKey} onClick={onPendingArticle}>
       <FileText size={15} aria-hidden="true" />Article · add reference later
     </button>}
     {visible.length > 0 ? <div className="quote-source-list" role="group" aria-label={'Choose from ' + active.toLowerCase()}>
-      {visible.map(choice => <SourceButton key={choice.key} choice={choice} selected={selectedKey === choice.key} choose={() => onChoose(choice.book, choice.sourceId)} />)}
+      {visible.map(choice => <SourceButton key={choice.key} choice={choice} selected={!articleUrl && selectedKey === choice.key} choose={() => onChoose(choice.book, choice.sourceId)} />)}
     </div> : <p className="quote-source-empty">{needle ? 'No matching sources.' : active === 'Books' ? 'No saved books yet.' : active === 'Articles' ? 'No saved articles yet.' : 'No other retained sources.'}</p>}
     {matches.length > visible.length && <button type="button" className="quote-more" onClick={() => setLimit(n => n + 12)}>Show more {active === 'Library' ? 'sources' : active.toLowerCase()} ({matches.length - visible.length})</button>}
   </section>

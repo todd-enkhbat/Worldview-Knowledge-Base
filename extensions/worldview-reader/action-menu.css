@@ -1,0 +1,22 @@
+:root{--wv-control-height:32px;--wv-control-radius:6px;--wv-menu-surface:#fffefa;--wv-menu-ink:#28352e;--wv-menu-muted:#607067;--wv-menu-hover:#eaf0eb;--wv-menu-danger:#a33d35;--wv-menu-focus:#276858}
+button.wv-action-trigger{display:inline-grid;place-items:center;flex:0 0 32px;inline-size:32px;block-size:32px;min-inline-size:32px;min-block-size:32px;max-inline-size:32px;padding:0;margin:0;border:0;border-radius:6px;background:transparent;color:var(--wv-menu-muted);cursor:pointer;line-height:1;font-size:16px;box-shadow:none;touch-action:manipulation}
+button.wv-action-trigger:hover,button.wv-action-trigger[aria-expanded=true]{background:var(--wv-menu-hover);color:var(--wv-menu-ink)}
+button.wv-action-trigger:focus-visible{outline:2px solid var(--wv-menu-focus);outline-offset:2px}
+button.wv-action-trigger:disabled{opacity:.45;cursor:default}
+.wv-action-trigger svg{display:block;inline-size:18px;block-size:18px}
+.wv-action-menu{position:fixed;z-index:2147483000;display:grid;box-sizing:border-box;min-inline-size:min(180px,calc(100vw - 16px));max-inline-size:calc(100vw - 16px);max-block-size:calc(100vh - 16px);overflow:auto;padding:5px;margin:0;border:0;border-radius:8px;background:var(--wv-menu-surface);color:var(--wv-menu-ink);box-shadow:0 5px 24px #15271f30,0 1px 4px #15271f16;font:400 13px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;text-align:left;isolation:isolate}
+.wv-action-menu button.wv-action-item{display:flex;align-items:center;justify-content:flex-start;gap:8px;inline-size:100%;min-block-size:32px;block-size:auto;min-inline-size:0;padding:6px 10px;margin:0;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:pointer;box-shadow:none;transform:none}
+.wv-action-menu button.wv-action-item:hover,.wv-action-menu button.wv-action-item:focus-visible{background:var(--wv-menu-hover);outline:0}
+.wv-action-menu button.wv-action-item[data-danger=true]{color:var(--wv-menu-danger)}
+.wv-action-menu button.wv-action-item:disabled{opacity:.45;cursor:default}
+@media (pointer:coarse){button.wv-action-trigger{min-block-size:44px;block-size:44px;inline-size:44px;max-inline-size:44px;flex-basis:44px}.wv-action-menu button.wv-action-item{min-block-size:44px}}
+@media (prefers-color-scheme:dark){.wv-action-menu{--wv-menu-surface:#222923;--wv-menu-ink:#e7ede8;--wv-menu-hover:#343f37;--wv-menu-danger:#ffaaa0}}
+
+@media (prefers-reduced-motion:no-preference) {
+  .wv-action-menu { animation:wv-menu-appear 110ms ease-out; }
+  @keyframes wv-menu-appear { from {opacity:0} to {opacity:1} }
+}
+@media (forced-colors:active) {
+  .wv-action-menu { border:1px solid CanvasText; }
+  .wv-action-menu button.wv-action-item:focus-visible { outline:2px solid Highlight;outline-offset:-2px; }
+}

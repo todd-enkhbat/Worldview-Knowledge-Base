@@ -41,3 +41,17 @@ export async function checkBundle(app) {
     await rm(scratch, { recursive: true, force: true })
   }
 }
+
+// Check the extracted deliverable. A signature check on the build directory alone
+// cannot detect metadata introduced while archiving or copying a macOS bundle.
+export async function checkArchiveSignature(archive) {
+  const extracted = await mkdtemp(join(tmpdir(), 'worldview-archive-check-'))
+  try {
+    const unpack = spawnSync('/usr/bin/ditto', ['-x','-k',archive,extracted], { encoding: 'utf8' })
+    if (unpack.status !== 0) throw new Error('Could not extract the verification ZIP. ' + (unpack.stderr || ''))
+    const signature = spawnSync('/usr/bin/codesign', ['--verify','--deep','--strict',join(extracted,'Worldview.app')], { encoding: 'utf8' })
+    if (signature.status !== 0) throw new Error('The extracted app failed signature verification. ' + (signature.stderr || ''))
+  } finally {
+    await rm(extracted, { recursive: true, force: true })
+  }
+}

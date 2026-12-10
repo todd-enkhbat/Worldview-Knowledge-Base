@@ -3,6 +3,7 @@ import { ArrowDown, ArrowElbowDownLeft, ArrowUp, BookOpen, Books, CheckSquare, F
 import { crmGet, personName, type CrmListResult } from '../crm/client.ts'
 import type { CrmPerson, CrmCompany } from '../crm/types.ts'
 import { useApp, useWorld } from '../app/store.ts'
+import { subscribeRepo } from '../data/repo.ts'
 import { useAuth } from '../data/auth.ts'
 import { useKnowledge } from '../knowledge/index.ts'
 import { useBookshelf } from '../bookshelf/store.ts'
@@ -104,7 +105,7 @@ function matchingRecords(records: readonly MenuRecord[], query: string): MenuRec
 function anotherModalOpen(): boolean {
   const state = useApp.getState()
   const { settings, trash, picker, omnibox, palette } = state.panels
-  return settings || trash || picker || omnibox || palette || state.editor.open || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') !== null
+  return settings || trash || picker || omnibox || palette || state.editor.open || document.querySelector('dialog[open]:not([aria-modal="false"]), [role="dialog"][aria-modal="true"]') !== null
 }
 
 export function CommandMenu() {
@@ -138,13 +139,13 @@ export function CommandMenu() {
       invoker.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       restoreFocus.current = true
       setQuery('')
-      setCrmHits({term:'',rows:[]})
+      setCrmHits(null)
       setActiveId(null)
       setOpen(true)
     }
     function key(event: KeyboardEvent) {
       if (event.isComposing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k' || !workspaceActive()) return
-      if (!open && anotherModalOpen()) return
+      if (!open && (anotherModalOpen() || event.target instanceof Element && !!event.target.closest('.crm-rich-editor, [contenteditable="true"]'))) return
       event.preventDefault()
       event.stopImmediatePropagation()
       if (event.repeat) return
@@ -163,6 +164,9 @@ export function CommandMenu() {
   }, [open, close])
 
   useEffect(() => { close(false) }, [account, close])
+  useEffect(() => subscribeRepo(change => {
+    if (change.type === 'import' || change.type === 'wipe') close(false)
+  }), [close])
 
   useEffect(() => {
     if (!open) return
@@ -226,22 +230,32 @@ export function CommandMenu() {
     return commands.map((command) => ({ command, score: scoreMetadata(fold(command.title), fold(`${command.title} ${command.detail} ${command.keywords ?? ''}`), normalizedQuery, terms) })).filter((entry) => entry.score >= 0).sort((a, b) => b.score - a.score).map((entry) => entry.command)
   }, [normalizedQuery])
   const recordEntries = useMemo(() => matchingRecords(records, normalizedQuery).map((record): MenuEntry => ({ id: `${record.kind}:${record.id}`, title: record.title, detail: record.detail, icon: record.kind === 'concept' ? TreeStructure : record.kind === 'book' ? BookOpen : FileText, href: recordHref(record), record })), [records, normalizedQuery])
-  const [crmHits,setCrmHits]=useState<{term:string;rows:MenuEntry[]}>({term:'',rows:[]})
-  useEffect(()=>{
+  const [crmHits, setCrmHits] = useState<{ term: string; account: typeof account; rows: MenuEntry[]; failed: boolean } | null>(null)
+  useEffect(() => {
     if (!open || !query.trim()) return
-    const controller=new AbortController(), params=new URLSearchParams({q:query.trim(),limit:'5'})
-    const options={signal:controller.signal}
-    const timer=setTimeout(()=>{
-      void Promise.all([crmGet<CrmListResult<CrmPerson>>('people?'+params,options),crmGet<CrmListResult<CrmCompany>>('companies?'+params,options)]).then(([people,companies])=>{
-        if (!controller.signal.aborted) setCrmHits({term:query,rows:[
-          ...companies.rows.map(c=>({id:'company:'+c.id,title:c.name,detail:c.domain || 'Organization',icon:Users,href:'#/people?tab=companies&company='+encodeURIComponent(c.id)})),
-          ...people.rows.filter(p=>!p.mergedIntoId).map(p=>({id:'person:'+p.id,title:personName(p),detail:p.jobTitle || 'CRM contact',icon:Users,href:'#/people?person='+encodeURIComponent(p.id)}))
-        ]})
-      }).catch(()=>{})
-    },160)
-    return ()=>{clearTimeout(timer);controller.abort()}
-  },[open,query,account])
-  const crmEntries=open && query && crmHits.term===query ? crmHits.rows : []
+    const controller = new AbortController()
+    const params = new URLSearchParams({ q: query.trim(), limit: '5' })
+    const options = { signal: controller.signal }
+    const timer = setTimeout(async () => {
+      const [people, companies] = await Promise.allSettled([
+        crmGet<CrmListResult<CrmPerson>>('people?' + params, options),
+        crmGet<CrmListResult<CrmCompany>>('companies?' + params, options),
+      ])
+      if (controller.signal.aborted) return
+      const rows: MenuEntry[] = []
+      if (companies.status === 'fulfilled') {
+        for (const company of companies.value.rows) rows.push({ id: 'company:' + company.id, title: company.name, detail: company.domain || 'Organization', icon: Users, href: '#/people?tab=companies&company=' + encodeURIComponent(company.id) })
+      }
+      if (people.status === 'fulfilled') {
+        for (const person of people.value.rows.filter(p => !p.mergedIntoId)) rows.push({ id: 'person:' + person.id, title: personName(person), detail: person.jobTitle || 'CRM contact', icon: Users, href: '#/people?person=' + encodeURIComponent(person.id) })
+      }
+      setCrmHits({ term: query, account, rows, failed: people.status === 'rejected' || companies.status === 'rejected' })
+    }, 160)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [open, query, account])
+  const currentHits = open && crmHits?.term === query && crmHits.account === account ? crmHits : null
+  const crmEntries = currentHits?.rows ?? []
+  const searchingCrm = Boolean(query.trim() && !currentHits)
   const entries = [...navigation, ...recordEntries, ...crmEntries]
   const activeIndex = Math.max(0, entries.findIndex((entry) => entry.id === activeId))
   const selected = entries[activeIndex]
@@ -334,9 +348,11 @@ export function CommandMenu() {
         {recordEntries.length > 0 && <div role="group" aria-label={normalizedQuery ? 'Matching records' : 'Recently updated'}><div className="workspace-command-group" aria-hidden="true">{normalizedQuery ? 'Matching records' : 'Recently updated'}</div>{recordEntries.map(option)}</div>}
         {crmEntries.length>0 && <div role="group" aria-label="People and companies"><div className="workspace-command-group" aria-hidden="true">People and companies</div>{crmEntries.map(option)}</div>}
       </div>
-      {entries.length === 0 && <div className="workspace-command-empty"><FileText size={25} aria-hidden="true" /><strong>No matching commands or records</strong><p>Try a record title, a tag, or a workspace section.</p><button type="button" onClick={() => { setQuery(''); setActiveId(null); input.current?.focus() }}>Clear search</button></div>}
+      {!searchingCrm && entries.length === 0 && <div className="workspace-command-empty"><FileText size={25} aria-hidden="true" /><strong>No matching commands or records</strong><p>Try another search for “{query}”.</p><button type="button" onClick={() => { setQuery(''); setActiveId(null); input.current?.focus() }}>Clear search</button></div>}
+      {searchingCrm && !entries.length && <p className="workspace-command-start">Searching people and companies…</p>}
+      {currentHits?.failed && <p className="workspace-command-start">Some CRM results are unavailable.</p>}
       {!normalizedQuery && !recordEntries.length && <p className="workspace-command-start">Your saved thoughts and sources will appear here.</p>}
-      <span className="workspace-command-sr-only" role="status" aria-live="polite">{entries.length ? `${navigation.length} commands and ${recordEntries.length}${recordEntries.length === RECORD_LIMIT ? ' top' : ''} records available.` : 'No matches.'}</span>
+      <span className="workspace-command-sr-only" role="status" aria-live="polite">{searchingCrm ? 'Searching people and companies.' : entries.length ? `${navigation.length} commands and ${recordEntries.length + crmEntries.length}${recordEntries.length === RECORD_LIMIT ? ' top' : ''} records available.` : 'No matches.'}</span>
       <footer className="workspace-command-footer"><span className="workspace-command-key-help" aria-hidden="true"><kbd><ArrowUp size={12} /><ArrowDown size={12} /></kbd> move <kbd><ArrowElbowDownLeft size={12} /></kbd> open</span><span id={hintId}>Titles and tags · on this device</span></footer>
     </div>
   </dialog>

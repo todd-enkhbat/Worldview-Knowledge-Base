@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { ShieldCheck, X } from '@phosphor-icons/react'
+import './Banners.css'
 import { useApp, useWorld } from '../app/store.ts'
 import { autoBackupSupported, needsRegrant, regrantBackupFolder, shouldNag } from '../data/autoBackup.ts'
 import { backupNow, dismissInterruptedImport, getStore, isRepoReady, recoverInterruptedImport, useRepoStatus } from '../data/repo.ts'
@@ -18,8 +20,17 @@ const LABEL_TONE: Readonly<Record<Tone, string>> = { alarm: 'text-void', warn: '
 /** A button that stays legible on the solid signal strip. */
 const BTN_ON_ALARM = `border border-void px-2 py-1 font-mono text-[11px] uppercase tracking-wider text-void hover:bg-void hover:text-signal disabled:opacity-50 ${FOCUS.replace('outline-signal', 'outline-void')}`
 
-// Dismissing the nag lasts for this page load only: it must come back tomorrow.
-let nagDismissedThisLoad = false
+// Scope dismissal to this workspace and keep it across navigation and app restarts.
+const BACKUP_SNOOZE_MS = 7 * 24 * 60 * 60_000
+const reminderMemory = new Map<string, number>()
+export function backupReminderSnoozed(key: string, now: number) {
+  try { return Number(localStorage.getItem(key) || reminderMemory.get(key) || 0) > now } catch { return (reminderMemory.get(key) || 0) > now }
+}
+export function snoozeBackupReminder(key: string, now: number) {
+  const until = now + BACKUP_SNOOZE_MS
+  reminderMemory.set(key, until)
+  try { localStorage.setItem(key, String(until)) } catch { /* Still honor dismissal for this session. */ }
+}
 
 function Banner({ tone, label, urgent = false, children, actions }: { tone: Tone; label: string; urgent?: boolean; children: ReactNode; actions?: ReactNode }) {
   return (
@@ -37,18 +48,21 @@ function Banner({ tone, label, urgent = false, children, actions }: { tone: Tone
 function useActionState() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [failedAction, setFailedAction] = useState('')
   const run = async (key: string, fn: () => Promise<unknown>) => {
+    setFailedAction('')
     setBusy(key)
     setError(null)
     try {
       await fn()
     } catch (e) {
       setError(errorText(e))
+      setFailedAction(key)
     } finally {
       setBusy(null)
     }
   }
-  return { busy, error, run, clear: () => setError(null) }
+  return { busy, error, failedAction, run, clear: () => setError(null) }
 }
 
 export interface BannersProps {
@@ -65,10 +79,12 @@ export function Banners({ className = '', hideBackupReminder = false }: BannersP
   const status = useRepoStatus()
   const settings = useWorld((s) => s.settings)
   const now = useNow(60 * 60_000)
-  const [nagDismissed, setNagDismissed] = useState(nagDismissedThisLoad)
+  const [, setDismissVersion] = useState(0)
+  const reminderKey = 'worldview.backup-reminder:' + settings?.createdAt
+  const nagDismissed = backupReminderSnoozed(reminderKey, now)
   const [regrant, setRegrant] = useState(false)
   const [regrantCheck, setRegrantCheck] = useState(0)
-  const { busy, error, run, clear } = useActionState()
+  const { busy, error, failedAction, run, clear } = useActionState()
 
   const autoOn = settings?.autoBackupEnabled === true
   useEffect(() => {
@@ -218,38 +234,12 @@ export function Banners({ className = '', hideBackupReminder = false }: BannersP
           </Banner>
         )
       case 'backup-nag': {
-        const never = settings?.lastBackupAt === null
-        const storeKind = isRepoReady() ? getStore().info.kind : null
-        const location = storeKind === 'sqlite' ? 'in the Worldview service’s workspace folder' : storeKind === 'idb' ? 'in browser storage' : 'in this session’s memory'
-        return (
-          <Banner
-            key={k}
-            tone="plain"
-            label="Back up"
-            actions={
-              <>
-                <button type="button" className={BTN} onClick={exportNow} disabled={busy !== null}>
-                  {busy === 'export' ? 'Exporting…' : 'Export now'}
-                </button>
-                <button
-                  type="button"
-                  className={BTN}
-                  onClick={() => {
-                    nagDismissedThisLoad = true
-                    setNagDismissed(true)
-                  }}
-                  aria-label="Dismiss backup reminder for now"
-                >
-                  Later
-                </button>
-              </>
-            }
-          >
-            {never
-              ? `Your working copy is saved ${location}. Export a separate backup to protect it.`
-              : `Last backup ${backupAgeLabel(settings?.lastBackupAt ?? null, now)}. Its working copy is stored ${location}.`}
-          </Banner>
-        )
+        return <div key={k} className="wv-backup-reminder" role="status">
+          <ShieldCheck size={16} aria-hidden="true" />
+          <span><strong>Back up your workspace</strong><span>{settings?.lastBackupAt ? `Last export ${backupAgeLabel(settings.lastBackupAt, now)}.` : 'Keep a separate copy of your work.'}</span></span>
+          <button type="button" onClick={exportNow} disabled={busy !== null}>{busy === 'export' ? 'Exporting…' : 'Export backup'}</button>
+          <button type="button" className="wv-backup-dismiss" aria-label="Dismiss backup reminder for a week" title="Remind me in a week" onClick={() => { snoozeBackupReminder(reminderKey, Date.now()); setDismissVersion(version => version + 1) }}><X size={15} /></button>
+        </div>
       }
     }
   }
@@ -263,9 +253,10 @@ export function Banners({ className = '', hideBackupReminder = false }: BannersP
           label="Failed"
           urgent
           actions={
-            <button type="button" className={BTN_ON_ALARM} onClick={clear}>
-              Dismiss
-            </button>
+            <>
+              {failedAction === 'export' && <button type="button" className={BTN_ON_ALARM} onClick={exportNow} disabled={busy !== null}>Retry export</button>}
+              <button type="button" className={BTN_ON_ALARM} onClick={clear}>Dismiss</button>
+            </>
           }
         >
           {error}

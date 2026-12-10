@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Trash } from '@phosphor-icons/react'
+import { ActionMenu } from '../ui/ActionMenu.tsx'
 import { softDelete, useRepoStatus } from '../data/repo.ts'
 import { useKnowledge } from '../knowledge/index.ts'
 import { archiveWritingDocument } from '../writing/store.ts'
@@ -8,12 +8,13 @@ import type { ShelfKind } from '../bookshelf/types.ts'
 import { deleteFolder } from './store.ts'
 import { ReadingDialog } from './ReadingDialog.tsx'
 
-export function DeleteLibraryItem({ id, name, kind, shelfKind, folderDestination, retainsSource, onDeleted, children }: {
+export function DeleteLibraryItem({ id, name, kind, shelfKind, folderDestination, retainsSource, onDeleted, children, important }: {
   id: string
   name: string
   kind: 'folder' | 'book' | 'writing' | 'source' | 'record'
   shelfKind?: ShelfKind
   folderDestination?: string
+  important?: boolean
   retainsSource?: boolean
   onDeleted?: (archive: { name: string; href: string } | null) => void
   children?: (confirm: () => void, disabled: boolean) => ReactNode
@@ -24,7 +25,7 @@ export function DeleteLibraryItem({ id, name, kind, shelfKind, folderDestination
   const [error, setError] = useState('')
   const archive = kind === 'book' ? { name: 'Bookshelf Trash', href: `#/bookshelf?view=trash&kind=${shelfKind ?? 'book'}` }
     : kind === 'writing' ? { name: 'Writing Trash', href: '#/write?view=trash' } : null
-  function confirm() { setError(''); setConfirming(true) }
+  function confirm() { setError(''); if (kind === 'folder' || kind === 'book' || important) setConfirming(true); else void remove() }
   async function remove() {
     if (busy) return
     setBusy(true); setError('')
@@ -43,7 +44,8 @@ export function DeleteLibraryItem({ id, name, kind, shelfKind, folderDestination
     finally { setBusy(false) }
   }
   return <>
-    {children ? children(confirm, !writer) : <button type="button" className="knowledge-icon-button library-delete" aria-label={`Delete ${name}`} title={`Delete ${name}`} disabled={!writer} onClick={confirm}><Trash size={15} /></button>}
+    {children ? children(confirm, !writer) : <ActionMenu label={`Actions for ${name}`} disabled={!writer || busy} items={[{ label: `Delete ${name}`, danger: true, run: confirm }]} />}
+    {error && !confirming && <span role="alert" className="knowledge-error">{error}</span>}
     {confirming && <ReadingDialog title={kind === 'folder' ? 'Delete this section?' : 'Move this file to Trash?'} onClose={() => { if (!busy) setConfirming(false) }}>
       {kind === 'folder' ? <p className="library-delete-description"><strong>{name}</strong> will be deleted permanently. Its files and nested sections will move to {folderDestination || 'My library'}.</p>
         : <p className="library-delete-description"><strong>{name}</strong> will move to {archive ? <a href={archive.href}>{archive.name}</a> : 'the Trash in the main navigation'}. You can restore it there.</p>}

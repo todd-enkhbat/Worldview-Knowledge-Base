@@ -1,0 +1,11 @@
+.knowledge-workbench .knowledge-banners>div:has(>.wv-backup-reminder){margin:0}
+.knowledge-workbench .knowledge-banners>div>.wv-backup-reminder,.wv-backup-reminder{display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid var(--kb-line);border-radius:0;padding:6px 24px;background:var(--kb-panel);color:var(--kb-muted);font:12px/1.5 var(--font-sans,Inter,sans-serif)}
+.wv-backup-reminder>svg{flex:none;color:var(--crm-accent,var(--kb-muted))}
+.wv-backup-reminder>span{display:flex;align-items:baseline;gap:8px;flex:1;min-width:0}
+.knowledge-banners .wv-backup-reminder strong,.wv-backup-reminder strong{font:500 12px/1.5 var(--font-sans,Inter,sans-serif);color:var(--kb-text);letter-spacing:0;text-transform:none}
+.wv-backup-reminder>button{min-height:28px;flex:none;border:0;border-radius:5px;background:transparent;color:var(--kb-text);padding:4px 8px;font:500 12px/1.5 var(--font-sans,Inter,sans-serif);cursor:pointer}
+.wv-backup-reminder>button:hover{background:var(--kb-hover)}
+.wv-backup-reminder>.wv-backup-dismiss{display:grid;place-items:center;width:28px;padding:0;color:var(--kb-muted)}
+.wv-backup-reminder>button:focus-visible{outline:2px solid var(--crm-accent,var(--kb-text));outline-offset:2px}
+.wv-backup-reminder>button:disabled{opacity:.55;cursor:wait}
+@media(max-width:800px){.wv-backup-reminder>span>span{display:none}.knowledge-workbench .knowledge-banners>div>.wv-backup-reminder{padding-inline:14px;font-size:12px}}

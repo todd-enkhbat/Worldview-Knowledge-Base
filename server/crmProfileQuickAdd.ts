@@ -8,10 +8,11 @@ export interface QuickAddResult {
   status: 'review' | 'saved'
   recordId?: string
   image?: 'saved' | 'kept' | 'unavailable'
+  companies?: { id: string; revision: number; name: string; detail: string }[]
   message?: string
 }
 
-export async function quickAddProfile(services: Services, draft: CrmProfileCaptureDraft, requestId: string, groupId?: string, authorize?: () => void, selectedTarget?: { id: string; revision: number; name: string; verifiedCatalogName?: string }): Promise<QuickAddResult> {
+export async function quickAddProfile(services: Services, draft: CrmProfileCaptureDraft, requestId: string, groupId?: string, authorize?: () => void, selectedTarget?: { id: string; revision: number; name: string; verifiedCatalogName?: string }, companyChoice?: unknown): Promise<QuickAddResult> {
   authorize?.()
   const { capture, store, media } = services
   const type = draft.profile.entityType, collection = type === 'person' ? 'people' : 'companies'
@@ -29,11 +30,24 @@ export async function quickAddProfile(services: Services, draft: CrmProfileCaptu
   if (selectedTarget && draft.matches.some(match => match.id !== selectedTarget.id)) {
     return { status: 'review', message: 'This website also matches a different record. Review the identity in People.' }
   }
-  const match = selectedTarget ?? draft.matches[0]
-  if (!match && draft.status === 'pending') {
+  let match = selectedTarget ?? draft.matches[0]
+  if (type === 'company' && !selectedTarget && draft.status === 'pending' && (!match || companyChoice)) {
+    const companies = store.rows('companies', false)
+      .filter(row => !row.mergedIntoId && subjectKey(row.name) === subjectKey(draft.profile.name))
+      .map(row => ({ id: row.id, revision: row.revision, name: row.name, detail: row.domain || row.urls[0] || row.location || row.tagline || '' }))
+    const picked = companies.find(row => companyChoice === JSON.stringify([row.id, row.revision]))
+    if (companyChoice && match && picked?.id !== match.id) {
+      return { status: 'review', message: 'The company link changed. Review the matching record.' }
+    }
+    if (picked) match = picked
+    else if (companyChoice !== 'new') {
+      if (companies.length || companyChoice) return { status: 'review', companies, message: 'Which company should receive this profile?' }
+    }
+  }
+  if (type === 'person' && !match && draft.status === 'pending') {
     const name = subjectKey(draft.profile.name)
     const existing = store.rows(collection, false).some(row => !row.mergedIntoId && name === subjectKey(
-      type === 'company' ? String(row.name) : String(row.fullName || [row.firstName, row.lastName].filter(Boolean).join(' '))))
+      String(row.fullName || [row.firstName, row.lastName].filter(Boolean).join(' '))))
     if (existing) return { status: 'review', message: 'A saved record has this name. Choose it in People or confirm that this is a separate record.' }
   }
   const catalogMatch = type === 'company' && selectedTarget?.verifiedCatalogName && subjectKey(selectedTarget.verifiedCatalogName) === subjectKey(draft.profile.name)

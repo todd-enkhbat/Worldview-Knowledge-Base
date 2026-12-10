@@ -1,12 +1,15 @@
+import { CaptureActions } from '../ui/CaptureActions.tsx'
+import { finishCapturedDraft, openDraftInWriting, savedDraftRecord } from './captureHandoff.ts'
+import { writingForCapturedNote } from '../writing/capture.ts'
 import { FolderExplorer } from '../reading/FolderExplorer.tsx'
 import { EnkiTodos } from '../study/EnkiTodos.tsx'
 import '../study/enki-todos.css'
 import './workspace-spacing.css'
 import { StudyDesk } from '../study/StudyDesk.tsx'
-import { Activity, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { Quotes, ArrowUp, ArrowUpRight, CaretDown, FunnelSimple, Microphone, List, Moon, SidebarSimple, BookOpen, Books, CaretLeft, ChatCircle, Check, CheckSquare, ClockCounterClockwise, DownloadSimple, FileText, FolderOpen, GearSix, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, UploadSimple, Trash as TrashIcon, X, Briefcase, ClipboardText, Toolbox, Translate } from '@phosphor-icons/react'
+import { Activity, lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { Quotes, ArrowUpRight, CaretDown, FunnelSimple, Microphone, List, Moon, SidebarSimple, BookOpen, Books, CaretLeft, ChatCircle, Check, CheckSquare, ClockCounterClockwise, DownloadSimple, FileText, FolderOpen, GearSix, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, UploadSimple, Trash as TrashIcon, X, Briefcase, ClipboardText, Toolbox, Translate } from '@phosphor-icons/react'
 import { useApp, useWorld } from '../app/store.ts'
-import { useChat } from '../ai/chat/session.ts'
+import { refreshCloudAiStatus, useChat } from '../ai/chat/session.ts'
 import { trapKeys } from '../hud/DurabilityKit.tsx'
 import { CommandMenu, openCommandMenu } from './CommandMenu.tsx'
 import { useAppearance, useCompactViewport } from './appearance.ts'
@@ -152,6 +155,9 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
   const navigation = useRef<HTMLElement>(null)
   const quickCapture = useRef<HTMLElement>(null)
   const quickCaptureTrigger = useRef<HTMLButtonElement>(null)
+  const captureInvoker = useRef<HTMLElement | null>(null)
+  const [localPanel, setLocalPanel] = useState(false)
+  const panelIsLocal = localPanel || !cloudEnabled
   const pendingCapture = useRef(false)
   const navigationOpener = useRef<HTMLElement | null>(null)
   const panelPositions = useRef<Record<string, number>>({})
@@ -221,14 +227,23 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
     else if (destination.recordId) selectWorkspaceRecord(destination.recordId)
     else selectWorkspaceRecord(null)
   }, [hash, section])
-  function focusCapture() {
+  function openPanel(local: boolean, trigger?: HTMLElement | null) {
+    if (!chat) captureInvoker.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+    setNavigationOpen(false)
+    setLocalPanel(local)
+    useApp.getState().togglePanel('chat', true)
+    if (chat) quickCapture.current?.querySelector('textarea')?.focus()
+  }
+  function focusCapture(trigger?: HTMLElement | null) {
+    if (section !== 'today') { openPanel(true, trigger); return }
+    if (useChat.getState().cloudAi === 'unknown') void refreshCloudAiStatus()
     pendingCapture.current = true
     setNavigationOpen(false)
-    if (section === 'today' && !navigationOpen) { capture.current?.focus(); pendingCapture.current = false }
-    else location.hash = '#/today'
+    if (chat) useApp.getState().togglePanel('chat', false)
+    if (!navigationOpen && !chat) { capture.current?.focus(); pendingCapture.current = false }
   }
+  const captureIntent = useEffectEvent(() => focusCapture())
   useEffect(() => {
-    const captureIntent = () => { pendingCapture.current = true; setNavigationOpen(false); if (location.hash.split('?')[0] === '#/today') { if (!navigationOpen) { capture.current?.focus(); pendingCapture.current = false } } else location.hash = '#/today' }
     const commands = () => { setNavigationOpen(false); if (compact && chat) useApp.getState().togglePanel('chat', false) }
     const key = (event: KeyboardEvent) => {
       if (document.querySelector('dialog[open], [aria-modal="true"]')) return
@@ -243,10 +258,10 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
   useLayoutEffect(() => {
     const panel = panelElements.current[section]
     if (panel) panel.scrollTop = panelPositions.current[positionKey] ?? 0
-    if (section !== 'today' || !ready || !pendingCapture.current || compact && navigationOpen) return
+    if (section !== 'today' || !ready || !pendingCapture.current || chat || compact && navigationOpen) return
     const frame = requestAnimationFrame(() => { capture.current?.focus(); pendingCapture.current = false })
     return () => cancelAnimationFrame(frame)
-  }, [section, positionKey, ready, navigationOpen, compact])
+  }, [section, positionKey, ready, navigationOpen, compact, chat])
   useEffect(() => {
     if (!navigationOpen || !compact) return
     navigationOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -257,8 +272,9 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
   useEffect(() => {
     if (!chat) return
     if (compact) setNavigationOpen(false)
-    const trigger = quickCaptureTrigger.current
-    return () => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }) }
+    const fallback = quickCaptureTrigger.current
+    const trigger = captureInvoker.current ?? fallback
+    return () => { if (trigger?.isConnected && !trigger.closest('[inert], [hidden]')) trigger.focus({ preventScroll: true }); else fallback?.focus({ preventScroll: true }) }
   }, [chat, compact])
   function toggleNavigation() {
     if (compact) setNavigationOpen((open) => !open)
@@ -283,7 +299,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
     {compact && navigationOpen && <button className="knowledge-nav-scrim" type="button" aria-hidden="true" tabIndex={-1} onClick={() => setNavigationOpen(false)} />}
     <aside id="workspace-navigation" ref={navigation} className="knowledge-nav" aria-label="Workspace navigation" role={compact && navigationOpen && !chat ? 'dialog' : undefined} aria-modal={compact && navigationOpen && !chat ? true : undefined} inert={compact && (!navigationOpen || chat) ? true : undefined} onKeyDown={(event) => { if (compact && navigationOpen) trapKeys(event, navigation.current, () => setNavigationOpen(false)) }}>
       <div className="knowledge-brand-row"><a className="knowledge-brand" href="#/today" aria-label="Worldview home" onClick={() => setNavigationOpen(false)}><WorldviewMark /><span>Worldview</span></a><button type="button" className="knowledge-icon-button knowledge-close-navigation" aria-label="Close navigation" onClick={() => setNavigationOpen(false)}><X size={20} /></button></div>
-      <button type="button" className="knowledge-capture-shortcut" aria-label="Capture a thought" title="New thought (⌘/Ctrl+Shift+N)" onClick={focusCapture}><Plus size={17} aria-hidden="true" /><span>New thought</span></button>
+      <button type="button" className="knowledge-capture-shortcut" aria-label="Capture a thought" title="New thought (⌘/Ctrl+Shift+N)" onClick={event => focusCapture(event.currentTarget)}><Plus size={17} aria-hidden="true" /><span>New thought</span></button>
       <nav aria-label="Workspace sections">
         <SidebarSections defaults={dailySections} collapsed={collapsed && !compact} renderLink={sectionLink} label={sidebarLabel} />
         <div className="knowledge-nav-secondary">{sectionGroups.map(group => <NavigationGroup key={group.label} group={group} section={section}>{group.ids.map(sectionLink)}</NavigationGroup>)}</div>
@@ -310,14 +326,14 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
             <kbd aria-hidden="true">{IS_MAC ? '⌘K' : 'Ctrl+K'}</kbd>
           </button>
           {section === 'library' && <button type="button" className="knowledge-button workspace-files-toggle" aria-expanded={filesOpen} aria-controls="workspace-files" onClick={toggleFiles}>Files</button>}
-          <button ref={quickCaptureTrigger} type="button" className={`knowledge-button knowledge-quick-capture ${chat ? 'is-active' : ''}`} aria-label={cloudEnabled ? (chat ? 'Close companion' : 'Open companion') : (chat ? 'Close quick capture' : 'Open quick capture')} aria-pressed={chat} onClick={() => useApp.getState().togglePanel('chat')}>{cloudEnabled ? 'Companion' : 'Quick capture'}</button>
+          <button ref={quickCaptureTrigger} type="button" className={`knowledge-button knowledge-quick-capture ${chat ? 'is-active' : ''}`} aria-label={cloudEnabled && !(chat && localPanel) ? (chat ? 'Close companion' : 'Open companion') : (chat ? 'Close quick capture' : 'Open quick capture')} aria-pressed={chat} onClick={event => { if (chat) useApp.getState().togglePanel('chat', false); else if (cloudEnabled) openPanel(false, event.currentTarget); else focusCapture(event.currentTarget) }}>{cloudEnabled && !(chat && localPanel) ? 'Companion' : 'Quick capture'}</button>
           {!compact && <LayoutMenu layout={layout} change={change} library={section === 'library'} />}
         </div>
       </header>
-      <div className="knowledge-banners"><Banners hideBackupReminder={writingPage} />{(notice || error || contextError) && <div className={`knowledge-notice ${error || contextError ? 'is-error' : ''}`} role={error || contextError ? 'alert' : 'status'}><span>{error || contextError || notice}</span>{notice && !error && !contextError && <button type="button" aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={16} /></button>}</div>}</div>
+      <div className="knowledge-banners"><Banners hideBackupReminder={section !== 'sources'} />{(notice || error || contextError) && <div className={`knowledge-notice ${error || contextError ? 'is-error' : ''}`} role={error || contextError ? 'alert' : 'status'}><span>{error || contextError || notice}</span>{notice && !error && !contextError && <button type="button" aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={16} /></button>}</div>}</div>
       <main id="knowledge-main" className="knowledge-main" tabIndex={-1}>
         {!ready ? <div className="knowledge-loading" role="status">{repoReady ? 'Set up your workspace to begin.' : 'Opening your saved record…'}</div> : <>
-          {panel('today', <Today captureRef={capture} hash={hash} />, true)}
+          {panel('today', <Today captureRef={capture} hash={hash} panelEditing={chat && panelIsLocal} resumeDraft={trigger => openPanel(true, trigger)} />, true)}
           {panel('todos', <section className="workspace-todos"><header className="workspace-todos-head"><h2>Your tasks</h2><p className="workspace-todos-intro">Your lists sync with Enki and Reader. Changes save automatically.</p></header><EnkiTodos showHeading={false} /></section>)}
           {panel('write', <Suspense fallback={<div className="knowledge-empty" role="status">Opening your writing desk…</div>}><WritingStudio hash={hash} /></Suspense>, true)}
           {panel('search', <Search />, true)}
@@ -336,38 +352,56 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
         </>}
       </main>
     </div>
-    {chat && <aside ref={quickCapture} className="knowledge-companion" aria-label="Quick capture" role={compact ? 'dialog' : undefined} aria-modal={compact ? true : undefined} onClick={(event) => { if (compact && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && event.target instanceof Element && event.target.closest('a[href^="#/"]')) useApp.getState().togglePanel('chat', false) }} onKeyDown={(event) => { if (compact) trapKeys(event, quickCapture.current, () => useApp.getState().togglePanel('chat', false)) }}><Chat key={worldGeneration} embedded /></aside>}
+    {chat && <aside ref={quickCapture} className="knowledge-companion" aria-label={panelIsLocal ? "Quick capture" : "Companion"} role={compact ? 'dialog' : undefined} aria-modal={compact ? true : undefined} onClick={(event) => { if (compact && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && event.target instanceof Element && event.target.closest('a[href^="#/"]')) useApp.getState().togglePanel('chat', false) }} onKeyDown={(event) => { if (compact) trapKeys(event, quickCapture.current, () => useApp.getState().togglePanel('chat', false)) }}><Chat key={worldGeneration} embedded localOnly={localPanel} /></aside>}
     <CommandMenu /><FirstRun /><Settings /><NodeEditor /><Trash /><UndoToast />
   </div>
 }
 
-function Today({ captureRef, hash }: { captureRef: RefObject<HTMLTextAreaElement | null>; hash: string }) {
+function Today({ captureRef, hash, panelEditing, resumeDraft }: { panelEditing: boolean; resumeDraft: (trigger: HTMLElement) => void; captureRef: RefObject<HTMLTextAreaElement | null>; hash: string }) {
   const shareId = new URLSearchParams(hash.split('?')[1]).get('share')
   const draft = useWorkspace((s) => s.draft)
+  const otherDraft = useWorkspace(s => Boolean(s.quickCaptureDraft))
+  const staged = useChat(s => s.staged.length > 0)
   const writer = useRepoStatus((s) => s.writer)
   const { nodes } = usePersonalLibrary()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState<string | null>(null)
+  const expanding = useRef(false)
   const recent = useMemo(() => [...nodes.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5), [nodes])
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (!draft.trim() || saving || !writer || !isRepoReady()) return
+    if (!draft.trim() || expanding.current || !writer || !isRepoReady()) return
     const submitted = draft, store = getStore(), generation = getWorldGeneration()
     const current = () => isRepoReady() && getStore() === store && getWorldGeneration() === generation
-    setSaving(true); setError('')
+    expanding.current = true; setSaving(true); setSaved(null); setError('')
     try {
-      const note = await captureThought(submitted)
+      const id = savedDraftRecord('draft', submitted) ?? (await captureThought(submitted)).id
       if (!current()) return
-      useWorkspace.setState((state) => ({ draft: state.draft === submitted ? '' : state.draft }))
-      setSaved(note.id)
+      finishCapturedDraft('draft', submitted, id)
+      setSaved(id)
       if (location.hash.split('?')[0] === '#/today') captureRef.current?.focus()
     } catch (failure) { if (current()) setError(message(failure)) }
-    finally { setSaving(false) }
+    finally { expanding.current = false; setSaving(false) }
+  }
+  async function expandThought(existingId?: string) {
+    if (!writer || saving || expanding.current) return
+    const store = getStore(), generation = getWorldGeneration(), submitted = draft
+    const current = () => isRepoReady() && getStore() === store && getWorldGeneration() === generation
+    expanding.current = true; setSaving(true); setError('')
+    if (!existingId) setSaved(null)
+    try {
+      const doc = existingId ? await writingForCapturedNote(existingId) : await openDraftInWriting(
+        'draft', submitted, async () => (await captureThought(submitted)).id, Boolean(submitted.trim()),
+      )
+      if (!current() || !doc) return
+      location.hash = '#/write?doc=' + encodeURIComponent(doc.id)
+    } catch (failure) { if (current()) setError(savedDraftRecord('draft', submitted) ? 'Your thought is saved. Choose Open full editor to retry. ' + message(failure) : message(failure)) }
+    finally { expanding.current = false; setSaving(false) }
   }
   const shortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
   return <div className="knowledge-today">
-    <section className="knowledge-capture"><div className="knowledge-today-heading"><div><h2>What’s on your mind?</h2><time>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</time></div></div><div className="knowledge-writing-modes" aria-label="Writing mode"><span><ChatCircle size={14} />Quick thought</span><a href="#/write"><PencilSimple size={14} />Writing studio <ArrowUpRight size={12} /></a></div><form onSubmit={(event) => void save(event)}><label className="knowledge-sr-only" htmlFor="knowledge-thought">Capture a thought</label><textarea id="knowledge-thought" ref={captureRef} value={draft} onChange={(event) => useWorkspace.setState({ draft: event.target.value })} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} placeholder="Start writing. Your words belong here…" rows={4} /><div className="knowledge-capture-footer"><div className="knowledge-capture-add"><ImportButton compact /><a className="knowledge-capture-voice" href="#/sources?connection=voice"><Microphone size={17} /><span>Voice note</span></a></div><button className="knowledge-button is-primary knowledge-save-thought" disabled={!writer || saving || !draft.trim()} type="submit"><span>{saving ? 'Saving…' : 'Save thought'}</span><ArrowUp size={16} /></button></div></form><div className="knowledge-composer-caption"><span>Saved locally in your words.</span><span><kbd>{shortcut}</kbd><kbd>↵</kbd> to save</span></div>{error && <p className="knowledge-error" role="alert">{error}</p>}{saved && <p className="knowledge-saved" role="status"><Check size={16} />Saved to your record. <button type="button" onClick={() => openWorkspaceRecord(saved)}>Read it</button></p>}</section>
+    <section className="knowledge-capture" hidden={panelEditing}><div className="knowledge-today-heading"><div><h2>What’s on your mind?</h2><time>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</time></div></div><div className="knowledge-writing-modes" aria-label="Writing mode"><span><ChatCircle size={14} />Quick thought</span><a href="#/write"><PencilSimple size={14} />Writing studio <ArrowUpRight size={12} /></a></div><form onSubmit={(event) => void save(event)}><label className="knowledge-sr-only" htmlFor="knowledge-thought">Capture a thought</label><textarea id="knowledge-thought" ref={captureRef} value={draft} onChange={(event) => useWorkspace.setState({ draft: event.target.value })} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} placeholder="Start writing. Your words belong here…" rows={4} /><div className="knowledge-capture-footer"><div className="knowledge-capture-add">{(otherDraft || staged) && <button type="button" className="knowledge-text-button" onClick={event => resumeDraft(event.currentTarget)}>Resume panel draft</button>}<ImportButton compact /><a className="knowledge-capture-voice" href="#/sources?connection=voice"><Microphone size={17} /><span>Voice note</span></a></div><div className="knowledge-capture-save-actions"><CaptureActions surface="today" disabled={!writer || saving} canSave={Boolean(draft.trim())} saving={saving} onExpand={() => void expandThought()} /></div></div></form><div className="knowledge-composer-caption"><span>{draft ? 'Local draft' : ''}</span><span><kbd>{shortcut}</kbd><kbd>↵</kbd> Save thought</span></div>{error && <p className="knowledge-error" role="alert">{error}</p>}{saved && <p className="knowledge-saved" role="status"><Check size={16} />Saved to your record. <button type="button" onClick={() => openWorkspaceRecord(saved)}>Read it</button><button type="button" disabled={!writer || saving} onClick={() => void expandThought(saved)}>Continue writing</button></p>}</section>
     {shareId && <SharedCapture key={shareId} id={shareId} />}
     <TodayContinue />
     <section className="knowledge-section knowledge-recent-section"><div className="knowledge-section-title"><h2>Recent captures</h2><a href="#/library">Open library <ArrowUpRight size={13} /></a></div>{recent.length ? <div className="knowledge-record-list">{recent.map((node) => <button type="button" key={node.id} onClick={() => openWorkspaceRecord(node.id)}><span className="knowledge-record-glyph"><FileText size={18} /></span><span><strong>{node.title}</strong><small>{node.contentMd.replace(/[#*_`]/g, '').slice(0, 135) || node.archetype}</small></span><time>{localDate(node.updatedAt)}</time><ArrowUpRight className="knowledge-record-arrow" size={16} /></button>)}</div> : <Empty icon={<BookOpen size={27} />} title="Your record starts with one thought" text="Write something above, or bring in files and conversations. Everything you keep stays readable without an AI service." />}</section>
@@ -543,7 +577,7 @@ function Reader({ hash }: { hash: string }) {
   if (!title && !selectedPassage) return <section className="knowledge-reader"><Empty icon={<BookOpen size={30} />} title="Read the things themselves" text="Choose a record to read its original text, follow supporting evidence, or explore where it belongs in your world." /></section>
   const canEditInline = !!source && !!version && !isPdfVersion(version) && !selectedPassage && !requestedVersionId && !versionId
   const editing = canEditInline && !readOriginal
-  return <article className={`knowledge-reader source-workspace ${editing ? 'is-editing' : ''}`} aria-label="Record reader"><header className="knowledge-reader-header"><div className="source-document-bar">{backToSearch || <button className="knowledge-reader-back knowledge-text-button" onClick={() => { selectWorkspaceRecord(null); location.hash = parentFolder ? `#/library?folder=${encodeURIComponent(parentFolder.id)}` : '#/library'; requestAnimationFrame(() => document.getElementById('library-filter')?.focus()) }}><CaretLeft size={16} />{parentFolder?.name ?? 'Library'}</button>}{canEditInline && <button type="button" className="knowledge-text-button" onClick={() => setReadOriginal(value => !value)}>{editing ? 'Original & annotations' : 'Edit document'}</button>}<details className="source-document-details"><summary>Details & tools</summary><div className="knowledge-reader-kicker"><span>{source?.kind ?? node?.archetype ?? 'Source passage'}</span><span>{version ? version.authoredAt !== null ? `Source date (UTC): ${date(version.authoredAt)}` : `Recorded ${localDate(version.createdAt)} · authored date unknown` : `History date (UTC): ${date(node?.temporalOrigin)}`}</span></div><div className="knowledge-reader-actions">{node && <button className="knowledge-button" onClick={() => { useApp.getState().select(node.id); exploreWorkspaceRecord(node.id, { sourceIds: searchReturn ? useWorkspace.getState().sourceIds : source ? [source.id] : [], passageId: selectedPassage }) }}><Planet size={17} />Explore this record</button>}{node && <button className="knowledge-button" disabled={!writer} onClick={() => editNode(node.id)}>Edit note</button>}{source && <button className="knowledge-button" disabled={!writer || openingWriting} onClick={() => void addToBookshelf()}><Books size={17} />Add to bookshelf</button>}{source && <button className="knowledge-button" disabled={!writer || openingWriting} onClick={() => void openWriting()}><PencilSimple size={16} />{openingWriting ? 'Opening…' : ownWriting ? 'Edit document' : 'Edit a copy'}</button>}{source && <button className="knowledge-button" disabled={downloading} onClick={() => void download()}><DownloadSimple size={17} />{downloading ? 'Opening…' : 'Original file'}</button>}</div>{sourceVersions.length > 0 && <label className="knowledge-version"><ClockCounterClockwise size={15} /><span>Version</span><select aria-label="Source version" value={version?.id ?? ''} onChange={(e) => setVersionId(e.target.value)}>{sourceVersions.map((v, i) => <option key={v.id} value={v.id}>{localDate(v.createdAt)} · {v.origin}{i === 0 ? ' · current' : ''}</option>)}</select></label>}</details></div>{!editing && <h2 ref={heading} tabIndex={-1}>{title ?? 'Source passage'}</h2>}</header><div ref={content} className="knowledge-reader-content" data-reader-id={readingId} onScroll={(e) => { const now = performance.now(); const top = e.currentTarget.scrollTop; if (trailingScrollSave.current) clearTimeout(trailingScrollSave.current); if (now - lastScrollSave.current >= 200) { lastScrollSave.current = now; rememberReaderPosition(readingId, top) } trailingScrollSave.current = setTimeout(() => rememberReaderPosition(readingId, top), 180) }}>{version && source && version.id !== source.currentVersionId && <p className="knowledge-notice" role="status">You are reading an earlier retained source version.</p>}{stale && <p className="knowledge-notice" role="status">This note has changed since that reference was created. You are reading its current wording.</p>}{error && <p className="knowledge-error" role="alert">{error}</p>}{evidence && evidence.versionId === version?.id && <section className="knowledge-evidence" data-evidence><span className="knowledge-eyebrow">Cited passage · {evidence.role} · {date(evidence.authoredAt)}</span><blockquote>{evidence.text}</blockquote><small>{passageLocator(evidence, version)} · characters {evidence.start + 1}–{evidence.end} of this retained source version</small></section>}{source && <VoiceEvidencePlayer sourceId={source.id} passageId={evidence?.id} />}{!editing && <div className="knowledge-reader-provenance"><FileText size={15} /><span>{version ? 'Retained source text. Generated connections are shown separately below.' : 'Saved note text. Earlier original provenance may be unavailable.'}</span></div>}{editing && source && version ? <Suspense fallback={<p role="status">Opening document…</p>}><SourceEditor key={source.id} source={source} version={version} /></Suspense> : text || version && isPdfVersion(version) ? <>{source && version ? <AnnotatedReader key={source.id} source={source} version={version} scrollRef={content} onReadVersion={setVersionId} /> : <Markdown source={text} className="knowledge-prose" />}</> : <p className="knowledge-list-empty">This file is retained as an original. Its contents have not been indexed as readable text.</p>}{node?.attachments.map((attachment) => <FileRow key={attachment.id} attachment={attachment} nodeId={node.id} canWrite={writer} />)}{node?.embeds?.length ? <EmbedsSection embeds={node.embeds} nodeId={node.id} canWrite={writer} /> : null}{related.length > 0 && <section className="knowledge-related"><h3>Connections and their evidence</h3>{related.slice(0, 12).map((p) => <div key={p.id}><span className="knowledge-kind">{p.status === 'accepted' ? 'Accepted relationship' : 'Suggested relationship'}</span><strong>{p.title}</strong><p>{p.explanation}</p><div className="knowledge-inline-actions"><button className="knowledge-text-button" onClick={() => openWorkspaceRecord(p.sourceNodeId === node?.id ? p.targetNodeId : p.sourceNodeId)}>Read related record</button>{p.evidencePassageIds.map((id, index) => <button key={id} className="knowledge-text-button" onClick={() => { useWorkspace.setState({ selectedPassageId: id }); location.hash = `#/library?passage=${encodeURIComponent(id)}` }}>Evidence {index + 1}</button>)}</div></div>)}</section>}</div></article>
+  return <article className={`knowledge-reader source-workspace ${editing ? 'is-editing' : ''}`} aria-label="Record reader"><header className="knowledge-reader-header"><div className="source-document-bar">{backToSearch || <button className="knowledge-reader-back knowledge-text-button" onClick={() => { selectWorkspaceRecord(null); location.hash = parentFolder ? `#/library?folder=${encodeURIComponent(parentFolder.id)}` : '#/library'; requestAnimationFrame(() => document.getElementById('library-filter')?.focus()) }}><CaretLeft size={16} />{parentFolder?.name ?? 'Library'}</button>}{canEditInline && <button type="button" className="knowledge-text-button" onClick={() => setReadOriginal(value => !value)}>{editing ? 'Original & annotations' : 'Edit document'}</button>}<details className="source-document-details"><summary>Details & tools</summary><div className="knowledge-reader-kicker"><span>{source?.kind ?? node?.archetype ?? 'Source passage'}</span><span>{version ? version.authoredAt !== null ? `Source date (UTC): ${date(version.authoredAt)}` : `Recorded ${localDate(version.createdAt)} · authored date unknown` : `History date (UTC): ${date(node?.temporalOrigin)}`}</span></div><div className="knowledge-reader-actions">{node && <button className="knowledge-button" onClick={() => { useApp.getState().select(node.id); exploreWorkspaceRecord(node.id, { sourceIds: searchReturn ? useWorkspace.getState().sourceIds : source ? [source.id] : [], passageId: selectedPassage }) }}><Planet size={17} />Explore this record</button>}{node && <button className="knowledge-button" disabled={!writer} onClick={() => editNode(node.id)}>Edit note</button>}{source && <button className="knowledge-button" disabled={!writer || openingWriting} onClick={() => void addToBookshelf()}><Books size={17} />Add to bookshelf</button>}{source && <button className="knowledge-button" disabled={!writer || openingWriting} onClick={() => void openWriting()}><PencilSimple size={16} />{openingWriting ? 'Opening…' : ownWriting ? 'Edit document' : 'Edit a copy'}</button>}{source && <button className="knowledge-button" disabled={downloading} onClick={() => void download()}><DownloadSimple size={17} />{downloading ? 'Opening…' : 'Original file'}</button>}</div>{sourceVersions.length > 0 && <label className="knowledge-version"><ClockCounterClockwise size={15} /><span>Version</span><select aria-label="Source version" value={version?.id ?? ''} onChange={(e) => setVersionId(e.target.value)}>{sourceVersions.map((v, i) => <option key={v.id} value={v.id}>{localDate(v.createdAt)} · {v.origin}{i === 0 ? ' · current' : ''}</option>)}</select></label>}</details></div>{!editing && <h2 ref={heading} tabIndex={-1}>{title ?? 'Source passage'}</h2>}</header><div ref={content} className="knowledge-reader-content" data-reader-id={readingId} onScroll={(e) => { const now = performance.now(); const top = e.currentTarget.scrollTop; if (trailingScrollSave.current) clearTimeout(trailingScrollSave.current); if (now - lastScrollSave.current >= 200) { lastScrollSave.current = now; rememberReaderPosition(readingId, top) } trailingScrollSave.current = setTimeout(() => rememberReaderPosition(readingId, top), 180) }}>{version && source && version.id !== source.currentVersionId && <p className="knowledge-notice" role="status">You are reading an earlier retained source version.</p>}{stale && <p className="knowledge-notice" role="status">This note has changed since that reference was created. You are reading its current wording.</p>}{error && <p className="knowledge-error" role="alert">{error}</p>}{evidence && evidence.versionId === version?.id && <section className="knowledge-evidence" data-evidence><span className="knowledge-eyebrow">Cited passage · {evidence.role} · {date(evidence.authoredAt)}</span><blockquote>{evidence.text}</blockquote><small>{passageLocator(evidence, version)} · characters {evidence.start + 1}–{evidence.end} of this retained source version</small></section>}{source && <VoiceEvidencePlayer sourceId={source.id} passageId={evidence?.id} />}{!editing && <div className="knowledge-reader-provenance"><FileText size={15} /><span>{version ? 'Retained source text. Generated connections are shown separately below.' : 'Saved note text. Earlier original provenance may be unavailable.'}</span></div>}{editing && source && version ? <Suspense fallback={<p role="status">Opening document…</p>}><SourceEditor key={source.id} source={source} version={version} /></Suspense> : text || version && isPdfVersion(version) ? <>{source && version ? <AnnotatedReader key={source.id} source={source} version={version} scrollRef={content} onReadVersion={setVersionId} onDownloadOriginal={download} downloading={downloading} /> : <Markdown source={text} className="knowledge-prose" />}</> : <p className="knowledge-list-empty">This file is retained as an original. Its contents have not been indexed as readable text.</p>}{node?.attachments.map((attachment) => <FileRow key={attachment.id} attachment={attachment} nodeId={node.id} canWrite={writer} />)}{node?.embeds?.length ? <EmbedsSection embeds={node.embeds} nodeId={node.id} canWrite={writer} /> : null}{related.length > 0 && <section className="knowledge-related"><h3>Connections and their evidence</h3>{related.slice(0, 12).map((p) => <div key={p.id}><span className="knowledge-kind">{p.status === 'accepted' ? 'Accepted relationship' : 'Suggested relationship'}</span><strong>{p.title}</strong><p>{p.explanation}</p><div className="knowledge-inline-actions"><button className="knowledge-text-button" onClick={() => openWorkspaceRecord(p.sourceNodeId === node?.id ? p.targetNodeId : p.sourceNodeId)}>Read related record</button>{p.evidencePassageIds.map((id, index) => <button key={id} className="knowledge-text-button" onClick={() => { useWorkspace.setState({ selectedPassageId: id }); location.hash = `#/library?passage=${encodeURIComponent(id)}` }}>Evidence {index + 1}</button>)}</div></div>)}</section>}</div></article>
 }
 
 function Topics() {

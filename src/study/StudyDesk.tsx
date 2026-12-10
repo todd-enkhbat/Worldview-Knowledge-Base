@@ -13,9 +13,10 @@ import {
 } from './model.ts'
 import './study.css'
 
-export async function study<T>(action: string, body?: unknown): Promise<T> {
+export async function study<T>(action: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const result = await fetch('/api/study/' + action, {
     method: body ? 'POST' : 'GET',
+    signal,
     headers: { 'x-wv-client': 'study-desk', 'content-type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {})
   })
@@ -43,11 +44,13 @@ export function Lookup({
     [result, setResult] = useState<Definition[]>([]),
     [shown, setShown] = useState<Definition | null>(null),
     [msg, setMsg] = useState(''),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    [pendingTerm, setPendingTerm] = useState('')
   const [receipt, setReceipt] = useState<{ id: string; eventId: string } | null>(null),
     [looked, setLooked] = useState(initial)
-  const started = useRef(false),
-    lock = useRef(false)
+  const activeLookup = useRef<AbortController | null>(null)
+  const lock = useRef(false)
+  useEffect(() => () => { activeLookup.current?.abort() }, [])
   async function keep(row: Definition, value: string) {
     const eventId = crypto.randomUUID(),
       { id } = await study<{ id: string }>('encounter', {
@@ -63,47 +66,58 @@ export function Lookup({
     setMsg('Saved to vocabulary')
     changed?.()
   }
-  async function lookup() {
-    if (lock.current || !term.trim()) return
-    lock.current = true
+  async function lookup(query = term) {
+    if (lock.current || !query.trim()) return
+    activeLookup.current?.abort()
+    const request = new AbortController()
+    activeLookup.current = request
+    const value = query.trim()
+    setPendingTerm(value)
     setBusy(true)
     setReceipt(null)
-    setMsg('Looking up…')
+    setMsg(`Looking up “${value}”…`)
     setResult([])
     setShown(null)
-    const value = term.trim()
     setLooked(value)
     try {
       let rows: Definition[]
       try {
-        rows = await study('lookup', { term: value, language: preferred })
+        rows = await study('lookup', { term: value, language: preferred }, request.signal)
       } catch (error) {
-        const stored = await study<StudyState>('state')
+        if (request.signal.aborted) return
+        const stored = await study<StudyState>('state', undefined, request.signal)
         rows = stored.words
           .filter((w) => normalizeTerm(w.term) === normalizeTerm(value))
           .map((w) => ({ language: w.language, name: w.language, senses: w.senses, source: w.source }))
         if (!rows.length) throw error
       }
+      if (request.signal.aborted) return
       setResult(rows)
       if (!rows.length) {
         setMsg('No definition found. Try the base form or another spelling.')
         return
       }
-      if (rows.length === 1 || rows.some((r) => r.language === preferred))
+      if (rows.length === 1 || rows.some((r) => r.language === preferred)) {
+        lock.current = true
+        setPendingTerm('')
         await keep(rows.find((r) => r.language === preferred) ?? rows[0], value)
-      else setMsg('Choose the language you encountered.')
+      } else setMsg('Choose the language you encountered.')
     } catch (e) {
-      setMsg(explain(e))
+      if (!request.signal.aborted) setMsg(explain(e))
     } finally {
-      lock.current = false
-      setBusy(false)
+      if (activeLookup.current === request) {
+        activeLookup.current = null
+        lock.current = false
+        setPendingTerm('')
+        setBusy(false)
+      }
     }
   }
   const lookupSelection = useEffectEvent(lookup)
   useEffect(() => {
-    if (initial && !started.current) {
-      started.current = true
-      void lookupSelection()
+    if (initial) {
+      setTerm(initial)
+      void lookupSelection(initial)
     }
   }, [initial]) // lookup only on the initial selection
   return (
@@ -124,7 +138,7 @@ export function Lookup({
             placeholder="Enter a word or phrase…"
           />
         </label>
-        <button disabled={busy || !term.trim()}>Look up</button>
+        <button disabled={!term.trim() || (busy && (!pendingTerm || pendingTerm === term.trim()))}>Look up</button>
       </form>
       {result.length > 1 && (
         <label>
@@ -134,7 +148,8 @@ export function Lookup({
             disabled={busy}
             onChange={async (e) => {
               const row = result.find((r) => r.language === e.target.value)
-              if (!row) return
+              if (!row || lock.current) return
+              lock.current = true
               setBusy(true)
               try {
                 if (receipt) await study('undo', receipt)
@@ -144,6 +159,7 @@ export function Lookup({
               } catch (err) {
                 setMsg(explain(err))
               } finally {
+                lock.current = false
                 setBusy(false)
               }
             }}
@@ -180,7 +196,11 @@ export function Lookup({
         {receipt && (
           <button
             type="button"
+            disabled={busy}
             onClick={async () => {
+              if (lock.current) return
+              lock.current = true
+              setBusy(true)
               try {
                 await study('undo', receipt)
                 setReceipt(null)
@@ -188,6 +208,9 @@ export function Lookup({
                 changed?.()
               } catch (e) {
                 setMsg(explain(e))
+              } finally {
+                lock.current = false
+                setBusy(false)
               }
             }}
           >
@@ -730,7 +753,8 @@ export function Applications({
             <div className="study-pair" key={i}>
               <label>
                 Question
-                <input
+                <textarea
+                  rows={v.question.includes('\n') ? 3 : 2}
                   value={v.question}
                   onChange={(e) =>
                     patch({
@@ -739,6 +763,7 @@ export function Applications({
                   }
                 />
               </label>
+              {!!v.options?.length && <small>{v.options.join(' · ')}</small>}
               <label>
                 Your answer
                 <textarea
@@ -834,6 +859,7 @@ export function Applications({
               {new Date(v.revision.at).toLocaleDateString()}
             </small>
             <h3>{v.question}</h3>
+            {!!v.options?.length && <small>{v.options.join(' · ')}</small>}
             <p>{v.answer || 'Unanswered'}</p>
             {v.answer && (
               <>

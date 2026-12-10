@@ -1,8 +1,14 @@
 /* Shared rhythm for workspace pages. Keep editor, map and reader canvases independent. */
 .knowledge-workbench {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
   --workspace-page-gutter: clamp(20px, 3vw, 48px);
   --workspace-control-height: 40px;
-  --workspace-section-gap: 24px;
+  --workspace-section-gap: var(--space-6);
 }
 .knowledge-workbench .knowledge-page:not(.is-reader):not([data-section="write"], [data-section="bookshelf"]) {
   padding: 32px var(--workspace-page-gutter) 48px;
@@ -87,3 +93,24 @@
 .knowledge-workbench .reading-dialog .library-delete-actions > :first-child { font-size: 12px; }
 /* Topics uses the shared page gutter rather than adding a second inset. */
 .knowledge-workbench .knowledge-page > .topic-home { padding: 0; }
+
+.knowledge-workbench .knowledge-capture[hidden] { display: none; }
+.knowledge-workbench .knowledge-capture-save-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.knowledge-workbench .knowledge-capture-save-actions button {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding-inline: 12px;
+  border-radius: 6px;
+}
+.knowledge-workbench .knowledge-save-thought { min-inline-size: 8.5em; }
+.knowledge-workbench .knowledge-capture-save-actions button:enabled:active { filter: brightness(.9); }
+@media (pointer: coarse) {
+  .knowledge-workbench .knowledge-capture-save-actions button { min-height: 44px; }
+}
+
+.knowledge-workbench[data-active-section="today"],
+.knowledge-workbench[data-active-section="people"] {
+  --workspace-page-gutter: clamp(20px, calc(5vw - 32px), var(--space-8));
+}
+.knowledge-workbench .knowledge-today .knowledge-today-heading { margin-bottom: var(--space-4); }
+.knowledge-workbench .knowledge-today .knowledge-capture { margin-bottom: var(--workspace-section-gap); }

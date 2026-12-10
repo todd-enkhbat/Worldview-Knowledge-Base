@@ -19,6 +19,7 @@ export interface ReadingItem {
   position: number
   favorite: boolean
   topicIds: string[]
+  order?: number
   activeReadMs?: number
   libraryVisible?: boolean
   following?: boolean
@@ -36,7 +37,7 @@ export interface ReadingPdfHighlight {
 }
 export interface ReadingSavedView {
   id: string; name: string; query: string; filter: string; folderId: string | null; topic: string
-  view: 'grid' | 'list'; sort: 'modified' | 'opened' | 'title'; createdAt: number
+  view: 'grid' | 'list'; sort: 'modified' | 'opened' | 'title' | 'manual'; createdAt: number
 }
 export interface ReadingTopic { id: string; name: string; createdAt: number; aliases?: string[]; updatedAt?: number }
 export interface ReadingEndpoint { kind: 'source' | 'topic'; id: string }

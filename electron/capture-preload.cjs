@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('profileCapture', Object.freeze({
   openLinkedRecord: (previewId, type, id) => ipcRenderer.invoke('worldview:capture-linked-record', previewId, type, id),
   organization: (id, fields) => ipcRenderer.invoke('worldview:capture-organization', id, fields),
   profileAction: (id, action) => ipcRenderer.invoke('worldview:capture-profile-action', id, action),
-  save: (id, groupId) => ipcRenderer.invoke('worldview:capture-save', id, groupId),
+  save: (id, groupId, choice) => ipcRenderer.invoke('worldview:capture-save', id, groupId, choice),
   openBrowser: url => ipcRenderer.invoke('worldview:capture-browser', url),
   openRecord: (action, previewId) => ipcRenderer.invoke('worldview:capture-record', action, previewId),
   screenState: () => ipcRenderer.invoke('worldview:capture-screen-state'),

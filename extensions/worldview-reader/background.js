@@ -1,7 +1,7 @@
 /* global chrome */
 import { readApplicationForm, readEmbeddedApplicationForms } from './application-form.js'
 import { createEnkiBridge } from './enki-bridge.js'
-import { extractArticle, extractFolkPhotos, extractProfile, extractVisiblePeople, captureLinkedInExperience } from './extract.js'
+import { extractArticle, extractFolkPhotos, extractProfile, extractVisiblePeople, captureLinkedInExperience, captureEducation, mergeEducation } from './extract.js'
 
 const DEFAULT_PORT = 5173
 const RETRY_ALARM = 'worldview-pending-captures'
@@ -24,7 +24,7 @@ let operations = Promise.resolve()
 const serial = (operation) => { const run = operations.catch(() => {}).then(() => storageReady).then(operation); operations = run; return run }
 const errorText = (error) => error instanceof Error ? error.message : 'The local reader connection failed.'
 const readerWindowPath = 'popup.html?view=window'
-const workspaceActions = new Set(['todos-state', 'todos-mutate', 'reader-status', 'reader-enki-connect', 'reader-connect', 'reader-pair', 'reader-disconnect', 'reader-discard', 'reader-discard-one', 'reader-retry'])
+const workspaceActions = new Set(['todos-mentions','todos-state', 'todos-mutate', 'reader-status', 'reader-enki-connect', 'reader-connect', 'reader-pair', 'reader-disconnect', 'reader-discard', 'reader-discard-one', 'reader-retry'])
 const readerWindowKey = tabId => 'readerWindow:' + tabId
 let enkiBridge
 async function startEnkiBridge() {
@@ -169,17 +169,25 @@ async function activeArticle(tabId) {
 async function readExperience(tabId, snapshot, employer) {
   const profileUrl = new URL(snapshot.url), path = profileUrl.pathname.replace(/\/$/, '')
   if (snapshot.profile.entityType !== 'person' || !/(^|\.)linkedin\.com$/.test(profileUrl.hostname) || !/^\/in\/[^/]+$/.test(path)) return
-  const detailPath = path + '/details/experience'
+  const experience = await readSection(tabId, snapshot, profileUrl, path, 'experience', employer)
+  mergeExperience(snapshot, experience.sources)
+  const education = await readSection(tabId, snapshot, profileUrl, path, 'education')
+  for (const source of education.sources) if (source.result?.roles?.length) mergeEducation(snapshot, source.url, source.result.roles)
+  return [experience.notice, education.notice].filter(Boolean).join(' ')
+}
+
+async function readSection(tabId, snapshot, profileUrl, path, section, employer) {
+  const detailPath = path + '/details/' + section
   const onPath = (value, expected) => {
     try { const u = new URL(value); return u.origin === profileUrl.origin && u.pathname.replace(/\/$/, '') === expected } catch { return false }
   }
-  const read = async () => (await chrome.scripting.executeScript({ target: { tabId }, func: captureLinkedInExperience, args: [snapshot.url, employer || ''] }))[0]?.result
+  const read = async () => (await chrome.scripting.executeScript({ target: { tabId }, func: section === 'education' ? captureEducation : captureLinkedInExperience, args: [snapshot.url, section === 'education' ? true : employer || ''] }))[0]?.result
   const main = await read(), sources = [{ result: main, url: profileUrl.origin + path + '/' }]
   let notice = ''
   if (main?.continuation && onPath(main.continuation, detailPath)) {
     const start = await chrome.tabs.get(tabId)
     if (!start.active || !onPath(start.url, path)) throw new Error('Return to the selected profile and save again.')
-    // activeTab covers this same-origin tab. Follow only the visible Experience link
+    // activeTab covers this same-origin tab. Follow only the visible section link
     // of this person. Restore the original page without touching another navigation.
     let entered = false
     const gate = value => {
@@ -191,31 +199,28 @@ async function readExperience(tabId, snapshot, employer) {
       for (let attempt = 0; attempt < 50; attempt++) {
         const tab = await chrome.tabs.get(tabId)
         entered ||= onPath(tab.url, detailPath)
-        if (!tab.active || (!onPath(tab.pendingUrl || tab.url, detailPath) && (entered || !onPath(tab.url, path)))) throw new Error('The tab changed while loading the selected person’s experience.')
+        if (!tab.active || (!onPath(tab.pendingUrl || tab.url, detailPath) && (entered || !onPath(tab.url, path)))) throw new Error('The tab changed while loading the selected profile section.')
         if (onPath(tab.url, detailPath) && tab.status === 'complete') { ready = true; break }
         await new Promise(resolve => setTimeout(resolve, 200))
       }
-      if (!ready) throw new Error('LinkedIn did not finish loading this person’s full Experience. Retry the save after it loads.')
+      if (!ready) throw new Error('LinkedIn did not finish loading this person’s section. Retry the save after it loads.')
       const details = await read()
-      if (!details?.roles?.length) throw new Error('LinkedIn did not show the roles on its full Experience page. Retry when the page has loaded.')
+      if (!details?.roles?.length) throw new Error('LinkedIn did not show the entries on its detail page. Retry when the page has loaded.')
       sources.push({ result: details, url: profileUrl.origin + detailPath + '/' })
     } catch (error) {
       const current = await chrome.tabs.get(tabId), target = current.pendingUrl || current.url
       if (!current.active || !onPath(target, detailPath) && !gate(target) && (entered || !onPath(target, path))) throw error
-      notice = 'LinkedIn’s full Experience page was unavailable. This capture includes the details shown on the main profile.'
+      notice = 'LinkedIn’s full ' + (section === 'education' ? 'Education' : 'Experience') + ' page was unavailable. This capture includes the details shown on the main profile.'
     } finally {
       const current = await chrome.tabs.get(tabId)
       if (onPath(current.pendingUrl || current.url, detailPath) || gate(current.pendingUrl || current.url)) {
-        // Dia can replace the entry when a privileged tab update follows a
-        // link, leaving no browser history entry for tabs.goBack().
-        try { await chrome.tabs.goBack(tabId) } catch {
-          const stranded = await chrome.tabs.get(tabId)
-          if (onPath(stranded.pendingUrl || stranded.url, detailPath) || gate(stranded.pendingUrl || stranded.url)) await chrome.tabs.update(tabId, { url: snapshot.url })
-        }
-        for (let attempt = 0; attempt < 25; attempt++) {
+        // Restore the exact captured profile. Browser history can point to a
+        // different person when LinkedIn replaces entries during section navigation.
+        await chrome.tabs.update(tabId, { url: snapshot.url })
+        for (let attempt = 0; attempt < 80; attempt++) {
           const restoring = await chrome.tabs.get(tabId)
-          if (onPath(restoring.pendingUrl || restoring.url, path)) break
-          if (!onPath(restoring.url, detailPath) && !gate(restoring.url)) break
+          if (onPath(restoring.url, path) && restoring.status === 'complete' && !restoring.pendingUrl) break
+          if (!onPath(restoring.pendingUrl || restoring.url, path) && !onPath(restoring.url, detailPath) && !gate(restoring.url)) break
           await new Promise(resolve => setTimeout(resolve, 120))
         }
       }
@@ -224,6 +229,10 @@ async function readExperience(tabId, snapshot, employer) {
   const last = await chrome.tabs.get(tabId)
   if (!last.active || !onPath(last.pendingUrl || last.url, path)) throw new Error('The tab navigated to a different profile during capture.')
   if (notice) snapshot.text += '\n\n' + notice
+  return { sources, notice }
+}
+
+function mergeExperience(snapshot, sources) {
   const rows = [], evidence = [], norm = value => String(value || '').trim().toLowerCase()
   const sameRole = (a,b) => norm(a.role) === norm(b.role) && norm(a.organization) === norm(b.organization)
   for (const source of sources) {
@@ -236,14 +245,13 @@ async function readExperience(tabId, snapshot, employer) {
       evidence.push([row.role, row.organization, row.startDate + ' – ' + (row.endDate || 'Present')].join(' · '))
     }
   }
-  if (!rows.length) return notice
+  if (!rows.length) return
   const previous = snapshot.profile.affiliations || []
   const others = previous.filter(old => old.kind !== 'employment' || !rows.some(row => sameRole(row, old) && (!old.startDate || norm(row.startDate) === norm(old.startDate)) && (!old.endDate || norm(row.endDate) === norm(old.endDate))))
   snapshot.profile = { ...snapshot.profile, affiliations: [...rows, ...others].slice(0, 60) }
   snapshot.text += '\n\n' + evidence.join('\n')
   const escape = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   snapshot.html += '<section><h2>Captured experience</h2>' + evidence.map(line => '<p>' + escape(line) + '</p>').join('') + '</section>'
-  return notice
 }
 async function captureFolk(tabId, entry = null, diagnosticSearch = false, saveSearchPhotos = false) {
   const tab = await chrome.tabs.get(tabId)
@@ -313,13 +321,13 @@ async function popupAction(message) {
     return bridge.configure(message.enabled === true)
   }
   if(message.type==='reader-watch-application')return watchApplication(message)
-  if (message.type === 'todos-state' || message.type === 'todos-mutate') {
+  if (message.type === 'todos-mentions' || message.type === 'todos-state' || message.type === 'todos-mutate') {
     const config = await pairing()
     if (!config?.token) throw Error('Connect this extension to your Worldview workspace to use TO-DO.')
     const response = await fetch(endpoint(config.port,message.type), {
       method:'POST', credentials:'omit', redirect:'error', cache:'no-store',
       headers:{'content-type':'application/json',authorization:'Bearer ' + config.token},
-      body:JSON.stringify(message.type === 'todos-mutate' ? message.body : {}), signal:AbortSignal.timeout(8000),
+      body:JSON.stringify(message.type === 'todos-state' ? {} : message.body), signal:AbortSignal.timeout(8000),
     })
     const value = await response.json()
     if (!response.ok) return {ok:false,status:response.status,error:value.error || 'Could not access your Worldview lists.'}
@@ -383,7 +391,7 @@ async function popupAction(message) {
     return { ok: true, sourceUrl: tab.url, workspaceFingerprint: matches.workspaceFingerprint,
       people: result.people.map(row => ({ ...row, existing: matches.existing[row.url] || null })) }
   }
-  if (['reader-profile-data', 'reader-profile-preview', 'reader-profile-add'].includes(message.type) || message.type === 'reader-profile' && message.selectedUrl) {
+  if (['reader-profile-data', 'reader-profile-preview', 'reader-profile-add', 'reader-enrichment-source'].includes(message.type) || message.type === 'reader-profile' && message.selectedUrl) {
     const tab = await chrome.tabs.get(tabId)
     if (!tab.active || !/^https?:\/\//.test(tab.url || '') || folkPage(tab.url)) throw new Error('Choose a person’s profile or company website in the active tab. Folk keeps its separate private import.')
     const chosen = typeof message.selectedUrl === 'string' && !!message.selectedUrl
@@ -395,7 +403,18 @@ async function popupAction(message) {
     if (typeof profile?.extractorError === 'string') throw new Error(profile.extractorError)
     if (!profile?.profile?.name) throw new Error(extracted[0]?.error?.message || 'Reader could not identify this page’s named profile. Open the main profile, keep its name visible and load the sections you want to save.')
     const latest = await chrome.tabs.get(tabId)
-    const pageKey = value => { try { const parsed = new URL(value); return /(^|\.)linkedin\.com$/i.test(parsed.hostname) && /^\/(?:in|company|school)\/[^/]+(?:\/(?:overview|about|people|posts|jobs|life))?\/?$/.test(parsed.pathname) ? `${parsed.origin}${parsed.pathname.replace(/\/$/, '')}${parsed.search}${parsed.hash}` : value } catch { return value } }
+    const pageKey = value => {
+      try {
+        const parsed = new URL(value)
+        if (/^(?:(?:www|mobile)\.)?(?:x|twitter)\.com$/i.test(parsed.hostname) && /^\/[a-z0-9_]{1,15}\/?$/i.test(parsed.pathname)) {
+          return 'https://x.com' + parsed.pathname.toLowerCase().replace(/\/$/, '')
+        }
+        if (/(^|\.)linkedin\.com$/i.test(parsed.hostname) && /^\/(?:in|company|school)\/[^/]+(?:\/(?:overview|about|people|posts|jobs|life))?\/?$/.test(parsed.pathname)) {
+          return parsed.origin + parsed.pathname.replace(/\/$/, '') + parsed.search + parsed.hash
+        }
+      } catch { /* Preserve the exact address when it is not a supported profile URL. */ }
+      return value
+    }
     if (pageKey(chosen ? profile.sourcePageUrl : profile.url) !== pageKey(tab.url) || pageKey(latest.url) !== pageKey(tab.url)) throw new Error('The tab navigated to a different profile during capture. Choose that person or company again before saving.')
     if (!latest.active) throw new Error('The chosen profile tab is no longer active. Return to it and save again.')
     const { headerEmployer, ...snapshot } = profile
@@ -420,14 +439,23 @@ async function popupAction(message) {
       return { ok: true, preview: { url: profile.url, name, entityType, headline, location, ...(entityType === 'company' ? { industry, description, urls } : {}), current, schools, photoUrl: portrait?.url || '', role: jobs.find(row => row.role)?.role || '' }, groups: value.groups, existing: value.existing, workspaceFingerprint: value.workspaceFingerprint }
     }
     const quickAdd = message.type === 'reader-profile-add'
-    if ((quickAdd || chosen) && (message.url !== profile.url || name !== message.name || entityType !== message.entityType)) throw new Error('The profile changed. Reopen the extension to see the current contact.')
+    if ((quickAdd || chosen || message.type === 'reader-enrichment-source') && (message.url !== profile.url || name !== message.name || entityType !== message.entityType)) throw new Error('The profile changed. Reopen the extension to see the current contact.')
+    if (message.type === 'reader-enrichment-source') {
+      if (!chosen && entityType === 'person' && /(^|\.)linkedin\.com$/i.test(new URL(snapshot.url).hostname)) {
+        const [{ result: experience } = {}] = await chrome.scripting.executeScript({ target: { tabId }, func: captureLinkedInExperience, args: [snapshot.url, headerEmployer?.organization || ''] })
+        mergeExperience(snapshot, [{ result: experience, url: snapshot.url }])
+        const after = await chrome.tabs.get(tabId)
+        if (!after.active || pageKey(after.pendingUrl || after.url) !== pageKey(tab.url)) throw new Error('The profile changed during enrichment. Reopen Reader.')
+      }
+      return { ok: true, source: { url: snapshot.url, title: snapshot.title, text: snapshot.text, html: snapshot.html, profile: snapshot.profile } }
+    }
     if (message.type === 'reader-profile') {
       const profileImages = images.filter(image => image.isProfile === true && image.subjectName === name).map(image => ({...image,sourceUrl:profile.url}))
       if (!profileImages.length) throw new Error('No named portrait is visible for this person.')
       return {ok:true,result:await enqueue({url:profile.url,title:profile.title,text:profile.text,profileImages,profileLinks:[],saveContactPhoto:true})}
     }
-    const experienceNotice = !chosen && await readExperience(tabId, snapshot, headerEmployer?.organization || affiliations.find(row => row.kind === 'employment' && row.current)?.organization)
-    const result = await enqueue({ ...snapshot, saveProfileData: true, ...(quickAdd ? { quickAdd: true, ...(message.groupId ? { groupId: message.groupId } : {}) } : {}) })
+    const experienceNotice = entityType === 'person' && !chosen && await readExperience(tabId, snapshot, headerEmployer?.organization || affiliations.find(row => row.kind === 'employment' && row.current)?.organization)
+    const result = await enqueue({ ...snapshot, saveProfileData: true, ...(quickAdd ? { quickAdd: true, ...(entityType === 'company' && message.companyChoice ? { companyChoice: message.companyChoice } : {}), ...(message.groupId ? { groupId: message.groupId } : {}) } : {}) })
     if (experienceNotice && result) result.experienceNotice = experienceNotice
     return { ok: true, result, ...(result?.profileDraft?.id ? { openUrl: localOrigin((await pairing())?.port) + '/#/people?capture=' + encodeURIComponent(result.profileDraft.id) } : {}) }
   }

@@ -167,11 +167,32 @@ export class CrmConnections {
       return { changed }
     } finally { this.syncRunning = false }
   }
-  async status(): Promise<CrmConnectionsStatus> { const vault = await this.load(); return { available: true, accounts: vault.accounts.map((account) => ({ id: account.id, label: account.label, email: account.email ?? null, configured: true, connected: !!account.tokens, autoSync: !!account.syncWorkspace && account.syncWorkspace === this.workspaceKey(), includeSubjects: account.includeSubjects === true, autoSyncError: account.autoSyncError, capabilities: account.capabilities, scopes: account.scopes, connectedAt: account.connectedAt ?? null, lastSyncAt: account.lastSyncAt ?? null, ...(account.capabilities.includes('gmail') ? { gmailSync: { pendingMessages: account.gmailProgress?.pendingIds?.length ?? 0, hasMore: !!account.gmailProgress && (!account.gmailProgress.listComplete || !!account.gmailProgress.pendingIds?.length), retryAt: account.gmailProgress?.retryAt ?? null } } : {}) })), driveClientAvailable: !!await this.driveConfig(), aiRequired: false, happenstance: { configured: !!vault.happenstanceKey, automaticResearch: false, mcpUrl: 'https://happenstance.ai/mcp' }, folk: { configured: !!vault.folkKey } } }
+  private async sharedGoogleClient(): Promise<ClientConfig | null> {
+    const clientId = process.env.WORLDVIEW_GOOGLE_DESKTOP_CLIENT_ID?.trim()
+    if (clientId) return { clientId, clientSecret: process.env.WORLDVIEW_GOOGLE_DESKTOP_CLIENT_SECRET }
+    try {
+      const config = await this.privateRead(join(dirname(this.options.blobDir), 'connections', 'worldview-desktop.private.json'))
+      const client = object(config) && config.installed
+      if (object(client) && typeof client.client_id === 'string' && typeof client.client_secret === 'string') {
+        return { clientId: client.client_id, clientSecret: client.client_secret }
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    return null
+  }
+  async status(): Promise<CrmConnectionsStatus> { const vault = await this.load(); return { available: true, accounts: vault.accounts.map((account) => ({ id: account.id, label: account.label, email: account.email ?? null, configured: true, connected: !!account.tokens, autoSync: !!account.syncWorkspace && account.syncWorkspace === this.workspaceKey(), includeSubjects: account.includeSubjects === true, autoSyncError: account.autoSyncError, capabilities: account.capabilities, scopes: account.scopes, connectedAt: account.connectedAt ?? null, lastSyncAt: account.lastSyncAt ?? null, ...(account.capabilities.includes('gmail') ? { gmailSync: { pendingMessages: account.gmailProgress?.pendingIds?.length ?? 0, hasMore: !!account.gmailProgress && (!account.gmailProgress.listComplete || !!account.gmailProgress.pendingIds?.length), retryAt: account.gmailProgress?.retryAt ?? null } } : {}) })), googleClientAvailable: !!await this.sharedGoogleClient() || vault.accounts.some(a => !!a.client) || !!await this.driveConfig(), driveClientAvailable: !!await this.driveConfig(), aiRequired: false, happenstance: { configured: !!vault.happenstanceKey, automaticResearch: false, mcpUrl: 'https://happenstance.ai/mcp' }, folk: { configured: !!vault.folkKey } } }
   async configure(input: Record<string, unknown>) {
     const current = this.guard(), capabilities = validCapabilities(input.capabilities); check(capabilities.length, 'Choose at least one account capability.'); check(str(input.label, 200).trim(), 'Give this account a label.')
     let client: ClientConfig | null = null
-    if (input.reuseDriveClient === true) client = await this.driveConfig()
+    if (input.useSavedClient === true) {
+      const vault = await this.load()
+      current()
+      const shared = await this.sharedGoogleClient()
+      const pending = vault.accounts.find(a => (!shared || a.client.clientId === shared.clientId) && !a.subject && !a.tokens && a.label === 'Google account' && a.capabilities.length === capabilities.length && capabilities.every(c => a.capabilities.includes(c)))
+      if (pending) return { accountId: pending.id }
+      client = shared ?? vault.accounts.find(a => a.tokens)?.client ?? vault.accounts[0]?.client ?? await this.driveConfig()
+    } else if (input.reuseDriveClient === true) client = await this.driveConfig()
     else { const raw = object(input.oauthClient) ? input.oauthClient : {}, installed = object(raw.installed) ? raw.installed : raw; check(!object(raw.web), 'Use a Desktop OAuth client JSON for this local connection.'); if (typeof installed.client_id === 'string') client = { clientId: installed.client_id, ...(typeof installed.client_secret === 'string' ? { clientSecret: installed.client_secret } : {}) } }
     current(); check(client && /^[\w.-]+\.apps\.googleusercontent\.com$/.test(client.clientId) && client.clientId.length < 1000 && (!client.clientSecret || client.clientSecret.length < 4000), 'Choose a valid Desktop OAuth client JSON, or explicitly reuse your existing local client configuration.')
     const vault = await this.load(), id = str(input.accountId, 200) || randomUUID(), previous = vault.accounts.find((item) => item.id === id); check(previous || !input.accountId, 'This configured account no longer exists.', 404); check(vault.accounts.length < 20 || previous, 'Configure at most twenty accounts.')

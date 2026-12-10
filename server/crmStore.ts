@@ -1,8 +1,11 @@
+import { decodeWriting } from '../src/writing/model.ts'
+import { mentionedPeople } from '../src/writing/crmMentionModel.ts'
 import { calendarInteraction, confirmedAttendees } from '../src/crm/calendarDate.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { institutionGroup, reconcileAffiliationGroups } from './crmAffiliationGroups.ts'
 import { googleContactDetails } from './crmGoogleContact.ts'
 import { CrmOrganizations, organizationUrlKey } from './crmOrganizations.ts'
+import { educationSuggestions, schoolDismissalKey } from './crmEducationReview.ts'
 import { retainedCompanyDomain } from './crmCompanySourceEvidence.ts'
 import type { SQLInputValue } from 'node:sqlite'
 import type { WorldDb } from './worldDb.ts'
@@ -191,6 +194,13 @@ export class SqliteCrmStore {
     }
     return { companyRoster, introductionPaths }
   }
+  private schoolReview(person: CrmPerson) {
+    for (const id of [...(person.profileCaptureIds ?? [])].reverse()) {
+      const capture = this.get('candidates', id)
+      if (capture?.provider === 'profile-capture' && capture.status === 'accepted' && capture.targetId === person.id && !capture.archivedAt) return educationSuggestions(person, capture)
+    }
+    return educationSuggestions(person)
+  }
   detail(collection: CrmCollection, id: string) {
     const stored = this.get(collection, id); check(stored, 'This CRM record is unavailable.', 404)
     const organizations = ['people', 'companies'].includes(collection) ? new CrmOrganizations(this.rows('companies', false)) : undefined
@@ -201,9 +211,19 @@ export class SqliteCrmStore {
     if (collection === 'people') for (const person of this.rows('people')) if (person.mergedIntoId && this.resolvePerson(person.id)?.id === id) aliases.add(person.id)
     const related = <K extends CrmCollection>(part: K): CrmCollectionMap[K][] => unique([...aliases].flatMap((alias) => this.list(part, { entityId: alias, entityType, limit: 200 }).rows))
     const memberships = related('memberships'), groupIds = new Set(memberships.map((row) => 'groupId' in row ? row.groupId : ''))
-    const relatedRecords = { memberships, groups: this.rows('groups').filter((row) => groupIds.has(row.id)), fields: this.rows('fields').filter((row) => groupIds.has(row.groupId)), fieldValues: related('fieldValues'), notes: related('notes'), interactions: related('interactions'), tasks: related('tasks'), relationships: related('relationships'), history: this.rows('history').filter((row) => row.collection === collection && aliases.has(row.recordId)).slice(-100).reverse(), companies: associated(person?.companyIds ?? []), affiliationOrganizations: associated(person?.affiliations?.flatMap(role => role.organizationId ?? []) ?? []), ...(collection === 'companies' ? this.companyConnections(id, organizations!) : {}) }
+    const documents = collection === 'people' ? decodeWriting(this.world.getKv('writing.v1')).docs.filter(doc => !doc.archivedAt && [...mentionedPeople(doc.content)].some(personId => aliases.has(personId))).map(doc => ({ id: doc.id, title: doc.title || 'Nameless file', updatedAt: doc.updatedAt })) : []
+    const relatedRecords = { educationSuggestions: person ? this.schoolReview(person) : [], documents, memberships, groups: this.rows('groups').filter((row) => groupIds.has(row.id)), fields: this.rows('fields').filter((row) => groupIds.has(row.groupId)), fieldValues: related('fieldValues'), notes: related('notes'), interactions: related('interactions'), tasks: related('tasks'), relationships: related('relationships'), history: this.rows('history').filter((row) => row.collection === collection && aliases.has(row.recordId)).slice(-100).reverse(), companies: associated(person?.companyIds ?? []), affiliationOrganizations: associated(person?.affiliations?.flatMap(role => role.organizationId ?? []) ?? []), ...(collection === 'companies' ? this.companyConnections(id, organizations!) : {}) }
     const relatedPagination = Object.fromEntries((['memberships', 'fieldValues', 'notes', 'interactions', 'tasks', 'relationships'] as const).map((part) => { const total = [...aliases].reduce((sum, alias) => sum + this.list(part, { entityId: alias, entityType, limit: 1 }).total, 0), returned = relatedRecords[part].length; return [part, { total, returned, hasMore: total > returned, limit: 200, nextOffset: total > returned ? returned : null }] }))
     return { revision: this.revision(), collection, record, related: relatedRecords, relatedPagination, ...relatedRecords, ...(collection === 'people' ? { canonicalId: this.resolvePerson(id)?.id ?? id } : {}) }
+  }
+  mentionPeople() {
+    const companies = new Map((this.world.db.prepare("SELECT id,json_extract(body,'$.name') AS name FROM crm_rows WHERE collection='companies' AND archived=0").all() as SqlRow[]).map(row => [String(row.id), String(row.name)]))
+    // Extract the search fields in SQLite; imported originals and source payloads never enter this response.
+    const people = this.world.db.prepare(`SELECT json_object('id',id,'fullName',json_extract(body,'$.fullName'),'firstName',json_extract(body,'$.firstName'),'lastName',json_extract(body,'$.lastName'),'emails',json_extract(body,'$.emails'),'jobTitle',json_extract(body,'$.jobTitle'),'avatarAssetId',json_extract(body,'$.avatarAssetId'),'companyIds',json_extract(body,'$.companyIds'),'organizationNames',json((SELECT json_group_array(json_extract(role.value,'$.organization')) FROM json_each(body,'$.affiliations') role))) AS body FROM crm_rows WHERE collection='people' AND archived=0 AND json_extract(body,'$.mergedIntoId') IS NULL`).all() as SqlRow[]
+    return { revision: this.revision(), rows: people.map(row => {
+      const person = readBody<CrmPerson & { organizationNames: string[] }>(row)!
+      return { id: person.id, fullName: person.fullName, firstName: person.firstName, lastName: person.lastName, emails: person.emails, jobTitle: person.jobTitle, avatarAssetId: person.avatarAssetId, companyNames: unique([...(person.companyIds ?? []).flatMap(id => companies.get(id) ?? []), ...(person.organizationNames ?? []).filter(Boolean)]) }
+    }) }
   }
   duplicates() { return duplicatePeople(this.rows('people', false)) }
   /** Imported schemas may underdeclare a type that retained memberships/fields actually use. */
@@ -212,14 +232,29 @@ export class SqliteCrmStore {
     return !!this.world.db.prepare("SELECT 1 FROM crm_rows WHERE collection IN ('memberships','fields') AND group_id=? AND json_extract(body,'$.entityType')=? LIMIT 1").get(group.id, type)
   }
   private active(ref: CrmEntityRef) { const row = this.get(entityCollection(ref.type), ref.id); check(row && row.archivedAt === null && !(ref.type === 'person' && (row as CrmPerson).mergedIntoId), 'A referenced contact, company or object is unavailable.'); return row! }
-  private references(collection: CrmCollection, record: CrmRow): void {
-    if (collection === 'people') { for (const id of (record as CrmPerson).companyIds) this.active({ type: 'company', id }); for (const affiliation of (record as CrmPerson).affiliations ?? []) if (affiliation.organizationId) this.active({ type: 'company', id: affiliation.organizationId }) }
+  private references(collection: CrmCollection, record: CrmRow, previous?: CrmRow): void {
+    // Existing links survive Trash, so deleting a company never locks its contacts or activity.
+    // New links must still point to active records.
+    const retained = new Set<string>(), refKey = (ref: CrmEntityRef) => ref.type + ':' + ref.id
+    if (previous) {
+      for (const [field, type] of [['companyIds', 'company'], ['personIds', 'person'], ['mentionIds', 'person']] as const)
+        if (Array.isArray(previous[field])) for (const id of previous[field]) if (typeof id === 'string') retained.add(type + ':' + id)
+      if (Array.isArray(previous.affiliations)) for (const role of previous.affiliations) if (object(role) && typeof role.organizationId === 'string') retained.add('company:' + role.organizationId)
+      if (Array.isArray(previous.entityRefs)) for (const ref of previous.entityRefs) if (validEntityRef(ref)) retained.add(refKey(ref))
+      for (const ref of [previous.from, previous.to]) if (validEntityRef(ref)) retained.add(refKey(ref))
+    }
+    const active = (ref: CrmEntityRef) => {
+      const target = this.get(entityCollection(ref.type), ref.id)
+      if (target && target.archivedAt !== null && !target.mergedIntoId && retained.has(refKey(ref))) return target
+      return this.active(ref)
+    }
+    if (collection === 'people') { for (const id of (record as CrmPerson).companyIds) active({ type: 'company', id }); for (const affiliation of (record as CrmPerson).affiliations ?? []) if (affiliation.organizationId) active({ type: 'company', id: affiliation.organizationId }) }
     if (collection === 'groups') { const group = record as CrmCollectionMap['groups'], seen = new Set([group.id]); let parent = group.parentId; while (parent) { check(!seen.has(parent), 'Group hierarchy cannot contain a cycle.'); seen.add(parent); const row = this.get('groups', parent); check(row && !row.archivedAt, 'Choose an available parent group.'); parent = row!.parentId } }
-    if (collection === 'memberships' || collection === 'fieldValues') { const row = record as CrmCollectionMap['memberships']; this.active({ type: row.entityType, id: row.entityId }); const group = this.get('groups', row.groupId); check(group && !group.archivedAt && this.groupSupports(group, row.entityType), 'Choose a compatible available CRM group.'); if (collection === 'fieldValues') { const value = record as CrmFieldValue, field = this.get('fields', value.fieldId); check(field && !field.archivedAt && field.groupId === value.groupId && field.entityType === value.entityType, 'The custom field is unavailable for this group.'); value.value = this.fieldValue(field!, value.value) as typeof value.value } }
+    if (collection === 'memberships' || collection === 'fieldValues') { const row = record as CrmCollectionMap['memberships']; active({ type: row.entityType, id: row.entityId }); const group = this.get('groups', row.groupId); check(group && !group.archivedAt && this.groupSupports(group, row.entityType), 'Choose a compatible available CRM group.'); if (collection === 'fieldValues') { const value = record as CrmFieldValue, field = this.get('fields', value.fieldId); check(field && !field.archivedAt && field.groupId === value.groupId && field.entityType === value.entityType, 'The custom field is unavailable for this group.'); value.value = this.fieldValue(field!, value.value) as typeof value.value } }
     if (collection === 'fields') { const field = record as CrmField, group = this.get('groups', field.groupId); check(group && !group.archivedAt && this.groupSupports(group, field.entityType), 'Choose a compatible group for this custom field.'); for (const value of this.rows('fieldValues', false).filter((value) => value.fieldId === field.id)) { const previous = this.get('fields', field.id); if (previous) { try { this.fieldValue(previous, value.value) } catch { continue } } this.fieldValue(field, value.value) } }
-    if (collection === 'notes' || collection === 'tasks') { const row = record as CrmCollectionMap['notes'] | CrmCollectionMap['tasks']; for (const ref of row.entityRefs) this.active(ref); if (collection === 'notes') { const note = record as CrmCollectionMap['notes']; if (note.parentId) check(!!this.get('notes', note.parentId), 'The parent comment is unavailable.'); for (const id of note.mentionIds) { const member = this.get('members', id); if (!member || member.archivedAt !== null) this.active({ type: 'person', id }) } } }
-    if (collection === 'interactions' || collection === 'objects' || collection === 'campaigns' || collection === 'sequences') { const row = record as CrmInteraction; for (const id of row.personIds ?? []) this.active({ type: 'person', id }); for (const id of row.companyIds ?? []) this.active({ type: 'company', id }) }
-    if (collection === 'relationships') { const relationship = record as CrmCollectionMap['relationships']; this.active(relationship.from); this.active(relationship.to) }
+    if (collection === 'notes' || collection === 'tasks') { const row = record as CrmCollectionMap['notes'] | CrmCollectionMap['tasks']; for (const ref of row.entityRefs) active(ref); if (collection === 'notes') { const note = record as CrmCollectionMap['notes']; if (note.parentId) check(!!this.get('notes', note.parentId), 'The parent comment is unavailable.'); for (const id of note.mentionIds) { const member = this.get('members', id); if (!member || member.archivedAt !== null) active({ type: 'person', id }) } } }
+    if (collection === 'interactions' || collection === 'objects' || collection === 'campaigns' || collection === 'sequences') { const row = record as CrmInteraction; for (const id of row.personIds ?? []) active({ type: 'person', id }); for (const id of row.companyIds ?? []) active({ type: 'company', id }) }
+    if (collection === 'relationships') { const relationship = record as CrmCollectionMap['relationships']; active(relationship.from); active(relationship.to) }
     if (collection === 'views') { const view = record as CrmCollectionMap['views']; if (view.groupId) check(!!this.get('groups', view.groupId), 'The view group is unavailable.'); if (view.groupBy?.startsWith('field:')) check(!!this.get('fields', view.groupBy.slice(6)), 'The board field is unavailable.') }
     for (const key of ['avatarAssetId', 'logoAssetId']) if (typeof record[key] === 'string') check(!!this.world.getAssetMeta(String(record[key])), 'Retain the original image before linking it.')
     for (const key of ['attachmentAssetIds', 'originalAssetIds']) if (Array.isArray(record[key])) for (const id of record[key]) check(typeof id === 'string' && !!this.world.getAssetMeta(id), 'Retain original files before linking them.')
@@ -245,7 +280,7 @@ export class SqliteCrmStore {
       if (receipt) { check(receipt.fingerprint === fingerprint, 'This CRM request identity was already used for different data.', 409); return { ...(JSON.parse(String(receipt.body)) as CrmCommandResult), replayed: true } }
       const changes: Change[] = [], now = this.now(), put = <K extends CrmCollection>(collection: K, data: Record<string, unknown>, previous?: CrmCollectionMap[K], validate = true): CrmCollectionMap[K] => {
         const row = previous ? validateCrmRow(collection, { ...previous, ...data, id: previous.id, createdAt: previous.createdAt, revision: previous.revision + 1, updatedAt: Math.max(now, previous.updatedAt + 1) }) : createCrmRecord(collection, data, now, randomUUID)
-        if (validate) this.references(collection, row)
+        if (validate) this.references(collection, row, previous)
         const saved = this.put(collection, row); changes.push({ collection, id: saved.id, before: previous ?? null, after: saved }); return saved
       }
       const linkCapturedOrganizations = (overrides: Record<string, unknown>) => {
@@ -278,8 +313,26 @@ export class SqliteCrmStore {
       const required = <K extends CrmCollection>(collection: K, id: unknown, expected: unknown = input.expectedRecordRevision): CrmCollectionMap[K] => { check(typeof id === 'string', 'Choose a CRM record.'); const record = this.get(collection, String(id)); check(record, 'This CRM record is unavailable.', 404); check(Number.isSafeInteger(expected) && record!.revision === expected, 'This CRM record changed. Refresh its latest saved version before applying your edit.', 409); return record! }
       const collection = input.collection; let output: Omit<CrmCommandResult, 'ok' | 'revision' | 'operation'> = {}
       if (input.operation === 'create') { check(isCrmCollection(collection) && !['history'].includes(String(collection)) && object(input.record), 'Choose a supported CRM collection and record.'); check(!input.record!.id || !this.get(collection!, String(input.record!.id)), 'That CRM identity already exists.', 409); output.record = put(collection!, input.record!) }
-      else if (input.operation === 'update') { check(isCrmCollection(collection) && collection !== 'history' && object(input.patch), 'Choose a record and a patch.'); check(!Object.keys(input.patch!).some((key) => ['id', 'createdAt', 'updatedAt', 'revision', 'archivedAt', 'mergedIntoId'].includes(key)), 'Use the dedicated archive or merge action for protected CRM fields.'); const before = required(collection!, input.id); check(!before.archivedAt, 'Restore the CRM record before editing it.'); output.record = put(collection!, input.patch!, before) }
-      else if (input.operation === 'archive' || input.operation === 'restore') { check(isCrmCollection(collection) && collection !== 'history', 'Choose a CRM record to move.'); const before = required(collection!, input.id); check(!(collection === 'people' && input.operation === 'restore' && (before as CrmPerson).mergedIntoId), 'Undo the merge to restore this merged contact.'); output.record = put(collection!, { archivedAt: input.operation === 'archive' ? now : null, ...(collection === 'memberships' && before.affiliationRule ? input.operation === 'archive' ? { ruleExcluded: true } : { ruleExcluded: false, affiliationRule: null } : {}) }, before, input.operation === 'restore') }
+      else if (input.operation === 'review_education') {
+        const person = required('people', input.id)
+        check(!person.archivedAt && !person.mergedIntoId, 'Open the active contact to review its education.', 409)
+        const clue = this.schoolReview(person).find(item => item.id === input.suggestionId)
+        if (!clue) throw new CrmError('The school suggestion changed. Refresh and review its current source.', 409)
+        check(input.decision === 'confirm' || input.decision === 'dismiss', 'Choose whether to add or dismiss this school.')
+        if (input.decision === 'dismiss') {
+          output.record = put('people', { dismissedEducationSuggestions: [...(person.dismissedEducationSuggestions ?? []), schoolDismissalKey(clue.organization)] }, person)
+        } else {
+          const evidence = { label: 'Confirmed by you from ' + clue.sourceLabel.toLowerCase(), excerpt: clue.excerpt, ...(clue.url ? { url: clue.url } : {}), ...(clue.sourceRef ? { sourceRef: clue.sourceRef } : {}) }
+          const affiliation = { id: randomUUID(), kind: 'education' as const, organization: clue.organization, evidence: [evidence] }
+          const organization = new CrmOrganizations(this.rows('companies', false)).match(affiliation)
+          output.record = put('people', { affiliations: [...(person.affiliations ?? []), organization ? { ...affiliation, organizationId: organization.id } : affiliation] }, person)
+        }
+      }
+      else if (input.operation === 'update') { check(isCrmCollection(collection) && collection !== 'history' && object(input.patch), 'Choose a record and a patch.'); check(!Object.keys(input.patch!).some((key) => ['id', 'createdAt', 'updatedAt', 'revision', 'archivedAt', 'mergedIntoId'].includes(key)), 'Use the dedicated archive or merge action for protected CRM fields.'); const before = required(collection!, input.id); check(!before.archivedAt, 'Restore the CRM record before editing it.'); const patch = { ...input.patch }
+        if (actor === 'reader-enrichment' && collection === 'people' && Array.isArray(patch.affiliations)) linkCapturedOrganizations(patch)
+        output.record = put(collection!, patch, before)
+      }
+      else if (input.operation === 'archive' || input.operation === 'restore') { check(isCrmCollection(collection) && collection !== 'history', 'Choose a CRM record to move.'); const before = required(collection!, input.id); check(!(['people', 'companies'].includes(collection!) && input.operation === 'restore' && before.mergedIntoId), 'Undo the merge to restore this merged record.'); output.record = put(collection!, { archivedAt: input.operation === 'archive' ? now : null, ...(collection === 'memberships' && before.affiliationRule ? input.operation === 'archive' ? { ruleExcluded: true } : { ruleExcluded: false, affiliationRule: null } : {}) }, before, input.operation === 'restore') }
       else if (input.operation === 'comment') { check(object(input.record), 'Write a comment.'); check(typeof input.record!.body === 'string' && !!input.record!.body.trim(), 'Write a comment before saving.'); output.record = put('notes', input.record!) }
       else if (input.operation === 'complete_task') {
         const before = required('tasks', input.id); check(!before.archivedAt, 'Restore this task before completing it.')
@@ -391,9 +444,9 @@ export class SqliteCrmStore {
       }
       else if (input.operation === 'review_proposal') { const proposal = required('proposals', input.id); check(proposal.status === 'pending', 'This enrichment proposal has already been reviewed.', 409); if (input.approve !== false) { if (proposal.clientId !== 'local') { check(this.proposalAuthorizer, 'This assistant connection must be reauthorized before its proposal can apply.', 403); this.proposalAuthorizer!(proposal) } check(!['history', 'proposals', 'imports', 'members'].includes(proposal.collection), 'This proposal targets a protected CRM collection.'); check(!Object.keys(proposal.patch).some((key) => ['revision', 'createdAt', 'updatedAt', 'archivedAt', 'mergedIntoId'].includes(key)), 'This proposal changes protected CRM metadata.'); if (proposal.targetId) { const target = required(proposal.collection, proposal.targetId, proposal.expectedRecordRevision); output.record = put(proposal.collection, proposal.patch, target) } else output.record = put(proposal.collection, proposal.patch) } output.proposal = put('proposals', { status: input.approve === false ? 'rejected' : 'approved', decidedAt: now, ...(input.approve !== false && output.record && !proposal.targetId ? { targetId: (output.record as CrmRow).id } : {}) }, proposal) }
       else if (input.operation === 'import') { const imported = input.collections ?? input.records ?? input.snapshot; check(object(imported), 'Choose a retained CRM import.'); check(input.status === undefined || ['complete', 'partial', 'failed'].includes(String(input.status)), 'Choose a valid import receipt state.'); check(input.sourceErrors === undefined || Array.isArray(input.sourceErrors) && input.sourceErrors.length <= 1000 && input.sourceErrors.every(error => typeof error === 'string' && error.length <= 10000), 'Import limitations must be a bounded text list.'); check(input.completeness === undefined || object(input.completeness) && Object.values(input.completeness).every(value => typeof value === 'boolean'), 'Import completeness must name boolean capabilities.'); const counts = { created: 0, unchanged: 0, staged: 0 }; for (const part of CRM_COLLECTIONS) { if (['history', 'imports'].includes(part)) continue; const rows = (imported as Record<string, unknown>)[part]; if (rows === undefined) continue; check(Array.isArray(rows) && rows.length <= 10000, 'Import at most 10,000 rows per collection in a batch.'); for (const raw of rows as unknown[]) { check(object(raw), 'An imported CRM record is invalid.'); const proposed = createCrmRecord(part, raw as Record<string, unknown>, now, randomUUID), contentVersion = 'content:' + hash(importedContent(proposed)); proposed.sourceRefs = proposed.sourceRefs.map(ref => ({ ...ref, version: ref.version ?? contentVersion })); const direct = this.get(part, proposed.id), sourceMatches = part === 'candidates' ? [] : unique(proposed.sourceRefs.flatMap((ref) => this.findBySource(part, ref)).map(row => part === 'people' ? this.resolvePerson(row.id) ?? row : row)), existing = part === 'people' && direct ? this.resolvePerson(direct.id) ?? direct : direct ?? sourceMatches[0]; check(sourceMatches.length <= 1, 'An imported identity matches multiple local records. Review duplicates first.', 409); if (!existing) { put(part, proposed, undefined, false); counts.created++ } else if (hash(importedContent(existing)) === hash(importedContent(proposed)) || direct !== undefined && hash(importedContent(direct)) === hash(importedContent(proposed)) || existing.sourceRefs.some((ref) => proposed.sourceRefs.some((next) => sourceKey(ref) === sourceKey(next) && ref.version !== undefined && ref.version === next.version))) counts.unchanged++; else { const externalId = `${part}:${existing.id}:${hash(importedContent(proposed))}`, candidate = this.rows('candidates', false).find((row) => row.externalId === externalId && row.provider === 'import-update'); if (!candidate) put('candidates', { kind: 'update', status: 'pending', provider: 'import-update', accountId: String(input.accountId ?? 'local'), externalId, payload: { collection: part, patch: raw }, targetId: existing.id, confidence: 'exact', evidence: [], sourceRefs: proposed.sourceRefs, raw: proposed.raw ?? null }, undefined, false); counts.staged++ } } } const receipt = put('imports', { provider: String(input.provider ?? 'file'), accountId: String(input.accountId ?? 'local'), name: String(input.name ?? 'CRM import'), originalAssetIds: input.originalAssetIds ?? [], status: input.status === 'failed' ? 'failed' : input.status === 'partial' || object(input.completeness) && Object.values(input.completeness).some((complete) => complete === false) || Array.isArray(input.sourceErrors) && input.sourceErrors.length ? 'partial' : 'complete', counts, errors: Array.isArray(input.sourceErrors) ? input.sourceErrors : [], ...(input.completeness === undefined ? {} : { extra: { completeness: input.completeness } }) }); output = { counts, importId: receipt.id } }
-      else if (input.operation === 'merge') output = this.merge(input, put, changes)
+      else if (input.operation === 'merge') { check(!input.collection || ['people', 'companies'].includes(input.collection), 'Choose people or companies to merge.'); output = input.collection === 'companies' ? this.mergeCompanies(input, put, changes) : this.merge(input, put, changes) }
       else if (input.operation === 'undo_merge') output = this.undoMerge(input, put)
-      else if (input.operation === 'restore_version') { check(typeof input.historyId === 'string', 'Choose a retained CRM version.'); const entry = this.get('history', String(input.historyId)); check(entry && entry.before && entry.collection !== 'history' && entry.before.id === entry.recordId, 'That CRM version is unavailable or has an invalid identity.'); const before = required(entry!.collection, entry!.recordId); check(!(entry!.collection === 'people' && (before as CrmPerson).mergedIntoId), 'Undo the merge before restoring an earlier contact version.'); output.record = put(entry!.collection, entry!.before as CrmRow, before) }
+      else if (input.operation === 'restore_version') { check(typeof input.historyId === 'string', 'Choose a retained CRM version.'); const entry = this.get('history', String(input.historyId)); check(entry && entry.before && entry.collection !== 'history' && entry.before.id === entry.recordId, 'That CRM version is unavailable or has an invalid identity.'); const before = required(entry!.collection, entry!.recordId); check(!(['people', 'companies'].includes(entry!.collection) && before.mergedIntoId), 'Undo the merge before restoring an earlier contact version.'); output.record = put(entry!.collection, entry!.before as CrmRow, before) }
       else if (input.operation === 'prepare_campaign') { const campaign = required('campaigns', input.id); check(campaign.status === 'draft', 'Restore this campaign draft before preparing it.'); output.drafts = campaign.personIds.flatMap((id) => { const person = this.get('people', id); if (!person || person.archivedAt) return []; const company = person.companyIds.map((id) => this.get('companies', id)).find(Boolean); return [{ personId: person.id, to: person.emails[0] ?? '', subject: renderCrmTemplate(campaign.subject, person, company?.name), body: renderCrmTemplate(campaign.body, person, company?.name) }] }); output.sendingEnabled = false }
       else if (input.operation === 'recover_company_domains') {
         const counts = { examined: 0, recovered: 0 }
@@ -444,6 +497,76 @@ export class SqliteCrmStore {
     })
     if (!result.replayed) this.options.bus?.publish({ v: 1, from: 'crm-service', change: { type: 'kv', keys: ['crm.v1'] } }); return result
   }
+  private *linkedCompanyRows(ids: Set<string>) {
+    const matches = (id: unknown) => typeof id === 'string' && ids.has(id)
+    const refers = (ref: unknown) => object(ref) && ref.type === 'company' && matches(ref.id)
+    for (const collection of ['people', 'memberships', 'fieldValues', 'notes', 'tasks', 'interactions', 'relationships', 'objects'] as const) {
+      for (const row of this.rows(collection)) {
+        const roles = Array.isArray(row.affiliations) ? row.affiliations.filter(role => matches(role.organizationId)).length : 0
+        if (roles || (row.entityType === 'company' && matches(row.entityId)) ||
+            (Array.isArray(row.companyIds) && row.companyIds.some(matches)) ||
+            (Array.isArray(row.entityRefs) && row.entityRefs.some(refers)) || refers(row.from) || refers(row.to)) {
+          yield { collection, row, roles }
+        }
+      }
+    }
+  }
+
+  companyMergeImpact(duplicateIds: string[]) {
+    check(duplicateIds.length > 0 && duplicateIds.length <= 100, 'Choose up to 100 duplicate companies.')
+    const ids = new Set(duplicateIds)
+    for (const id of ids) {
+      const company = this.get('companies', id)
+      check(company && company.archivedAt === null && !company.mergedIntoId, 'A selected company is unavailable. Reopen the merge preview.', 409)
+    }
+    const counts: Record<string, number> = {}
+    for (const { collection, roles } of this.linkedCompanyRows(ids)) {
+      counts[collection] = (counts[collection] ?? 0) + 1
+      if (roles) counts.affiliations = (counts.affiliations ?? 0) + roles
+    }
+    return { counts }
+  }
+
+  private mergeCompanies(input: CrmCommand, put: <K extends CrmCollection>(collection: K, data: Record<string, unknown>, previous?: CrmCollectionMap[K], validate?: boolean) => CrmCollectionMap[K], changes: Change[]) {
+    check(typeof input.survivorId === 'string' && Array.isArray(input.duplicateIds) && input.duplicateIds.length > 0 && input.duplicateIds.length <= 100 && input.duplicateIds.every(id => typeof id === 'string') && object(input.expectedRevisions), 'Compare the selected companies and their current revisions before merging.')
+    check(!input.patch || object(input.patch) && Object.keys(input.patch).every(key => key === 'name'), 'Only the company name can be overridden during a merge.')
+    const ids = unique([String(input.survivorId), ...(input.duplicateIds as string[])])
+    check(ids.length >= 2, 'Choose different companies to merge.')
+    const companies = ids.map(id => {
+      const row = this.get('companies', id)
+      check(row && row.archivedAt === null && !row.mergedIntoId && row.revision === (input.expectedRevisions as Record<string, unknown>)[id], 'A company changed before merging. Compare the latest details.', 409)
+      return row!
+    }), survivor = companies[0], losers = new Set(ids.slice(1))
+    const merged = { ...survivor, ...(input.patch ?? {}) }
+    for (const key of ['emails', 'phones', 'urls', 'tags'] as const) merged[key] = unique(companies.flatMap(company => company[key]))
+    merged.sourceRefs = unique(companies.flatMap(company => company.sourceRefs), sourceKey)
+    if (companies.some(company => company.profileCaptureIds)) merged.profileCaptureIds = unique(companies.flatMap(company => company.profileCaptureIds ?? []))
+    for (const key of ['description', 'domain', 'industry', 'logoAssetId', 'logoUrl', 'organizationType', 'tagline', 'location'] as const) if (!merged[key]) { const value = companies.find(company => !!company[key])?.[key]; if (value !== undefined) (merged as Record<string, unknown>)[key] = value }
+    const saved = put('companies', merged, survivor)
+    for (const company of companies.slice(1)) put('companies', { archivedAt: this.now(), mergedIntoId: saved.id }, company, false)
+    const replace = (id: string) => losers.has(id) ? saved.id : id
+    const ref = (value: CrmEntityRef) => value.type === 'company' ? { ...value, id: replace(value.id) } : value
+    // Keep the survivor’s custom fields; archive conflicting values with their history intact.
+    for (const { collection, row } of this.linkedCompanyRows(losers)) {
+      const next = structuredClone(row) as unknown as Record<string, unknown>
+      if (next.entityType === 'company' && typeof next.entityId === 'string' && losers.has(next.entityId)) {
+        next.entityId = saved.id
+        if (collection === 'memberships' && this.rows('memberships', false).some(member => member.id !== row.id && member.entityId === saved.id && member.entityType === 'company' && member.groupId === next.groupId)) next.archivedAt = this.now()
+        if (collection === 'fieldValues' && this.rows('fieldValues', false).some(value => value.id !== row.id && value.entityId === saved.id && value.entityType === 'company' && value.fieldId === next.fieldId)) next.archivedAt = this.now()
+      }
+      if (Array.isArray(next.companyIds)) next.companyIds = unique((next.companyIds as string[]).map(replace))
+      if (collection === 'people' && Array.isArray(next.affiliations)) next.affiliations = (next.affiliations as NonNullable<CrmPerson['affiliations']>).map(role => role.organizationId && losers.has(role.organizationId) ? { ...role, organizationId: saved.id } : role)
+      if (Array.isArray(next.entityRefs)) next.entityRefs = unique((next.entityRefs as CrmEntityRef[]).map(ref))
+      if (collection === 'relationships') {
+        next.from = ref(row.from as CrmEntityRef); next.to = ref(row.to as CrmEntityRef)
+        if (stable(next.from) === stable(next.to)) { next.archivedAt = this.now(); next.from = row.from; next.to = row.to }
+      }
+      if (stable(next) !== stable(row)) put(collection, next, row, false)
+    }
+    const history = createCrmRecord('history', { operation: 'merge', collection: 'companies', recordId: saved.id, before: survivor, after: saved, actor: 'local', undoOf: null, extra: { mergeChanges: changes.map(change => ({ collection: change.collection, id: change.id, before: change.before, afterRevision: change.after.revision })) } }, this.now(), randomUUID)
+    this.put('history', history)
+    return { record: saved, mergedId: saved.id, historyId: history.id, mergedCount: companies.length - 1 }
+  }
   private merge(input: CrmCommand, put: <K extends CrmCollection>(collection: K, data: Record<string, unknown>, previous?: CrmCollectionMap[K], validate?: boolean) => CrmCollectionMap[K], changes: Change[]) {
     check(typeof input.survivorId === 'string' && Array.isArray(input.duplicateIds) && input.duplicateIds.length > 0 && input.duplicateIds.length <= 100 && input.duplicateIds.every((id) => typeof id === 'string') && object(input.expectedRevisions), 'Compare the selected contacts and their current revisions before merging.')
     const ids = unique([String(input.survivorId), ...(input.duplicateIds as string[])]); check(ids.length >= 2, 'Choose different contacts to merge.'); const people = ids.map((id) => { const row = this.get('people', id); check(row && !row.archivedAt && !row.mergedIntoId && row.revision === (input.expectedRevisions as Record<string, unknown>)[id], 'A contact changed before merging. Compare the latest details.', 409); return row! }), survivor = people[0], losers = new Set(ids.slice(1))
@@ -452,6 +575,7 @@ export class SqliteCrmStore {
       const seen = new Map<string, string>()
       result.affiliations = unique(people.flatMap(person => person.affiliations ?? []), stable).map(value => { const signature = stable(value), prior = seen.get(value.id), id = prior && prior !== signature ? `${value.id.slice(0, 120)}-${hash(value).slice(0, 24)}` : value.id; seen.set(id, signature); return { ...value, id } })
     }
+    if (people.some(person => person.dismissedEducationSuggestions)) result.dismissedEducationSuggestions = unique(people.flatMap(person => person.dismissedEducationSuggestions ?? []))
     if (people.some(person => person.profileCaptureIds !== undefined)) result.profileCaptureIds = unique(people.flatMap(person => person.profileCaptureIds ?? []))
     for (const key of ['firstName', 'lastName', 'fullName', 'jobTitle', 'description', 'location', 'avatarAssetId'] as const) if (!result[key]) (result as Record<string, unknown>)[key] = people.find((person) => !!person[key])?.[key] ?? result[key]
     const saved = put('people', result, survivor); for (const person of people.slice(1)) put('people', { archivedAt: this.now(), mergedIntoId: saved.id }, person, false)

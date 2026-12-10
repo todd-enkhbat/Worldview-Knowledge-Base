@@ -1,13 +1,17 @@
+import { ActionMenu } from '../ui/ActionMenu.tsx'
 import { Buildings, GraduationCap, CaretRight } from '@phosphor-icons/react'
 import { groupRoles } from './AffiliationTimeline.tsx'
 import { educationStatus, employmentStatus } from './affiliationStatus.ts'
 import { OrganizationMark } from './CompanyProfile.tsx'
-import type { CrmAffiliation, CrmCompany } from './types.ts'
+import type { CrmAffiliation, CrmCompany, CrmEducationSuggestion } from './types.ts'
 
 const educationLabels = { student: 'Current student', graduate: 'Graduated', alum: 'Alum', attended: 'Attended' }
 type Entry = { name: string; company?: CrmCompany; id?: string; logo?: string; details: string[] }
 
-export function PersonAffiliationBoxes({ affiliations = [], organizations = [], companies = [], onOpen, onBrowse }: {
+export function PersonAffiliationBoxes({ affiliations = [], organizations = [], companies = [], onOpen, onBrowse, onRemove, suggestions = [], onReview, disabled = false }: {
+  suggestions?: CrmEducationSuggestion[]
+  onReview?: (suggestion: CrmEducationSuggestion, decision: 'confirm' | 'dismiss') => void
+  onRemove?: (kind: 'employment' | 'education', entry: { name: string; id?: string }) => void; disabled?: boolean
   onBrowse?: (field: 'almaMater' | 'currentEmployers', name: string) => void
   affiliations?: CrmAffiliation[]; organizations?: CrmCompany[]; companies?: CrmCompany[]; onOpen?: (company: CrmCompany) => void
 }) {
@@ -34,7 +38,7 @@ export function PersonAffiliationBoxes({ affiliations = [], organizations = [], 
     { kind: 'school', title: 'Alma mater & schools', Icon: GraduationCap, rows: schools, empty: 'No education recorded' },
   ].map(({ kind, title, Icon, rows, empty }) => <section key={kind} aria-label={title}>
     <h3><Icon size={15} />{title}</h3>
-    {rows.length ? rows.map(row => <a key={row.id || row.name} className="crm-affiliation-box-link"
+    {rows.length ? rows.map(row => <div className="crm-affiliation-box-row" key={row.id || row.name}><a className="crm-affiliation-box-link"
       href={row.id ? `#/people?tab=companies&company=${encodeURIComponent(row.id)}` : `#/people?tab=people&${kind === 'school' ? 'school' : 'currentEmployer'}=${encodeURIComponent(row.name)}`}
       onClick={event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -44,6 +48,14 @@ export function PersonAffiliationBoxes({ affiliations = [], organizations = [], 
       <OrganizationMark company={row.company} name={row.name} logo={row.logo} />
       <span><strong>{row.name}</strong>{row.details.map(detail => <small key={detail}>{detail}</small>)}</span>
       <CaretRight size={13} />
-    </a>) : <p>{empty}</p>}
+    </a>{onRemove && <ActionMenu label={`Actions for ${row.name}`} disabled={disabled} items={[...(row.company && onOpen ? [{ label: 'Open company', run: () => onOpen(row.company!) }] : []), { label: 'Remove from contact', danger: true, run: () => onRemove(kind === 'school' ? 'education' : 'employment', row) }]} />}</div>) : <p>{empty}</p>}
+    {kind === 'school' && suggestions.map(suggestion => <article className="crm-school-review" key={suggestion.id}>
+      <small>Suggested school</small><strong>{suggestion.organization}</strong>
+      <details><summary>{suggestion.sourceLabel}</summary><blockquote>{suggestion.excerpt}</blockquote>
+        {suggestion.url && <a href={suggestion.url} target="_blank" rel="noreferrer">Open source profile</a>}
+      </details>
+      <div><button type="button" className="crm-person-small-button" disabled={disabled || !onReview} onClick={() => onReview?.(suggestion, 'confirm')}>Confirm school</button>
+        <button type="button" className="crm-person-text-button" disabled={disabled || !onReview} onClick={() => onReview?.(suggestion, 'dismiss')}>Dismiss</button></div>
+    </article>)}
   </section>)}</div>
 }

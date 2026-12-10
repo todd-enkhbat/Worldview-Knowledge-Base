@@ -67,11 +67,17 @@ export async function insertWritingMedia(files: File[], editor: Editor, options:
   const map = ({ transaction }: { transaction: Transaction }) => { bookmark = bookmark.map(transaction.mapping) }
   editor.on('transaction', map)
   try {
-    const media = await uploadWritingMedia(files, scope)
+    const media = []
+    for (const file of files) {
+      let inline = false
+      try { await sniffWritingMedia(file, file.name); inline = true } catch { /* Other files are retained as download-only attachments. */ }
+      if (inline) media.push(...(await uploadWritingMedia([file], scope)).map(attrs => ({ type: 'writingMedia', attrs })))
+      else media.push({ type: 'writingFile', attrs: await uploadWritingFile(file, scope) })
+    }
     scope.check()
     if (editor.isDestroyed || !editor.isEditable) throw new Error('Reopen this document before inserting more media.')
     const position = bookmark.resolve(editor.state.doc).to
-    editor.chain().focus().insertContentAt(position, media.map(attrs => ({ type: 'writingMedia', attrs }))).run()
+    editor.chain().focus().insertContentAt(position, media).run()
   } finally { editor.off('transaction', map) }
 }
 export async function uploadWritingBackground(file: File, options: WritingMediaScope = {}): Promise<string> {
@@ -107,4 +113,26 @@ export function parseWritingEmbed(value: string): WritingEmbed | null {
     if (host === 'vimeo.com' || host === 'player.vimeo.com') { const video = /^\/(?:video\/)?([0-9]{1,15})\/?$/.exec(parsed.pathname)?.[1]; if (video) return { provider: 'vimeo', url: `https://vimeo.com/${video}`, embedUrl: `https://player.vimeo.com/video/${video}?dnt=1` } }
   } catch { /* A malformed or unsupported URL stays a normal text link. */ }
   return null
+}
+
+
+export async function uploadWritingFile(file: File, options: WritingMediaScope = {}) {
+  if (!file.size || file.size > MAX_ATTACHMENT_BYTES) throw new Error('Files must be between 1 byte and 256 MiB.')
+  const scope = activeScope(options), bytes = new Uint8Array(await file.arrayBuffer()), assetId = 'writing-' + await writingMediaHash(bytes)
+  const mime = (await sniffBlob(file, file.name)).mime || 'application/octet-stream'
+  scope.check()
+  await retainWorldBlob({ meta: { id: assetId, kind: 'file', mime, bytes: bytes.byteLength, createdAt: Date.now(), nodeId: null }, data: bytes }, { store: scope.store, generation: scope.generation })
+  scope.check()
+  return { assetId, name: cleanFileName(file.name, 'Attachment'), mime, bytes: bytes.byteLength }
+}
+/** Attachments are download-only: their bytes never enter an inline browser context. */
+export async function readWritingFile(assetId: string, options: WritingMediaScope = {}) {
+  if (!WRITING_ASSET_ID.test(assetId)) throw new Error('This file has an invalid original reference.')
+  const scope = activeScope(options), [blob, meta] = await Promise.all([scope.store.getBlob(assetId), scope.store.getAssetMeta(assetId)])
+  scope.check()
+  if (!blob || !meta || blob.size !== meta.bytes) throw new Error('The original file is missing or incomplete.')
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  if ('writing-' + await writingMediaHash(bytes) !== assetId) throw new Error('The retained original failed its content check.')
+  scope.check()
+  return { blob: new Blob([bytes], { type: 'application/octet-stream' }), bytes, mime: meta.mime, kind: 'file' as const }
 }

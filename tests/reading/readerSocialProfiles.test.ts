@@ -29,3 +29,17 @@ it('rejects feeds, posts, login gates, and unmatched Instagram metadata', () => 
   for (const url of ['https://www.instagram.com/p/123/', 'https://www.instagram.com/accounts/login/', 'https://www.facebook.com/groups/123/', 'https://www.facebook.com/login.php']) expect(() => capture(html, url)).toThrow('main Instagram or Facebook profile')
   expect(() => capture('<title>Ada Example | Instagram</title><main>Sign in to see more</main>', 'https://www.instagram.com/ada/')).toThrow('header is not visible')
 })
+
+it('captures a named X header and expanded website without taking posts or suggested accounts', () => {
+  const html = '<main><div data-testid="primaryColumn"><a href="/Example/photo"><img src="https://pbs.twimg.com/profile_images/123/avatar.jpg" alt=""></a><div data-testid="UserName"><span><span>Ada Example</span></span><span>@Example</span></div><div data-testid="UserDescription">Building <a href="/Studio">@Studio</a>. Writing <a href="https://t.co/bio">https://blog.example/posts</a></div><span data-testid="UserLocation">New York</span><a data-testid="UserUrl" href="https://t.co/site">ada.example</a><article><div data-testid="UserName"><span>Wrong person</span><span>@Example</span></div><div data-testid="UserDescription"><a href="https://unrelated.example">Post text</a></div></article></div><aside><a href="https://suggested.example">Suggested</a></aside></main>'
+  const result = capture(html, 'https://twitter.com/Example?s=20', true)
+  expect(result.profile).toMatchObject({
+    name: 'Ada Example', entityType: 'person', location: 'New York',
+    description: 'Building @Studio. Writing https://blog.example/posts',
+    urls: ['https://x.com/Example', 'https://blog.example/posts', 'https://ada.example/'],
+    images: [{ url: 'https://pbs.twimg.com/profile_images/123/avatar.jpg', isProfile: true, subjectName: 'Ada Example' }],
+  })
+  expect(result.text).not.toMatch(/Post text|Wrong person|Suggested/)
+  expect(capture(html.replace('@Example</span></div><div data-testid="UserDescription">Building', '@Another</span></div><div data-testid="UserDescription">Building'), 'https://x.com/Example', true)).toHaveProperty('extractorError')
+  expect(() => capture(html, 'https://x.com/Example/status/42')).toThrow('main X profile')
+})

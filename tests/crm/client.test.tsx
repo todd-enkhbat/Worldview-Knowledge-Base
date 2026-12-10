@@ -3,7 +3,7 @@ import { webcrypto } from 'node:crypto'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { crmCommand, useCrmQuery } from '../../src/crm/client.ts'
+import { crmCommand, crmScrollableList, useCrmQuery } from '../../src/crm/client.ts'
 const scope = vi.hoisted(() => ({ store: {}, generation: 1, ready: true, writer: true, listeners: new Set<(change: { type: string }) => void>() }))
 vi.mock('../../src/data/repo.ts', () => ({ isRepoReady: () => scope.ready, getStore: () => scope.store, getWorldGeneration: () => scope.generation, subscribeRepo: (listener: (change: { type: string }) => void) => { scope.listeners.add(listener); return () => scope.listeners.delete(listener) }, useRepoStatus: { getState: () => ({ writer: scope.writer }) } }))
 const fetcher = vi.fn<typeof fetch>(), result = (revision = 1) => ({ ok: true, operation: 'create', revision }), response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status }), input = { operation: 'create', collection: 'people' as const, record: { fullName: 'Ada' } }
@@ -59,4 +59,17 @@ it('never shows or edits the previous record while the query path changes', asyn
   await act(async () => root!.render(<View path="people/first" />)); expect(host.textContent).toBe('First person')
   await act(async () => root!.render(<View path="people/second" />)); expect(host.textContent).toBe('Waiting')
   await act(async () => next(response({ name: 'Second person' }))); expect(host.textContent).toBe('Second person')
+})
+
+
+it('loads all table pages with filters and per-record activity intact', async () => {
+  fetcher.mockResolvedValueOnce(response({ revision: 1, collection: 'companies', rows: [{ id: 'a' }], total: 2, nextOffset: 1, lastInteractionAt: { a: 100 } })).mockResolvedValueOnce(response({ revision: 1, collection: 'companies', rows: [{ id: 'b' }], total: 2, nextOffset: null, lastInteractionAt: { b: 200 } }))
+  const result = await crmScrollableList('companies?groupId=space&q=orbit&includeActivity=1')
+  expect(result).toMatchObject({ rows: [{ id: 'a' }, { id: 'b' }], total: 2, nextOffset: null, lastInteractionAt: { a: 100, b: 200 } })
+  const second = new URL(String(fetcher.mock.calls[1][0]), 'https://worldview.test')
+  expect(Object.fromEntries(second.searchParams)).toMatchObject({ groupId: 'space', q: 'orbit', offset: '1', includeActivity: '1' })
+})
+it('never combines table pages from different CRM revisions', async () => {
+  fetcher.mockResolvedValueOnce(response({ revision: 1, collection: 'companies', rows: [{ id: 'a' }], total: 2, nextOffset: 1 })).mockResolvedValueOnce(response({ revision: 2, collection: 'companies', rows: [{ id: 'b' }], total: 2, nextOffset: null }))
+  await expect(crmScrollableList('companies')).rejects.toThrow('Contacts changed')
 })

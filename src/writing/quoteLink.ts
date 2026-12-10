@@ -1,5 +1,6 @@
 import { Mark, type Editor } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { MarkType, Node as DocumentNode } from '@tiptap/pm/model'
 
 export interface QuoteSelection { doc: DocumentNode; from: number; to: number; text: string }
@@ -34,6 +35,21 @@ function quoteWords(doc: DocumentNode, type: MarkType) {
   return byId
 }
 
+function quoteBlocks(doc: DocumentNode) {
+  const decorations: Decoration[] = []
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'blockquote') return false
+    if (node.type.name !== 'paragraph' || !node.textContent.trim()) return
+    const text = node.content.content.filter(child => child.isText && child.text?.trim())
+    if (!text.length) return
+    const saved = text.every(child => child.marks.some(mark => mark.type.name === quoteMark))
+    const linkedExcerpt = /[-–—]\s*copied from\s+\S+\s*$/i.test(node.textContent) &&
+      text.every(child => child.marks.some(mark => mark.type.name === 'link'))
+    if (saved || linkedExcerpt) decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'writing-quote-block' }))
+  })
+  return DecorationSet.create(doc, decorations)
+}
+
 export const savedQuote = Mark.create({
   name: quoteMark, inclusive: false,
   addAttributes() { return { quoteId: { default: null } } },
@@ -48,7 +64,11 @@ export const savedQuote = Mark.create({
       location.hash = quoteHref(target.dataset.savedQuote!)
       return true
     }
-    return [new Plugin({
+    return [new Plugin<DecorationSet>({
+      state: {
+        init: (_, state) => quoteBlocks(state.doc),
+        apply: (transaction, previous) => transaction.docChanged ? quoteBlocks(transaction.doc) : previous,
+      },
       appendTransaction(transactions, oldState, nextState) {
         if (!transactions.some(tr => tr.docChanged) || transactions.some(tr => tr.getMeta('writing:external-content') || tr.getMeta('writing:quote-edit'))) return null
         const type = nextState.schema.marks[quoteMark]
@@ -62,7 +82,7 @@ export const savedQuote = Mark.create({
         })
         return tr
       },
-      props: { handleDOMEvents: {
+      props: { decorations(state) { return this.getState(state) }, handleDOMEvents: {
       click: open,
       keydown(view, event) { return event.key === 'Enter' && open(view, event) },
     } } })]

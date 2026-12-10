@@ -42,7 +42,7 @@ it('keeps saved final answers when rereading a confirmation page with no remaini
  const native:StudyNative={form:async()=>({organization:'Alive Prize',opportunity:'Alive Prize',source,submitted:true,answers:[]}),activeTab:true}
  await act(async()=>root.render(<Applications state={state} refresh={()=>{}} native={native} helper />))
  expect(host.querySelector('.application-answer-review summary')?.textContent).toContain('1 answers captured')
- expect(host.querySelector<HTMLTextAreaElement>('.study-pair textarea')?.value).toBe('The saved final answer.')
+ expect(host.querySelector<HTMLTextAreaElement>('.study-pair label:last-of-type textarea')?.value).toBe('The saved final answer.')
 })
 
 it('uses the save receipt to watch a form when its published details could not be reached', async()=>{
