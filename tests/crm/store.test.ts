@@ -398,3 +398,14 @@ it('keeps linked contacts and activity editable after a company goes to Trash wh
   cmd('restore', { collection: 'companies', id: 'gone', expectedRecordRevision: 2 })
   expect(store.get('people', 'linked')!.companyIds).toEqual(['gone'])
 })
+
+it('retrieves a contact and its writing mentions when the editor cannot decode the writing snapshot', () => {
+  const contact = person('retained-contact')
+  const doc = newWritingDraft({ title:'Still linked', content:{ type:'doc', content:[{type:'paragraph', content:[
+    { type:'crmMention', attrs:{personId:contact.id,label:'Retained contact'} }
+  ]}] } }, 'still-linked')
+  db.putKv('writing.v1', { schemaVersion: 1, revision: 1, docs: [
+    { id:'unsupported', updatedAt:doc.updatedAt, content:{ type:'doc', content:[null, { type:'future-block', content:42 }] } }, doc
+  ] })
+  expect(store.detail('people', contact.id)).toMatchObject({record:{id:contact.id},related:{documents:[{id:doc.id,title:doc.title}]}})
+})

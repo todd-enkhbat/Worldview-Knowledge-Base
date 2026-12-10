@@ -5,6 +5,7 @@ import { bookValue, createShelfBook, decodeBookshelf, emptyBookshelf, validateSh
 import { BOOKSHELF_KV, type BookAttribution, type BookPatch, type BookRevision, type BookshelfImport, type BookshelfSnapshot, type CreateBookInput, type ShelfBook } from './types.ts'
 import type { KnowledgeSnapshot } from '../knowledge/types.ts'
 import { decodeReading } from '../reading/model.ts'
+import { articleIdentity } from '../reading/articleIdentity.ts'
 import { safeBookUrl } from './model.ts'
 import { authorNameKey, editionIsbn } from './catalog.ts'
 export * from './types.ts'
@@ -104,6 +105,38 @@ export function createBook(input: CreateBookInput): Promise<ShelfBook> {
     return book
   })
 }
+/** Resolve a pasted citation against current workspace data before adding a link-only article. */
+export function resolveArticleLink(value: string) {
+  const { canonicalUrl } = articleIdentity(value)
+  const matches = (candidate: unknown) => {
+    if (typeof candidate !== 'string' || !candidate) return false
+    try { return articleIdentity(candidate).canonicalUrl === canonicalUrl } catch { return false }
+  }
+  return mutate(async (snapshot, scope) => {
+    const corpus = await scope.store.getKv<KnowledgeSnapshot>('knowledge.v1')
+    if (!current(scope)) throw changed()
+    const sources = new Map(corpus?.sources.filter(source => !source.deleted && !source.excluded).map(source => [source.id, source]))
+    const versions = new Map(corpus?.versions.map(version => [version.id, version]))
+    const articles = snapshot.books.filter(book => book.kind === 'article' && !book.archivedAt)
+    const saved = articles.find(book => matches(book.url) && book.sourceId && sources.has(book.sourceId))
+    if (saved) return { book: saved }
+    for (const source of sources.values()) {
+      const version = versions.get(source.currentVersionId)
+      const metadata = version?.metadata
+      if (version && metadata?.format === 'article' && [metadata.canonicalUrl, metadata.url, metadata.sourceUrl].some(matches)) {
+        const book = articles.find(article => article.sourceId === source.id && article.sourceVersionId === version.id)
+        return book ? { book } : { source, version }
+      }
+    }
+    const existing = articles.find(book => matches(book.url))
+    if (existing) return { book: existing }
+    const book = createShelfBook({ kind: 'article', format: 'digital', title: canonicalUrl.slice(0, 500), url: canonicalUrl })
+    snapshot.books.push(book)
+    retain(snapshot, book, 'created', 'Added from a quote reference')
+    return { book }
+  })
+}
+
 /** Link retained evidence once, leaving its original bytes, annotations, and topics authoritative. */
 export function createBookFromSource(sourceId: string, kind?: ShelfBook['kind']): Promise<ShelfBook> {
   return mutate(async (snapshot, scope) => {
@@ -120,7 +153,7 @@ export function createBookFromSource(sourceId: string, kind?: ShelfBook['kind'])
     const link = typeof metadata.url === 'string' ? metadata.url : typeof metadata.sourceUrl === 'string' ? metadata.sourceUrl : ''
     const derivedYear = typeof metadata.year === 'number' ? metadata.year : version.authoredAt !== null && Number.isFinite(version.authoredAt) ? new Date(version.authoredAt).getUTCFullYear() : null
     const year = derivedYear !== null && Number.isInteger(derivedYear) && derivedYear > 0 && derivedYear < 10000 ? derivedYear : null
-    const book = createShelfBook({ title: source.title, authors, kind: kind ?? (metadata.format === 'article' || link ? 'article' : 'book'), format: 'digital', status: item?.status ?? 'unread', url: safeBookUrl(link) ? link : '', isbn: typeof metadata.isbn === 'string' ? metadata.isbn.slice(0, 100) : '', year, finishedAt: item?.readAt ? new Date(item.readAt).toISOString().slice(0, 10) : null, sourceId: source.id, sourceVersionId: version.id, fields: source.tags.length ? [{ id: crypto.randomUUID(), label: 'Topics from the retained source', value: source.tags.join(' · ').slice(0, 20000) }] : [] })
+    const book = createShelfBook({ title: source.title, authors, kind: kind ?? (metadata.format === 'article' || metadata.format === 'pdf' || link ? 'article' : 'book'), format: 'digital', pages: Array.isArray(metadata.pages) && metadata.pages.length ? metadata.pages.length : null, status: item?.status ?? 'unread', url: safeBookUrl(link) ? link : '', isbn: typeof metadata.isbn === 'string' ? metadata.isbn.slice(0, 100) : '', year, finishedAt: item?.readAt ? new Date(item.readAt).toISOString().slice(0, 10) : null, sourceId: source.id, sourceVersionId: version.id, fields: source.tags.length ? [{ id: crypto.randomUUID(), label: 'Topics from the retained source', value: source.tags.join(' · ').slice(0, 20000) }] : [] })
     snapshot.books.push(book); retain(snapshot, book, 'created', 'Added from your retained library'); return book
   })
 }
@@ -236,5 +269,18 @@ export function mergeBookshelfImport(imported: BookshelfSnapshot, original: { na
     for (const book of added) if (!snapshot.history.some((entry) => entry.bookId === book.id)) retain(snapshot, book, 'created', 'Imported into your bookshelf')
     const receipt: BookshelfImport = { id: crypto.randomUUID(), name: original.name, assetId: original.assetId, createdAt: Date.now(), added: added.length, skipped: clean.books.length - added.length, errors: [] }
     snapshot.imports.push(receipt); return { books: added, receipt }
+  })
+}
+
+/** Reorder only the visible slots; filtered-out books keep their positions. */
+export function reorderBooks(orderedIds: string[], expectedIds: string[]): Promise<void> {
+  return mutate(snapshot => {
+    if (!orderedIds.length || new Set(orderedIds).size !== orderedIds.length || orderedIds.length !== expectedIds.length || orderedIds.some(id=>!expectedIds.includes(id))) throw Error('Refresh the shelf before arranging books.')
+    const selected=new Set(expectedIds)
+    const current=snapshot.books.filter(book=>selected.has(book.id))
+    if (current.some(book=>book.archivedAt) || JSON.stringify(current.map(book=>book.id))!==JSON.stringify(expectedIds)) throw Error('The shelf order changed. Try moving the book again.')
+    const byId=new Map(current.map(book=>[book.id,book]))
+    let next=0
+    snapshot.books=snapshot.books.map(book=>selected.has(book.id)?byId.get(orderedIds[next++])!:book)
   })
 }

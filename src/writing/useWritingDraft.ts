@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getStore, getWorldGeneration, isRepoReady } from '../data/repo.ts'
 import { createWritingDocument, updateWritingDocument } from './store.ts'
-import { plainTextFromWriting, writingPublicationValue } from './model.ts'
+import { writingPublicationValue } from './model.ts'
 import type { WritingDocument, WritingDocumentPatch } from './types.ts'
 
 const value = (document: WritingDocument) => JSON.stringify(writingPublicationValue(document))
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
+interface DraftRecovery {
+  initial?: WritingDocument
+  checkpoint: (draft: WritingDocument, baseline: WritingDocument | null, inFlight: WritingDocument | null) => boolean
+}
+
 /** A pending save may advance its baseline, but can never erase a more recent edit. */
-export function useWritingDraft(document: WritingDocument, createOnEdit = false, onCommitted?: (saved:WritingDocument) => void) {
-  const [draft, setDraft] = useState(document), [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved'), [error, setError] = useState('')
-  const local = useRef(document), baseline = useRef(document), epoch = useRef(0), savedEpoch = useRef(0)
+export function useWritingDraft(document: WritingDocument, createOnEdit = false, onCommitted?: (saved:WritingDocument) => void, recovery?: DraftRecovery) {
+  const initial = recovery?.initial
+  const [draft, setDraft] = useState(initial ?? document), [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>(initial ? 'dirty' : 'saved'), [error, setError] = useState('')
+  const local = useRef(initial ?? document), baseline = useRef(document), epoch = useRef(initial ? 1 : 0), savedEpoch = useRef(0)
+  const journal = useRef(recovery?.checkpoint)
+  const journaled = useRef(!!initial), inFlight = useRef<WritingDocument | null>(null)
   const pending = useRef<Promise<void> | null>(null), failed = useRef(false), mounted = useRef(true)
   const needsCreation = useRef(createOnEdit)
   const lastError = useRef('')
@@ -21,33 +29,43 @@ export function useWritingDraft(document: WritingDocument, createOnEdit = false,
     if (pending.current) { await pending.current; if (epoch.current !== savedEpoch.current) return flush(); return }
     if (epoch.current === savedEpoch.current) return
     const submitted = local.current, version = epoch.current, expectedUpdatedAt = baseline.current.updatedAt
-    if (needsCreation.current && !submitted.title.trim() && !plainTextFromWriting(submitted.content).trim() && !submitted.subtitle.trim() && !submitted.byline.trim()) {
+    if (needsCreation.current && !submitted.title.trim() && !submitted.content.content?.some(node => node.type !== 'paragraph' || node.content?.length) && !submitted.subtitle.trim() && !submitted.byline.trim()) {
       savedEpoch.current = version
+      onCommitted?.(submitted)
       if (mounted.current) setStatus('saved')
       return
     }
     if (mounted.current) { setStatus('saving'); setError('') }
     const fields = writingPublicationValue(submitted)
+    inFlight.current = submitted
     const write = needsCreation.current ? createWritingDocument({ ...fields, ...(submitted.basedOnSourceId ? { basedOnSourceId: submitted.basedOnSourceId } : {}) }, submitted.id) : updateWritingDocument(submitted.id, fields, { expectedUpdatedAt })
     const action = write.then((saved) => {
       if (!current()) return
       needsCreation.current = false
       baseline.current = saved; savedEpoch.current = version; failed.current = false; lastError.current = ''
-      if (epoch.current === version) { onCommitted?.(saved); local.current = saved; if (mounted.current) { setDraft(saved); setStatus('saved') } }
-      else if (mounted.current) setStatus('dirty')
+      if (epoch.current === version) {
+        onCommitted?.(saved); local.current = saved
+        if (mounted.current) { setDraft(saved); setStatus('saved') }
+      } else {
+        if (journal.current) journaled.current = journal.current(local.current, saved, null)
+        if (mounted.current) setStatus('dirty')
+      }
     }).catch((cause: unknown) => {
       failed.current = true
       lastError.current = message(cause)
       if (mounted.current && current()) { setStatus('error'); setError(message(cause)) }
       throw cause
-    }).finally(() => { pending.current = null })
+    }).finally(() => { pending.current = null; inFlight.current = null })
     pending.current = action
     await action
+    if (journal.current && current() && epoch.current !== savedEpoch.current) await flush()
   }, [current,onCommitted])
-  const update = useCallback((patch: WritingDocumentPatch) => {
+  const update = useCallback((input: WritingDocumentPatch | ((previous: WritingDocument) => WritingDocumentPatch)) => {
     const previous = local.current
+    const patch = typeof input === 'function' ? input(previous) : input
     const next: WritingDocument = { ...previous, ...patch, appearance: { ...previous.appearance, ...patch.appearance } }
     if (value(previous) === value(next)) return
+    if (journal.current) journaled.current = journal.current(next, needsCreation.current ? null : baseline.current, inFlight.current)
     local.current = next; epoch.current++
     setDraft(next); setStatus(failed.current ? 'error' : 'dirty')
   }, [])
@@ -61,6 +79,7 @@ export function useWritingDraft(document: WritingDocument, createOnEdit = false,
       }
       return
     }
+    if (inFlight.current && value(document) === value(inFlight.current)) return
     if (epoch.current === savedEpoch.current || value(document) === value(local.current)) {
       baseline.current = document; local.current = document; savedEpoch.current = epoch.current; failed.current = false; lastError.current = ''
       setDraft(document); setStatus('saved'); setError('')
@@ -73,7 +92,7 @@ export function useWritingDraft(document: WritingDocument, createOnEdit = false,
   }, [document])
   useEffect(() => {
     if (status !== 'dirty' || failed.current) return
-    const timer = setTimeout(() => { void flush().catch(() => {}) }, 650)
+    const timer = setTimeout(() => { void flush().catch(() => {}) }, journal.current ? 100 : 650)
     return () => clearTimeout(timer)
   }, [draft, status, flush])
   useEffect(() => {
@@ -82,7 +101,9 @@ export function useWritingDraft(document: WritingDocument, createOnEdit = false,
     setStatus(failed.current ? 'error' : pending.current ? 'saving' : epoch.current !== savedEpoch.current ? 'dirty' : 'saved')
     setError(lastError.current)
     const visibility = () => { if (globalThis.document.visibilityState === 'hidden') void flush().catch(() => {}) }
-    const unload = (event: BeforeUnloadEvent) => { if (epoch.current !== savedEpoch.current || pending.current) { void flush().catch(() => {}); event.preventDefault(); event.returnValue = '' } }
+    const unload = (event: BeforeUnloadEvent) => { if (epoch.current === savedEpoch.current && !pending.current) return
+      void flush().catch(() => {})
+      if (!journaled.current) { event.preventDefault(); event.returnValue = '' } }
     window.addEventListener('beforeunload', unload)
     globalThis.document.addEventListener('visibilitychange', visibility)
     return () => { mounted.current = false; window.removeEventListener('beforeunload', unload); globalThis.document.removeEventListener('visibilitychange', visibility); void flush().catch(() => {}) }

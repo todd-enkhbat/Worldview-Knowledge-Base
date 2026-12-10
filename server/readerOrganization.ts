@@ -51,7 +51,7 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
     return { people: store.list('people', { q, limit: 12 }).rows.filter(person => !person.mergedIntoId).map(personSummary) }
   }
 
-  const { related, record: resolved } = store.detail(collection, id)
+  const { related, record: resolved } = store.detail(collection, id, { writingBacklinks: false })
   const groups = readerRoleGroups((resolved as CrmPerson).affiliations ?? [])
   const groupIds = (roleId: string, rows = groups) => new Set(rows.find(group => group.some(role => role.id === roleId))?.map(role => role.id) ?? [roleId])
   const membershipFields = related.fields.filter(field => field.entityType === type && !field.archivedAt)
@@ -67,7 +67,7 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
         break
       case 'remove-affiliation': {
         valid(type === 'person' && Number.isInteger(input.revision), 'Reload this contact before removing a company or school.')
-        const retained = store.detail('people', id).related.history.find(entry => entry.operation === 'update' && entry.before?.revision === input.revision && (entry.before as CrmPerson).affiliations?.some(role => role.id === input.affiliationId))
+        const retained = store.detail('people', id, { writingBacklinks: false }).related.history.find(entry => entry.operation === 'update' && entry.before?.revision === input.revision && (entry.before as CrmPerson).affiliations?.some(role => role.id === input.affiliationId))
         const person = ((record as CrmPerson).affiliations?.some(role => role.id === input.affiliationId) ? record : retained?.before ?? record) as CrmPerson
         const roles = person.affiliations ?? [], role = roles.find(value => value.id === input.affiliationId)
         valid(role, 'This company or school entry is no longer on the contact.')
@@ -226,7 +226,7 @@ export function readerOrganization(store: SqliteCrmStore, id: string, input: Rec
     if (!result.replayed) changed()
     const updated = readerOrganization(store, id, {}, now, changed, type)
     if (input.action === 'remove-affiliation') {
-      const history = store.detail('people', id).related.history.find(entry => entry.operation === 'update' && entry.after?.revision === result.record?.revision)
+      const history = store.detail('people', id, { writingBacklinks: false }).related.history.find(entry => entry.operation === 'update' && entry.after?.revision === result.record?.revision)
       return { ...updated, ...(history ? { undo: { action: 'undo-affiliation-removal', historyId: history.id, revision: result.record!.revision } } : {}) }
     }
     if (input.action === 'delete-activity') return { ...updated, undo: { action: 'restore-activity', collection: input.collection, activityId: input.activityId, revision: result.record!.revision } }

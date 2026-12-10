@@ -1,9 +1,17 @@
 import type { Editor } from '@tiptap/core'
-import { writingPassages } from './concepts.ts'
+import { writingPassages, writingReferenceStructure } from './concepts.ts'
 
 /** Follow a backlink only while the saved passage or literal wording still matches. */
 export function selectWritingPassage(editor: Editor, params: URLSearchParams): 'selected' | 'changed' | 'none' {
   const passageId = params.get('passage'), term = params.get('term'), atom = params.get('atom')
+  const connected = params.get('connected')
+  if (connected) {
+    if (editor.isDestroyed) return 'changed'
+    const match = writingReferenceStructure(editor.getJSON()).connected.find(({ line }) => line.id === connected)
+    if (!match) return 'changed'
+    editor.chain().setTextSelection({ from: match.from, to: match.to }).scrollIntoView().run()
+    return 'selected'
+  }
   if (!passageId && !term && atom === null) return 'none'
   if (editor.isDestroyed) return 'changed'
   const { doc } = editor.state

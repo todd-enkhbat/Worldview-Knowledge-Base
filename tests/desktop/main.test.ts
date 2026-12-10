@@ -22,7 +22,7 @@ function launcher(success: boolean, platform = 'darwin', files = new Map<string,
     url = ''; minimized = false
     show = vi.fn(); isMinimized() { return this.minimized }; restore = vi.fn(() => { this.minimized = false }); focus = vi.fn()
     zoomLevel = 0
-    webContents = Object.assign(new EventEmitter(), { getURL: () => this.url, isDestroyed: () => false, setWindowOpenHandler: () => {}, getZoomLevel: () => this.zoomLevel, setZoomLevel: (level: number) => { this.zoomLevel = level }, getZoomFactor: () => 1.2 ** this.zoomLevel })
+    webContents = Object.assign(new EventEmitter(), { pasteAndMatchStyle: vi.fn(), getURL: () => this.url, isDestroyed: () => false, setWindowOpenHandler: () => {}, getZoomLevel: () => this.zoomLevel, setZoomLevel: (level: number) => { this.zoomLevel = level }, getZoomFactor: () => 1.2 ** this.zoomLevel })
     async loadURL(value: string) { this.url = value; this.webContents.emit('did-navigate', {}, value) }
   }
   const electron = { app: Object.assign(new EventEmitter(), { dock: { setMenu: dockMenu }, isHidden: vi.fn(() => false), show: vi.fn(), isPackaged: false, requestSingleInstanceLock: () => true, whenReady: () => new Promise(() => {}), quit: vi.fn(), getPath: () => '/fixture/profile', getVersion: () => '0.1.0' }), BrowserWindow: Window, dialog: { showMessageBox: vi.fn(async () => ({ response: 0 })) }, ipcMain: { handle: () => {} }, Menu: { setApplicationMenu: () => {}, buildFromTemplate: (value: unknown) => value }, shell: { openExternal: () => {}, openPath: async () => '' }, session: { defaultSession: { setPermissionRequestHandler: (handler: (...args: unknown[]) => Promise<void>) => { permission.handler = handler }, setPermissionCheckHandler: (check: (...args: unknown[]) => boolean) => { permission.check = check } } }, systemPreferences: { askForMediaAccess: ask, getMediaAccessStatus: () => 'granted' } }
@@ -259,4 +259,19 @@ it('handles Command plus, minus, and actual size in the main window', () => {
   expect(view.zoomLevel).toBe(1)
   press('0')
   expect(view.zoomLevel).toBe(0)
+})
+
+
+it('pastes with the destination style on Command Shift V and leaves ordinary paste alone', () => {
+  const view = launcher(true).run('createWorkspaceWindow()')
+  const press = (shift: boolean, extra = {}) => {
+    const event = { preventDefault: vi.fn() }
+    view.webContents.emit('before-input-event', event, { type: 'keyDown', key: 'V', meta: true, shift, ...extra })
+    return event.preventDefault
+  }
+  expect(press(false)).not.toHaveBeenCalled()
+  expect(press(true, { isComposing: true })).not.toHaveBeenCalled()
+  expect(press(true)).toHaveBeenCalledOnce()
+  press(true, { isAutoRepeat: true })
+  expect(view.webContents.pasteAndMatchStyle).toHaveBeenCalledOnce()
 })

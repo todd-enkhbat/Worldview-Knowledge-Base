@@ -57,6 +57,18 @@ export function EnkiSavedRecord({ bridge, previewId, entityType }: {
     }
     return mountOrganizationEditor(host.current, {
       actionHost: host.current.closest('.enki-profile')?.querySelector<HTMLElement>('.enki-record-actions'),
+      async searchMentions(query) {
+        const groups = await Promise.all((['people', 'companies'] as const).map(async collection => {
+          const response = await fetch('/api/crm/' + collection + '?limit=8&q=' + encodeURIComponent(query), { headers: { 'x-wv-client': 'enki-record' } })
+          if (!response.ok) throw Error('CRM search unavailable')
+          const { rows } = await response.json()
+          return rows.map((row: { id: string; fullName: string; name: string }) => ({
+            kind: collection === 'people' ? 'Person' : 'Company', label: collection === 'people' ? row.fullName : row.name,
+            href: location.origin + '/#/people?' + (collection === 'people' ? 'person=' : 'tab=companies&company=') + encodeURIComponent(row.id),
+          }))
+        }))
+        return groups.flat()
+      },
       request, entityType, personLink: id => open('person', id), companyLink: id => open('company', id), onChange() {},
     })
   }, [bridge, previewId, entityType])

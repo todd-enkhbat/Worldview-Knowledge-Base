@@ -3,7 +3,7 @@ import { Activity, StrictMode, act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { linkSavedQuote } from '../../src/writing/quoteLink.ts'
 import { writingAuthorshipMessages } from '../../src/writing/authorship.ts'
-import { writingPassages } from '../../src/writing/concepts.ts'
+import { writingPassages, writingReferenceStructure } from '../../src/writing/concepts.ts'
 import { selectWritingPassage } from '../../src/writing/passageNavigation.ts'
 import type { Editor } from '@tiptap/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -197,6 +197,100 @@ describe('rich writing editor', () => {
     await render({ preview: false })
     expect(editor.isEditable).toBe(true)
     expect(byLabel<HTMLButtonElement>('Bold').disabled).toBe(false)
+  })
+
+  it('inserts the plain-text Quine name into normal prose without source formatting', async () => {
+    await render()
+    range()
+    const name = 'Willard Van Orman Quine'
+    const paste = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, 'clipboardData', { value: {
+      files: [], types: ['text/plain'], getData: (type: string) => type === 'text/plain' ? name : '',
+    } })
+    act(() => { editor.view.dom.dispatchEvent(paste) })
+    expect(editor.getHTML()).toContain('<p>' + name)
+  })
+
+  it('pastes a clickable URL immediately and renames that same link with Command K', async () => {
+    await render()
+    range(6, 6)
+    const href = 'https://example.com/source'
+    const paste = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [], getData: (type: string) => type === 'text/plain' ? href : '' } })
+    act(() => { editor.view.dom.dispatchEvent(paste) })
+    expect(editor.view.dom.querySelector('a')?.textContent).toBe(href)
+    expect(byLabel('Pasted link appearance')).toBeTruthy()
+    act(() => { editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true })) })
+    const field = host.querySelector<HTMLInputElement>('.writing-editor-link-form input[maxlength="4000"]')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Read the source')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      host.querySelector<HTMLFormElement>('.writing-editor-link-form')!.requestSubmit()
+    })
+    expect(editor.view.dom.querySelector('a')?.textContent).toBe('Read the source')
+    expect(editor.view.dom.querySelector('a')?.getAttribute('href')).toBe(href)
+  })
+
+  it.each([
+    [{ type: 'writingTopicLink', attrs: { topicId: 'ayer', label: 'A. J. Ayer', thinker: true } }, 'topic', 'ayer'],
+    [{ type: 'crmMention', attrs: { personId: 'contact', label: 'Ari Example' } }, 'person', 'contact'],
+  ] as const)('turns two dashes and Space into a stable connected line', async (mention, kind, target) => {
+    await render({ content: { type: 'doc', content: [
+      { type: 'paragraph', content: [mention] },
+      { type: 'paragraph', content: [{ type: 'text', text: '--' }] },
+    ] } })
+    const end = editor.state.doc.content.size - 1
+    range(end, end)
+    act(() => {
+      const view = editor.view
+      expect(view.someProp('handleTextInput', handler => handler(view, end, end, ' ', () => view.state.tr.insertText(' ')))).toBe(true)
+      editor.commands.insertContent('A line about the previous mention.')
+    })
+    const saved = validateWritingContent(normalizedWritingJSON(editor.getJSON()))
+    const [connected] = writingReferenceStructure(saved).connected
+    expect(connected).toMatchObject({ line: { kind, target }, text: 'A line about the previous mention.' })
+    await render({ documentId: 'reopened', content: saved })
+    act(() => { expect(selectWritingPassage(editor, new URLSearchParams({ connected: connected.line.id }))).toBe('selected') })
+    expect(editor.state.selection.from).toBe(connected.from)
+  })
+
+  it.each(['notebook', 'source', 'document'] as const)('connects a soft-break line with formatted text in the %s editor', async variant => {
+    const sentence = 'A provincial governor in ancient Persia.'
+    await render({ variant, content: { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'writingTopicLink', attrs: { topicId: 'bessus', label: 'Bessus', thinker: true } },
+      { type: 'text', text: ' was a member of the Achaemenid dynasty.' },
+      { type: 'hardBreak' },
+      { type: 'text', text: '--' },
+      { type: 'text', text: sentence, marks: [{ type: 'bold' }] },
+      { type: 'hardBreak' },
+      { type: 'text', text: 'The next line stays separate.' },
+    ] }] } })
+    let end = 0
+    editor.state.doc.descendants((node, pos) => { if (node.text === '--') end = pos + 2 })
+    range(end, end)
+    act(() => {
+      const view = editor.view
+      expect(view.someProp('handleTextInput', handler => handler(view, end, end, ' ', () => view.state.tr.insertText(' ')))).toBe(true)
+    })
+    const saved = validateWritingContent(normalizedWritingJSON(editor.getJSON()))
+    expect(writingReferenceStructure(saved).connected).toMatchObject([{ line: { target: 'bessus' }, text: sentence }])
+    expect(saved.content?.[1].content?.[0].marks).toEqual([{ type: 'bold' }])
+    expect(saved.content?.[2].content?.[0].text).toBe('The next line stays separate.')
+  })
+
+  it('converts an existing dashed line from the notebook Format menu', async () => {
+    await render({ variant: 'notebook', topics: [{ id: 'bessus', label: 'Bessus' }], content: { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Bessus was a satrap.' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '-- A note that was already typed.' }] },
+    ] } })
+    const end = editor.state.doc.content.size - 1
+    range(end, end)
+    click('Format text')
+    const action = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Connect this line')!
+    act(() => action.click())
+    expect(writingReferenceStructure(editor.getJSON()).connected).toMatchObject([
+      { line: { target: 'bessus' }, text: 'A note that was already typed.' },
+    ])
   })
 
   it('preserves supported pasted HTML and removes remote resources and unsafe links before schema insertion', async () => {
@@ -400,14 +494,18 @@ describe('concepts in the writing editor', () => {
     }
   })
 
-  it('lets a keyboard reader make a concept in place, reopen the saved note, and follow the link', async () => {
+  it.each(['keyboard', 'selection menu'])('creates a notebook concept via %s, reopens the saved note, and follows the link', async input => {
     const actions = { terms: [], resolve: vi.fn(async () => ({ id: 'virtù', name: 'Virtù' })), onQuote: vi.fn() }
     await render({ variant: 'notebook', content: doc('Virtù and fortune.'), conceptActions: actions })
     expect(byLabel('Reading note')).toBe(editor.view.dom)
     expect(byLabel('Note formatting').textContent).toContain('Make concept')
     expect(host.querySelector('.writing-rich-toolbar')).toBeNull()
     range(1, 6)
-    await act(async () => editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'K', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })))
+    if (input === 'selection menu') {
+      await act(async () => host.querySelector<HTMLButtonElement>('.writing-selection-menu .writing-make-concept')!.click())
+    } else {
+      await act(async () => editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'K', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })))
+    }
     expect(actions.resolve).toHaveBeenCalledWith('Virtù')
     const saved = changed.mock.lastCall![0]
     await render({ variant: 'notebook', documentId: 'reopened', content: saved, conceptActions: actions })
@@ -523,4 +621,59 @@ it.each([false, true])('copies a focused authored mailto before editor Enter nav
     if (previous) Object.defineProperty(navigator, 'clipboard', previous)
     else Reflect.deleteProperty(navigator, 'clipboard')
   }
+})
+
+it.each(['document', 'source', 'notebook'] as const)('turns typed double hyphens into an em dash and keeps the triple-hyphen divider in %s', async variant => {
+  await render({ variant, content: doc('A thought -') })
+  const typeHyphen = () => {
+    const { view, state } = editor
+    const { from, to } = state.selection
+    const handled = view.someProp('handleTextInput', run => run(view, from, to, '-', () => state.tr.insertText('-')))
+    if (!handled) view.dispatch(state.tr.insertText('-'))
+  }
+  act(() => { editor.commands.setTextSelection(editor.state.doc.content.size - 1); typeHyphen() })
+  expect(editor.state.doc.textContent).toBe('A thought —')
+  act(() => { editor.commands.enter(); typeHyphen(); typeHyphen(); typeHyphen() })
+  expect(editor.getJSON().content?.map(node => node.type)).toEqual(['paragraph', 'horizontalRule', 'paragraph'])
+})
+
+it('turns [] into a checklist and restores its checked state from saved content', async () => {
+  await render({ content: doc('[') })
+  act(() => {
+    editor.commands.setTextSelection(2)
+    const view = editor.view
+    expect(view.someProp('handleTextInput', run => run(view, 2, 2, ']', () => view.state.tr.insertText(']')))).toBe(true)
+    editor.commands.insertContent('Review notes')
+  })
+  const checkbox = host.querySelector<HTMLInputElement>('input[type=checkbox]')!
+  expect(checkbox.checked).toBe(false)
+  act(() => checkbox.click())
+  const content = validateWritingContent(normalizedWritingJSON(editor.getJSON()))
+  expect(content.content?.[0].content?.[0].attrs?.checked).toBe(true)
+  await render({ documentId: 'reopened-checklist', content })
+  expect(host.querySelector<HTMLInputElement>('input[type=checkbox]')?.checked).toBe(true)
+  expect(editor.getText()).toContain('Review notes')
+})
+
+it('shows complete attributed web excerpts as a block and keeps ordinary links inline', async () => {
+  const excerpt = 'Exact words from the article. - Copied from example.com'
+  const link = { type: 'link', attrs: { href: 'https://example.com/' } }
+  await render({ content: { type: 'doc', content: [excerpt, 'Read the article'].map(text => ({
+    type: 'paragraph', content: [{ type: 'text', text, marks: [link] }],
+  })) } })
+  const block = host.querySelector('.writing-quote-block')
+  expect(block?.textContent).toBe(excerpt)
+  expect(block?.querySelector('a')?.getAttribute('href')).toBe('https://example.com/')
+  expect(host.querySelectorAll('.writing-quote-block')).toHaveLength(1)
+})
+
+it('gives an existing saved quote its own block inside a bullet list', async () => {
+  await render({ content: { type: 'doc', content: [{ type: 'bulletList', content: [
+    { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'My note' }] }] },
+    { type: 'listItem', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'We won’t run out of compassion.', marks: [{ type: 'writingQuote', attrs: { quoteId: 'quote-1' } }] },
+    ] }] },
+  ] }] } })
+  expect(host.querySelectorAll('li > .writing-quote-block')).toHaveLength(1)
+  expect(host.querySelector('li > .writing-quote-block a')?.getAttribute('href')).toBe('#/quotes?quote=quote-1')
 })

@@ -86,3 +86,21 @@ it('keeps keyboard formatting and links available without a toolbar', () => {
   body().dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true,cancelable:true}))
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Link URL')
 })
+
+it.each(['Person', 'Company'])('saves an autocomplete selection as a CRM %s link', async kind => {
+  const label = kind === 'Company' ? 'Infinity Constellation' : 'Charlie Songhurst'
+  const href = 'http://127.0.0.1:5173/#/people?' + (kind === 'Company' ? 'tab=companies&company=1' : 'person=2')
+  instance = mountCrmEditor(host, { label: 'New note', searchMentions: async () => [{ kind, label, href }] })
+  editor().commands.insertContent('Board & advisors for @' + label)
+  expect(host.querySelector('[role=listbox]')?.textContent).toBe('Searching CRM…')
+  await vi.waitFor(() => expect(host.querySelector('[role=option]')?.textContent).toBe(label + ' · ' + kind))
+  expect(body().querySelector('.crm-mention-match')?.textContent).toBe('@' + label)
+  expect(body().querySelector('a')).toBeNull()
+  const key = kind === 'Company' ? 'Tab' : 'Enter'
+  body().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  expect(body().querySelector('.crm-mention-match')).toBeNull()
+  const saved = instance.value
+  renderCrmText(host, saved)
+  expect(host.querySelector('a')?.href).toBe(href)
+  expect(host.querySelector('a')?.textContent).toBe('@' + label)
+})

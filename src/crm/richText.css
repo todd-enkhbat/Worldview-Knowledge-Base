@@ -9,3 +9,17 @@
 .crm-rich-link:not([hidden]){display:flex;gap:4px;padding:7px;flex-wrap:wrap}.crm-rich-link input{flex:1;min-width:140px;font:inherit}.crm-rich-editor>small:not(:empty){display:block;padding:5px 10px;color:#a13024}.crm-rich-editor>small:empty{display:none}.crm-rich-view{line-height:1.65;overflow-wrap:anywhere}
 
 .crm-person-manual-form>.crm-rich-editor{display:block}.crm-person-composer>.crm-rich-editor{border-radius:0;border-left:0;border-right:0}.crm-rich-editor [contenteditable=false]{opacity:.65}
+
+.crm-mention-options:not([hidden]){display:grid;max-height:12rem;overflow:auto;padding:.35rem}.crm-mention-options button{text-align:left;background:transparent;color:inherit;border:0;padding:.35rem .6rem}.crm-mention-options [aria-selected=true]{background:#e8eee9}
+
+:is(.crm-rich-body,.crm-rich-view) a[href*="/#/people?person="],
+:is(.crm-rich-body,.crm-rich-view) a[href*="/#/people?tab=companies&company="] { background:#e3eee6; color:#194f38; border-radius:.3em; padding:.08em .3em; font-weight:600; box-decoration-break:clone; }
+
+.crm-rich-editor:has(.crm-mention-options:not([hidden])) { position:relative; overflow:visible; }
+.crm-mention-options:not([hidden]) {
+  position:absolute; z-index:10; width:max-content; min-width:11rem; max-width:calc(100% - 16px);
+  border:1px solid #a9c6b2; border-radius:.55rem; background:#fff; color:#20382a;
+  box-shadow:0 5px 18px #183b2729; padding:.4rem .55rem;
+}
+.crm-mention-options small { padding:.3rem .6rem; color:#486754; }
+.crm-mention-match { background:#dbeee0; color:#194f38; border-radius:.22em; }

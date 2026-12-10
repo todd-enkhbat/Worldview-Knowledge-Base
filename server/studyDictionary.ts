@@ -1,3 +1,5 @@
+import { dictionaryKey, lookupWordNet } from './wordNet.ts'
+import type { Definition, DictionaryResult } from '../src/study/dictionaryTypes.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { createInterface } from 'node:readline'
 import { Readable } from 'node:stream'
@@ -97,26 +99,47 @@ export function installPack(dir: string, code: string) {
       job.running = false
     })
 }
-export async function definition(dir: string, term: string, language: string) {
+export async function lookupDictionary(dir: string, term: string, language: string): Promise<DictionaryResult> {
   if (!term.trim() || term.length > 160) throw Error('Enter a word or short phrase.')
+  const cleaned = term.trim().replace(/^[“”"([\s]+|[”"\])!?.,:;\s]+$/gu, '')
+  const key = dictionaryKey(cleaned)
+  if (!key) return { definitions: [], suggestions: [] }
   const db = open(dir)
+  let suggestions: string[]
+  let installed: Definition[]
   try {
-    const rows = db
-      .prepare('SELECT lang,definition FROM senses WHERE term=? ORDER BY lang=? DESC')
-      .all(normalizeTerm(term), language)
-    if (rows.length)
-      return rows.map((r) => ({
-        language: String(r.lang),
-        name: languages[String(r.lang)],
-        senses: (JSON.parse(String(r.definition)) as Sense[][]).flat().slice(0, 80),
-        source: 'Wiktionary via Kaikki.org'
-      }))
-  } finally {
-    db.close()
+    const rows = db.prepare('SELECT lang,term,definition FROM senses WHERE term IN (?,?) ORDER BY lang=? DESC')
+      .all(key, normalizeTerm(term), language)
+    installed = rows.map(r => ({
+      term: String(r.term), language: String(r.lang), name: languages[String(r.lang)] ?? String(r.lang),
+      senses: (JSON.parse(String(r.definition)) as Sense[][]).flat().slice(0, 80),
+      source: 'Wiktionary via Kaikki.org',
+    }))
+    if (installed.some(row => row.language === language)) return { definitions: installed, suggestions: [] }
+    suggestions = db.prepare('SELECT term FROM senses WHERE lang=? AND term>=? AND term<? ORDER BY length(term),term LIMIT 6')
+      .all(language, key, key + '\uffff').map(row => String(row.term))
+  } finally { db.close() }
+  if (language === 'en') {
+    const local = lookupWordNet(key)
+    if (local.definitions.length) return { ...local, definitions: [...local.definitions, ...installed] }
+    suggestions = [...new Set([...local.suggestions, ...suggestions])].slice(0, 6)
   }
+  try {
+    // Preserve original case as a fallback for proper nouns and other languages.
+    for (const spelling of new Set(language === 'en' ? [key, cleaned] : [cleaned, key])) {
+      const definitions = await onlineDefinitions(spelling, language)
+      if (definitions.length) return { definitions: [...definitions, ...installed.filter(row => !definitions.some(found => found.language === row.language))], suggestions: [] }
+    }
+    return { definitions: installed, suggestions }
+  } catch {
+    return { definitions: installed, suggestions, onlineUnavailable: true }
+  }
+}
+
+async function onlineDefinitions(term: string, language: string) {
   const res = await fetch(
     'https://en.wiktionary.org/api/rest_v1/page/definition/' + encodeURIComponent(term.trim()),
-    { signal: AbortSignal.timeout(8000), redirect: 'error' }
+    { signal: AbortSignal.timeout(3500), redirect: 'error', headers: { 'User-Agent': 'Worldview Dictionary/1.0 (https://en.wiktionary.org/)' } }
   )
   if (res.status === 404) return []
   if (!res.ok) throw Error('Dictionary unavailable. Previously saved words are available offline.')
@@ -127,6 +150,7 @@ export async function definition(dir: string, term: string, language: string) {
   return Object.entries(data)
     .filter(([, entries]) => Array.isArray(entries))
     .map(([code, entries]) => ({
+      term,
       language: code,
       name: entries[0]?.language ?? code,
       source: 'English Wiktionary',

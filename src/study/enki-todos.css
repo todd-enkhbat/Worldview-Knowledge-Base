@@ -81,3 +81,9 @@
 .enki-confirm-delete { color:#922e23; border-color:#c8978c; }
 .enki-task:has(.enki-delete-confirm) { flex-wrap:wrap; }
 .enki-todos .enki-completed {margin-top:8px;}
+.enki-task-input {flex:1; min-width:0;}
+.enki-task-input textarea {box-sizing:border-box;width:100%;}
+.enki-task-input [role=listbox] {display:grid;max-height:12rem;overflow:auto;}
+.enki-task-input [role=option] {display:flex;justify-content:space-between;gap:8px;padding:6px;text-align:left;}
+.enki-task-input [aria-selected=true] {background:var(--todo-accent);color:white;}
+.enki-task-title a {color:var(--todo-accent);text-decoration:underline;}

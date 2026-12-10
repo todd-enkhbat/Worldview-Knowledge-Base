@@ -40,7 +40,7 @@ export function TopicPassages({ topic, topics, writable, mentionsOnly = false }:
   const references = useMemo(() => conceptReferences(topic, topics, { docs: writings, sources, nodes, versions, books, quotes: quotes.library.quotes, reading: { items, notes, highlights, pdfHighlights } }),
     [topic, topics, writings, sources, nodes, versions, books, quotes.library.quotes, items, notes, highlights, pdfHighlights])
   const writing = references.flatMap(reference => {
-    const excerpts = reference.excerpts.filter(p => p.relation === 'Profile mention')
+    const excerpts = reference.excerpts.filter(p => p.relation === 'Profile mention' || p.relation === 'Connected line')
     return excerpts.length ? [{...reference,excerpts}] : []
   })
   if (mentionsOnly) {

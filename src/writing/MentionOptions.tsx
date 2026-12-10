@@ -1,3 +1,5 @@
+import { useBookshelfCover } from '../bookshelf/useCover.ts'
+import { useBookshelf } from '../bookshelf/store.ts'
 import './mentionOptions.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -11,6 +13,11 @@ import { personName, useCrmQuery, type CrmDetail } from '../crm/client.ts'
 import { useReading } from '../reading/store.ts'
 import { thinkerPortrait } from '../reading/thinkerPortraits.ts'
 
+function MaterialHeader({id,label}:{id:string;label:string}) {
+  const book=useBookshelf(state=>state.books.find(book=>book.id===id))
+  const {url:cover}=useBookshelfCover(book?.coverAssetId??null)
+  return <div className="mention-identity">{cover&&<img src={cover} alt="" style={{width:36,height:50,objectFit:'contain'}}/>}<div><strong>{book?.title||label}</strong>{book&&<small style={{display:'block'}}>{book.authors.join(', ')}</small>}</div></div>
+}
 function ContactHeader({ id, label }: { id: string; label: string }) {
   const { data } = useCrmQuery<CrmDetail | null>('people/' + encodeURIComponent(id), null)
   const contact = data?.record
@@ -32,7 +39,7 @@ function CompanyHeader({ id, label }: { id: string; label: string }) {
 }
 
 function ThinkerHeader({ id, label }: { id: string; label: string }) {
-  const topic = useReading(state => state.topics.find(entry => entry.id === id))
+  const topic = useReading(state => state.topics.find(entry => entry.id === id || entry.previousIds?.includes(id)))
   const name = topic?.name || label
   const image = topic?.portrait || thinkerPortrait(name)?.image
   const [failed, setFailed] = useState<string>()
@@ -63,7 +70,7 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
     const dom = scope
     if (!dom) return
     const target = (event: Event) => event.target instanceof Element && dom.contains(event.target)
-      ? event.target.closest<HTMLAnchorElement>('a[data-crm-company], a[data-crm-person], a[data-writing-thinker]') : null
+      ? event.target.closest<HTMLAnchorElement>('a[data-crm-company], a[data-crm-person], a[data-writing-thinker], a[data-writing-material]') : null
     const open = (event: Event) => {
       const link = target(event)
       if (!link) return
@@ -126,9 +133,10 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
 
   if (!anchor?.isConnected) return null
   const rect = anchor.getBoundingClientRect()
-  const { crmCompany, crmPerson, writingThinker } = anchor.dataset
-  const kind = crmCompany ? 'Company' : crmPerson ? 'Person' : 'Profile'
-  const href = writingThinker ? topicHref(writingThinker) : crmMentionHref((crmCompany || crmPerson)!, !!crmCompany)
+  const { crmCompany, crmPerson, writingThinker, writingMaterial, materialKind } = anchor.dataset
+  const book = useBookshelf.getState().books.find(book=>book.id===writingMaterial)
+  const kind = writingMaterial ? 'Source' : crmCompany ? 'Company' : crmPerson ? 'Person' : 'Profile'
+  const href = writingMaterial ? (materialKind==='book'?'#/bookshelf?book=':'#/library?source=')+encodeURIComponent(writingMaterial) : writingThinker ? topicHref(writingThinker) : crmMentionHref((crmCompany || crmPerson)!, !!crmCompany)
   const passagesHref = href + (writingThinker ? '&tab=mentions' : '&pane=mentions')
   const width = Math.min(240, innerWidth - 12)
   const left = Math.max(6, Math.min(rect.left, innerWidth - width - 6))
@@ -141,8 +149,9 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
       {crmCompany && <CompanyHeader key={crmCompany} id={crmCompany} label={label} />}
       {crmPerson && <ContactHeader key={crmPerson} id={crmPerson} label={label} />}
       {writingThinker && <ThinkerHeader key={writingThinker} id={writingThinker} label={label} />}
-      <a href={href}>{writingThinker ? 'Open profile' : 'Open '+kind.toLowerCase()+' profile'}</a>
-      <a href={passagesHref}>View mentioned passages</a>
+      {writingMaterial && <MaterialHeader id={writingMaterial} label={label}/>}
+      <a href={writingMaterial && book?.sourceId ? '#/library?source='+encodeURIComponent(book.sourceId) : href}>{writingMaterial ? 'Open source' : writingThinker ? 'Open profile' : 'Open '+kind.toLowerCase()+' profile'}</a>
+      {writingMaterial ? <a href={materialKind==='book' ? href : book?.sourceId ? '#/library?source='+encodeURIComponent(book.sourceId) : href}>Open notes</a> : <a href={passagesHref}>View mentioned passages</a>}
     </div>,
     anchor.closest('dialog[open]') ?? document.body,
   )

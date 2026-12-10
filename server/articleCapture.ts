@@ -1,3 +1,4 @@
+import { searchTodoMentions } from './todoMentions.ts'
 import { enrichReaderRecord } from './readerEnrichment.ts'
 import { ReaderBridge } from './readerBridge.ts'
 import { ReaderEvents, type ReaderCalendar } from './readerEvents.ts'
@@ -125,6 +126,10 @@ export class ArticleCapture {
     assert(generation === db.getReplacementGeneration() && workspace === db.crm.workspaceFingerprint() && !db.getKv('importInProgress'), 'The workspace changed. Press ]]] again.', 409)
     return result
   }
+  todoMentions(origin:string, token:string, input:Record<string,unknown>) {
+    this.authenticate(origin,token)
+    return searchTodoMentions(this.options.db,input)
+  }
   todos(origin: string, token: string, edit?: Record<string,unknown>) {
     this.authenticate(origin,token)
     try { return accessTodos(this.options.db,this.options.bus,edit) }
@@ -225,7 +230,7 @@ export class ArticleCapture {
       return { portraits }
     }
     if (input.action === 'company-suggestions') { const result = await companySuggestions(store, input.query, input.online === true); current(); return result }
-    if (input.action === 'event-suggestions') return this.readerEvents.suggestions(scope, this.now(), input.online === true, current)
+    if (input.action === 'event-suggestions') return this.readerEvents.suggestions(scope, this.now(), input.online === true, current, { query: input.query, cursor: input.cursor })
     if (input.action === 'link-event') {
       assert(typeof input.eventId === 'string' && input.eventId.length <= 250 && typeof input.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(input.requestId), 'Choose a suggested event.')
       this.readerEvents.link(scope, input.eventId, input.requestId, this.now(), changed)
@@ -246,22 +251,30 @@ export class ArticleCapture {
     return { ...(key ? { existing, workspaceFingerprint: store.workspaceFingerprint() } : {}), groups: store.rows('groups', false).filter(group => store.groupSupports(group, type)).map(({ id, name, emoji, icon }) => ({ id, name, emoji: emoji ?? '', ...(icon ? { icon } : {}) })).sort((a, b) => a.name.localeCompare(b.name)) }
   }
   private profileMatches(type: 'person' | 'company', keys: Set<string>, includeArchived = false) {
-    const store = this.options.db.crm
+    const db = this.options.db.db
     const matches = new Map<string, {recordId: string; groupIds: string[]} | null>()
-    const assigned = new Map<string, string[]>()
-    for (const membership of store.rows('memberships', false)) {
-      if (membership.entityType !== type) continue
-      const list = assigned.get(membership.entityId) || []
-      list.push(membership.groupId)
-      assigned.set(membership.entityId, list)
-    }
-    for (const record of store.rows(type === 'person' ? 'people' : 'companies', includeArchived ? undefined : false)) {
-      if (record.mergedIntoId) continue
-      const links = [...record.urls, ...record.sourceRefs.filter(ref => ref.provider === 'profile-capture').map(ref => ref.url ?? ref.externalId)]
-      const unique = new Set(links.map(link => entityUrl(link, type)).filter(Boolean))
-      for (const url of unique) if (url && keys.has(url)) {
-        matches.set(url, matches.has(url) ? null : { recordId: record.id, groupIds: assigned.get(record.id) || [] })
+    if (!keys.size) return matches
+    // Reader's URL matching only needs identity fields. Retained capture bodies
+    // and unrelated memberships stay in SQLite.
+    const records = db.prepare(`SELECT id,json_extract(body,'$.urls') AS urls,
+      (SELECT json_group_array(COALESCE(json_extract(ref.value,'$.url'),json_extract(ref.value,'$.externalId')))
+        FROM json_each(body,'$.sourceRefs') ref WHERE json_extract(ref.value,'$.provider')='profile-capture') AS captures
+      FROM crm_rows WHERE collection=? AND (? OR archived=0) AND json_extract(body,'$.mergedIntoId') IS NULL
+      ORDER BY ord,id`).iterate(type === 'person' ? 'people' : 'companies', includeArchived ? 1 : 0)
+    for (const record of records) {
+      const links: unknown[] = [...JSON.parse(String(record.urls ?? '[]')), ...JSON.parse(String(record.captures))]
+      const unique = new Set(links.flatMap(link => typeof link === 'string' ? entityUrl(link, type) || [] : []))
+      for (const url of unique) if (keys.has(url)) {
+        matches.set(url, matches.has(url) ? null : { recordId: String(record.id), groupIds: [] })
       }
+    }
+    const assigned = new Map([...matches.values()].flatMap(match => match ? [[match.recordId, [] as string[]] as const] : []))
+    if (assigned.size) {
+      const memberships = db.prepare(`SELECT entity_id,group_id FROM crm_rows
+        WHERE collection='memberships' AND archived=0 AND json_extract(body,'$.entityType')=?
+        AND entity_id IN (SELECT value FROM json_each(?)) ORDER BY ord,id`).iterate(type, JSON.stringify([...assigned.keys()]))
+      for (const row of memberships) assigned.get(String(row.entity_id))?.push(String(row.group_id))
+      for (const match of matches.values()) if (match) match.groupIds = assigned.get(match.recordId) ?? []
     }
     return matches
   }
@@ -500,7 +513,7 @@ export async function handleArticleCaptureRequest(service: ArticleCapture, req: 
       assert(input.action === 'check' || input.action === 'acknowledge', 'Choose a connection check or acknowledgement.')
       return sendMemoryJson(res, 200, service.connectionStatus(decodeURIComponent(path.split('/').at(-1)!), origin, secret, input.action === 'acknowledge'))
     }
-    if (['/api/reading-capture/capture','/api/reading-capture/profile-groups','/api/reading-capture/organization','/api/reading-capture/profile-people','/api/reading-capture/todos-state','/api/reading-capture/todos-mutate','/api/reading-capture/application-submitted'].includes(path)) {
+    if (['/api/reading-capture/capture','/api/reading-capture/profile-groups','/api/reading-capture/organization','/api/reading-capture/profile-people','/api/reading-capture/todos-mentions','/api/reading-capture/todos-state','/api/reading-capture/todos-mutate','/api/reading-capture/application-submitted'].includes(path)) {
       assert(service.originAllowed(origin), 'Pair this extension in the local workspace first.', 403)
       res.setHeader('access-control-allow-origin', origin); res.setHeader('vary', 'Origin'); res.setHeader('access-control-allow-private-network', 'true')
       if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'authorization,content-type', 'access-control-max-age': '300' }); res.end(); return }
@@ -508,6 +521,7 @@ export async function handleArticleCaptureRequest(service: ArticleCapture, req: 
       const token = /^Bearer (\S+)$/.exec(String(req.headers.authorization ?? ''))?.[1] ?? ''
       const input = await body(req)
       if(path.endsWith('/application-submitted'))return sendMemoryJson(res,200,service.applicationSubmitted(input,origin,token))
+      if (path.endsWith('/todos-mentions')) return sendMemoryJson(res,200,service.todoMentions(origin,token,input))
       if (path.endsWith('/todos-state') || path.endsWith('/todos-mutate')) return sendMemoryJson(res,200,service.todos(origin,token,path.endsWith('/todos-mutate') ? input : undefined))
       if (path.endsWith('/profile-people')) return sendMemoryJson(res, 200, service.visiblePeople(input.urls, origin, token))
       if (path.endsWith('/organization')) return sendMemoryJson(res, 200, await service.organization(input, origin, token))

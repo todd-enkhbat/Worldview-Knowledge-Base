@@ -11,7 +11,7 @@ interface EventChoice {
   matched: boolean
   matchReason?: string
 }
-interface Suggestions { events: EventChoice[]; calendarStatus: string }
+interface Suggestions { events: EventChoice[]; calendarStatus: string; nextCursor?: string | null }
 
 export function CompanyEventPicker({ companyId, disabled, onChanged }: {
   companyId: string; disabled: boolean; onChanged: () => void
@@ -22,6 +22,7 @@ export function CompanyEventPicker({ companyId, disabled, onChanged }: {
   const [message, setMessage] = useState(''), [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true), [pending, setPending] = useState('')
   const [epoch, setEpoch] = useState(0), [limit, setLimit] = useState(5)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [browseAll, setBrowseAll] = useState(false)
   const attempts = useRef(new Map<string, string>())
   const attached = useRef(new Set<string>())
@@ -36,8 +37,9 @@ export function CompanyEventPicker({ companyId, disabled, onChanged }: {
         const local = await crmGet<Suggestions>(path, { signal })
         if (signal.aborted) return
         setEvents(local.events.filter(event => !attached.current.has(event.id)))
-        const online = await crmGet<Suggestions>(path + '?online=true', { signal })
+        const online = await crmGet<Suggestions>(path + '?online=true&query=' + encodeURIComponent(query.trim()), { signal })
         if (signal.aborted) return
+        setNextCursor(online.nextCursor ?? null)
         setEvents(online.events.filter(event => !attached.current.has(event.id)))
         if (online.calendarStatus === 'partial') setNotice('Some calendars could not refresh.')
         if (online.calendarStatus === 'disconnected') setNotice('Connect a calendar in Connections to see more events.')
@@ -45,9 +47,21 @@ export function CompanyEventPicker({ companyId, disabled, onChanged }: {
         if (!signal.aborted) setNotice(crmMessage(error))
       } finally { if (!signal.aborted) setLoading(false) }
     }
-    void load()
-    return () => controller.abort()
-  }, [path, epoch])
+    const timer = setTimeout(() => void load(), query ? 300 : 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [path, epoch, query])
+
+  async function loadMore() {
+    if (!nextCursor || loading) return
+    setLoading(true)
+    try {
+      const page = await crmGet<Suggestions>(path + '?online=true&query=' + encodeURIComponent(query.trim()) + '&cursor=' + encodeURIComponent(nextCursor))
+      setEvents(previous => [...new Map([...previous, ...page.events].map(row => [row.id, row])).values()])
+      setNextCursor(page.nextCursor ?? null)
+      setLimit(old => old + 20)
+    } catch (error) { setNotice(crmMessage(error)) }
+    finally { setLoading(false) }
+  }
 
   async function attach(event: EventChoice) {
     if (disabled || pending) return
@@ -69,14 +83,13 @@ export function CompanyEventPicker({ companyId, disabled, onChanged }: {
 
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
   const suggestedOnly = !browseAll && !source && !words.length
-  const visible = events.filter(event => (!suggestedOnly || event.matched) && (!source || source === event.source) && words.every(word =>
-    [event.title, event.source, event.calendar].join(' ').toLowerCase().includes(word)))
+  const visible = events.filter(event => (!suggestedOnly || event.matched) && (!source || source === event.source) )
   return <section className="crm-event-picker" aria-label="Find an event">
     <div className="crm-event-search"><input type="search" aria-label="Search company events" placeholder="Search events or calendars…" value={query} onChange={e => { setQuery(e.target.value); setLimit(5) }} />
       <select aria-label="Event source" value={source} onChange={e => { setSource(e.target.value); setLimit(5) }}>
         <option value="">All sources</option>{['Google Calendar', 'Luma', 'Partiful', 'Saved'].map(label => <option key={label}>{label}</option>)}
       </select></div>
-    {!!visible.length && <ul>{visible.slice(0, limit).map(event => <li key={event.id}><div>
+    {!!visible.length && <ul style={{maxHeight:360,overflowY:'auto'}} onScroll={event => { const list=event.currentTarget; if(list.scrollTop+list.clientHeight>=list.scrollHeight-60) { if(visible.length>limit)setLimit(old=>old+20);else void loadMore() } }}>{visible.slice(0, limit).map(event => <li key={event.id}><div>
       <strong>{event.title}</strong>
       <small>{event.date !== null ? new Date(event.date).toLocaleString(undefined, { month: 'short', day: 'numeric', ...(event.allDay ? { timeZone: 'UTC' } : { hour: 'numeric', minute: '2-digit' }) }) + ' · ' : ''}{event.source}</small>
       {event.matchReason && <small className="crm-event-reason">{event.matchReason}</small>}
@@ -84,6 +97,7 @@ export function CompanyEventPicker({ companyId, disabled, onChanged }: {
     {!visible.length && !loading && <p>{query || source ? 'No matching events.' : suggestedOnly ? 'No events matched this company yet.' : 'No existing events found.'}</p>}
     <footer>{suggestedOnly && events.some(event => !event.matched) && <button className="crm-link-button" onClick={() => setBrowseAll(true)}>Browse all events</button>}
       {browseAll && !query && !source && <button className="crm-link-button" onClick={() => setBrowseAll(false)}>Company matches</button>}
+      {nextCursor && visible.length <= limit && <button className="crm-link-button" disabled={loading} onClick={() => void loadMore()}>Load older events</button>}
       {visible.length > limit && <button className="crm-link-button" onClick={() => setLimit(old => old + 20)}>Show more events</button>}
       <button className="crm-link-button" disabled={loading} onClick={() => setEpoch(old => old + 1)}>Refresh</button></footer>
     <p role="status">{message || (loading ? 'Checking calendars…' : notice)}</p>

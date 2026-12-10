@@ -10,7 +10,7 @@ import type { WritingDocument } from '../writing/types.ts'
 import { topicMatches, type CanonicalTopic } from './topics.ts'
 import type { ReadingSnapshot } from './types.ts'
 
-export interface ConceptExcerpt { text: string; href: string; relation: 'Profile mention' | 'Linked passage' | 'Example' | 'Mention' | 'Wiki link' | 'Quotation' | 'Highlight' | 'Quoted in this note' | 'Assigned topic' }
+export interface ConceptExcerpt { text: string; href: string; relation: 'Profile mention' | 'Linked passage' | 'Example' | 'Mention' | 'Wiki link' | 'Quotation' | 'Highlight' | 'Quoted in this note' | 'Assigned topic' | 'Connected line' }
 export interface ConceptReference {
   id: string
   kind: 'note' | 'quote'
@@ -64,9 +64,14 @@ export function conceptReferences(topic: CanonicalTopic, topics: CanonicalTopic[
     const book = doc.bookEditionId && editions.get(doc.bookEditionId)
     const href = book ? '#/bookshelf?book=' + encode(book.id) + '&note=' + encode(doc.id) : '#/write?doc=' + encode(doc.id)
     const detail = book ? ['Reading note',book.title,doc.chapter].filter(Boolean).join(' · ') : 'Writing Studio'
-    const { blocks, atoms, savedQuoteMarks } = writingReferenceStructure(doc.content)
-    if (ownNotebooks.has(doc.id) && !atoms.some(({node})=>node.attrs?.thinker && topicMatches(topic,[String(node.attrs.topicId)]))) continue
+    const { blocks, atoms, savedQuoteMarks, connected } = writingReferenceStructure(doc.content)
+    if (ownNotebooks.has(doc.id) && !connected.some(({ line }) => line.kind === 'topic' && topicMatches(topic,[line.target])) && !atoms.some(({node})=>node.attrs?.thinker && topicMatches(topic,[String(node.attrs.topicId)]))) continue
     const excerpts: ConceptExcerpt[] = [], explicitlyQuoted = new Set<string>()
+    for (const { line, text } of connected) {
+      if (line.kind === 'topic' && topicMatches(topic, [line.target])) {
+        excerpts.push({ relation: 'Connected line', text: snapshot(text), href: href + '&connected=' + encode(line.id) })
+      }
+    }
     for (const link of writingPassages(doc.content).filter(link => topicMatches(topic, [link.topicId]))) {
       const quoteMark = savedQuoteMarks.find(mark => mark.start <= link.from && mark.end > link.from)
       if (quoteMark && savedQuoteMarks.filter(mark => mark.quote === quoteMark.quote && mark.end > link.from && mark.start < link.to)
@@ -121,7 +126,8 @@ export function conceptReferences(topic: CanonicalTopic, topics: CanonicalTopic[
     for (const hit of recognizedPassages(doc.content, term, match)) {
       excerpts.push({ relation: 'Mention', text: hit.text.trim(), href: href + '&from=' + hit.from + '&term=' + encode(hit.label) })
     }
-    excerpts.sort((a,b)=>Number(b.relation==='Profile mention')-Number(a.relation==='Profile mention'))
+    const priority = (excerpt: ConceptExcerpt) => excerpt.relation === 'Connected line' ? 2 : Number(excerpt.relation === 'Profile mention')
+    excerpts.sort((a, b) => priority(b) - priority(a))
     if (!excerpts.length) excerpts.push(...mentions(doc.title, href))
     if (!excerpts.length && (topicMatches(topic, doc.topicIds) || topicMatches(topic, corpus.reading.items.find(item => item.sourceId === 'writing:' + doc.id)?.topicIds))) {
       excerpts.push({ text: snapshot(plainTextFromWriting(doc.content).trim()) || doc.title, relation: 'Assigned topic', href })

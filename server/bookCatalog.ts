@@ -1,8 +1,9 @@
-import { matchesPublisher, publisherSearch } from '../src/bookshelf/publishers.ts'
+import { coverFromPage } from './bookCover.ts'
+import { matchesPublisher, publisherSearch, publisherCoverUrls } from '../src/bookshelf/publishers.ts'
 import {fetchReadable} from './fetchUrl.ts'
 import {memoryOriginAllowed,readMemoryBody} from './memoryHttp.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { CatalogEdition, CatalogWork } from '../src/bookshelf/catalog.ts'
+import { editionIsbn, type CatalogEdition, type CatalogWork } from '../src/bookshelf/catalog.ts'
 
 const api = 'https://openlibrary.org'
 const pageSize = 20
@@ -34,19 +35,25 @@ const bad = (message: string): never => { throw new CatalogError(400, message) }
 const cache = new Map<string, { expires: number; bytes: Buffer }>()
 const pending = new Map<string, Promise<Buffer>>()
 let nextRequest = 0
-async function read(url: URL, cover = false): Promise<Buffer> {
+async function read(url: URL, { image, isbnLookup = false }: { image?: 'jpeg' | 'png'; isbnLookup?: boolean } = {}): Promise<Buffer> {
   const cached = cache.get(url.href)
   if (cached && cached.expires > Date.now()) return cached.bytes
   const scheduled = pending.get(url.href)
   if (scheduled) return scheduled
-  const wait = cover || url.hostname!=='openlibrary.org' ? 0 : Math.max(0, nextRequest - Date.now())
+  const wait = image || url.hostname!=='openlibrary.org' ? 0 : Math.max(0, nextRequest - Date.now())
   if (wait > 4000) throw new CatalogError(429, 'The catalog is busy. Please try again in a moment.')
-  if (!cover && url.hostname==='openlibrary.org') nextRequest = Date.now() + wait + 1000
+  if (!image && url.hostname==='openlibrary.org') nextRequest = Date.now() + wait + 1000
   const task = (async () => {
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait))
-    const init: RequestInit = { redirect: 'manual', signal: AbortSignal.timeout(14000), headers: { 'user-agent': 'Worldview-Bookshelf/1.0', accept: cover ? 'image/jpeg' : 'application/json' } }
+    const init: RequestInit = { redirect: 'manual', signal: AbortSignal.timeout(14000), headers: { 'user-agent': 'Worldview-Bookshelf/1.0', accept: image ? 'image/' + image : 'application/json' } }
     let response = await fetch(url, init)
-    for (let hop = 0; cover && response.status >= 300 && response.status < 400; hop++) {
+    if (isbnLookup && response.status >= 300 && response.status < 400) {
+      const target = new URL(response.headers.get('location') ?? '', url)
+      await response.body?.cancel()
+      if (target.username || target.password || target.origin !== api || !/^\/books\/OL\d{1,15}M\.json$/.test(target.pathname)) throw new CatalogError(502, 'The ISBN lookup returned an unsupported edition location.')
+      response = await fetch(target, init)
+    }
+    for (let hop = 0; image === 'jpeg' && response.status >= 300 && response.status < 400; hop++) {
       const location = response.headers.get('location')
       await response.body?.cancel()
       if (!location || hop >= 4) throw new CatalogError(502, 'The catalog cover could not be located.')
@@ -54,8 +61,8 @@ async function read(url: URL, cover = false): Promise<Buffer> {
       const archivePath = target.pathname === '/view_archive.php' ? target.searchParams.get('archive') ?? '' : target.pathname
       const imageFile = target.pathname === '/view_archive.php' ? target.searchParams.get('file') : target.pathname.split('/').at(-1)
       const fileId = /^0*(\d+)-L\.jpg$/.exec(imageFile ?? '')?.[1]
-      const coverId = url.pathname.split('/').at(-1)?.split('-')[0]
-      if (target.protocol !== 'https:' || target.username || target.password || target.port || !/(?:^|\.)archive\.org$/.test(target.hostname) || !/\/(?:download|items)\/(?:l_covers_\d+|olcovers\d+)\//.test(archivePath) || fileId !== coverId) throw new CatalogError(502, 'The catalog returned an unsupported cover location.')
+      const coverId = url.pathname.includes('/isbn/') ? fileId : url.pathname.split('/').at(-1)?.split('-')[0]
+      if (target.protocol !== 'https:' || target.username || target.password || target.port || !/(?:^|\.)archive\.org$/.test(target.hostname) || !/\/(?:download|items)\/(?:l_covers_\d+|olcovers\d+)\//.test(archivePath) || !/^\d+$/.test(fileId ?? '') || fileId !== coverId) throw new CatalogError(502, 'The catalog returned an unsupported cover location.')
       response = await fetch(target, init)
     }
     if (!response.ok || !response.body) throw new CatalogError(response.status === 404 ? 404 : response.status === 429 ? 429 : 502, response.status === 404 ? 'Open Library has no record or cover at this address.' : 'Open Library is unavailable. Try again shortly.')
@@ -69,7 +76,8 @@ async function read(url: URL, cover = false): Promise<Buffer> {
       parts.push(chunk.value)
     }
     const bytes = Buffer.concat(parts)
-    if (cover && (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255)) throw new CatalogError(502, 'The catalog did not return a JPEG cover.')
+    if (image === 'jpeg' && (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255)) throw new CatalogError(502, 'The catalog did not return a JPEG cover.')
+    if (image === 'png' && !bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new CatalogError(502, 'The publisher did not return a PNG cover.')
     cache.delete(url.href)
     cache.set(url.href, { expires: Date.now() + 15 * 60000, bytes })
     let total = 0
@@ -89,9 +97,10 @@ async function visibleEditions(provider:string, input:string, offset:number, sel
   const q=input.replace(/\bphenom(?:on|en)ology\b/ig,'Phenomenology').replace(/\billiad\b/ig,'Iliad')
   const selection = publisherSearch(q, selectedPublisher)
   const publisherQuery = selection.forProvider
+  const normalizedIsbn = editionIsbn(selection.query)
   if(provider==='google'){
     const target=new URL('https://www.googleapis.com/books/v1/volumes')
-    target.searchParams.set('q',publisherQuery('inpublisher'));target.searchParams.set('maxResults','20');target.searchParams.set('startIndex',String(offset))
+    target.searchParams.set('q',normalizedIsbn ? 'isbn:'+normalizedIsbn : publisherQuery('inpublisher'));target.searchParams.set('maxResults','20');target.searchParams.set('startIndex',String(offset))
     if(process.env.GOOGLE_BOOKS_API_KEY)target.searchParams.set('key',process.env.GOOGLE_BOOKS_API_KEY)
     const data=await json(target)
     const items=list(data.items)
@@ -105,14 +114,21 @@ async function visibleEditions(provider:string, input:string, offset:number, sel
     })
     return {results:results.filter(row => matchesPublisher(row.edition.publisher, selection.publisher)),nextOffset:items.length===20?offset+20:null}
   }
-  const isbn=q.replace(/[-\s]/g,'')
-  if(/^(?:97[89]\d{10}|\d{9}[\dXx])$/.test(isbn)){
-    const target=new URL('/search.json',api)
-    target.searchParams.set('isbn',isbn);target.searchParams.set('fields','key,title,author_name,author_key,editions,editions.key')
-    const match=list((await json(target)).docs)[0],w=work(match)[0]
-    if(!w?.preferredEdition)return {results:[],nextOffset:null}
-    const details=await json(new URL('/books/'+w.preferredEdition+'.json',api))
-    const editions=edition(details).filter(()=>[...list(details.isbn_10),...list(details.isbn_13)].includes(isbn.toUpperCase()))
+  if (normalizedIsbn) {
+    const target = new URL('/search.json', api)
+    target.searchParams.set('isbn', normalizedIsbn)
+    target.searchParams.set('fields', 'key,title,author_name,author_key,editions,editions.key')
+    const [index, details] = await Promise.all([
+      json(target),
+      json(new URL('/isbn/' + normalizedIsbn + '.json', api), true).catch(error => {
+        if (!(error instanceof CatalogError) || error.status !== 404) throw error
+        return null
+      })
+    ])
+    const w = work(list(index.docs)[0])[0]
+    if (!w) return {results:[],nextOffset:null}
+    const actual = details ?? (w.preferredEdition ? await json(new URL('/books/' + w.preferredEdition + '.json', api)) : {})
+    const editions = edition(actual).filter(row => editionIsbn(row.isbn) === normalizedIsbn)
     return {results:editions.filter(e => matchesPublisher(e.publisher, selection.publisher)).map(e=>({work:w,edition:e})),nextOffset:null}
   }
   const target=new URL('/search.json',api)
@@ -150,9 +166,19 @@ async function visibleEditions(provider:string, input:string, offset:number, sel
   return {results:results.filter(row => matchesPublisher(row.edition.publisher, selection.publisher)),nextOffset:docs.length===12?offset+12:null}
 }
 
-async function json(url: URL) { return object(JSON.parse((await read(url)).toString('utf8'))) }
+async function json(url: URL, isbnLookup = false) { return object(JSON.parse((await read(url, { isbnLookup })).toString('utf8'))) }
 export async function handleBookCatalog(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
   const reply = (status: number, data: unknown) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(data)) }
+  if(req.method==='POST' && url.pathname==='/api/book-catalog/page-cover') {
+    if(!memoryOriginAllowed(req)||!req.headers['x-wv-client'])return reply(403,{error:'Open this book in Worldview.'})
+    try {
+      const body=await readMemoryBody(req)
+      const bytes=await coverFromPage(text(body.url,4000))
+      res.writeHead(200,{'content-type':'image/png','content-length':bytes.length,'x-content-type-options':'nosniff','cache-control':'no-store'})
+      res.end(bytes)
+    }catch(error){reply(422,{error:error instanceof Error?error.message:'Could not read this cover.'})}
+    return
+  }
   if(req.method==='POST' && url.pathname==='/api/book-catalog/evidence') {
     if(!memoryOriginAllowed(req)||!req.headers['x-wv-client'])return reply(403,{error:'Open this book in Worldview.'})
     try {
@@ -175,7 +201,7 @@ export async function handleBookCatalog(req: IncomingMessage, res: ServerRespons
     if (url.pathname === '/api/book-catalog/google-cover') {
       const id=url.searchParams.get('id')??''
       if(!/^[A-Za-z0-9_-]{1,80}$/.test(id))bad('Invalid volume ID.')
-      const bytes=await read(new URL('https://books.google.com/books/content?id='+id+'&printsec=frontcover&img=1&zoom=1&source=gbs_api'),true)
+      const bytes=await read(new URL('https://books.google.com/books/content?id='+id+'&printsec=frontcover&img=1&zoom=1&source=gbs_api'),{ image:'jpeg' })
       res.writeHead(200,{'content-type':'image/jpeg','cache-control':'private, max-age=86400'});res.end(bytes);return
     }
     if (url.pathname === '/api/book-catalog/search') {
@@ -202,10 +228,25 @@ export async function handleBookCatalog(req: IncomingMessage, res: ServerRespons
       const entries = list(page.entries)
       return reply(200, { editions: entries.flatMap(edition), nextOffset: entries.length === pageSize && (typeof page.size !== 'number' || offset + pageSize < page.size) ? offset + pageSize : null })
     }
+    if (url.pathname === '/api/book-catalog/publisher-cover') {
+      const isbn = editionIsbn(url.searchParams.get('isbn') ?? '')
+      const source = publisherCoverUrls.get(isbn)
+      if (!source) throw new CatalogError(404, 'No publisher cover is available for this ISBN.')
+      const bytes = await read(new URL(source), { image:'png' })
+      res.writeHead(200, { 'content-type': 'image/png', 'content-length': bytes.length, 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=900' })
+      res.end(bytes); return
+    }
+    if (url.pathname === '/api/book-catalog/isbn-cover') {
+      const isbn = editionIsbn(url.searchParams.get('isbn') ?? '')
+      if (!isbn) bad('Invalid cover ISBN.')
+      const bytes = await read(new URL('https://covers.openlibrary.org/b/isbn/' + isbn + '-L.jpg?default=false'), { image:'jpeg' })
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': bytes.length, 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=900' })
+      res.end(bytes); return
+    }
     if (url.pathname === '/api/book-catalog/cover') {
       const id = url.searchParams.get('id') ?? ''
       if (!/^[1-9]\d{0,9}$/.test(id)) bad('Invalid Open Library cover.')
-      const bytes = await read(new URL('https://covers.openlibrary.org/b/id/' + id + '-L.jpg?default=false'), true)
+      const bytes = await read(new URL('https://covers.openlibrary.org/b/id/' + id + '-L.jpg?default=false'), { image:'jpeg' })
       res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': bytes.length, 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=900' }); res.end(bytes); return
     }
     reply(404, { error: 'Unknown book catalog operation.' })

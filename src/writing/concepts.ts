@@ -1,3 +1,4 @@
+import type { ConnectedLine } from './connectedLineModel.ts'
 import type { WritingNode } from './types.ts'
 
 export type ConceptRelation = 'concept' | 'example'
@@ -106,6 +107,7 @@ export function recognizedPassages(content: WritingNode, term: ConceptTerm, matc
 /** Include the surrounding paragraph for an explicit mark, whose selected words may be just one term. */
 export function writingReferenceStructure(root: WritingNode) {
   const blocks: { start: number; end: number; text: string; children: WritingNode[] }[] = []
+  const connected: { line: ConnectedLine; from: number; to: number; text: string }[] = []
   const atoms: { node: WritingNode; at: number }[] = []
   const savedQuoteMarks: { start: number; end: number; quote: string }[] = []
   function visit(node: WritingNode, pos: number): number {
@@ -120,9 +122,14 @@ export function writingReferenceStructure(root: WritingNode) {
     if (!node.content && node.type !== 'doc' && !block) return 1
     let offset = pos + (node.type === 'doc' ? 0 : 1)
     for (const child of node.content ?? []) offset += visit(child, offset)
+    if (node.type === 'paragraph' && node.attrs?.connectedLine && offset > pos + 1) {
+      const line = node.attrs.connectedLine as ConnectedLine
+      const text = (node.content ?? []).map(child => child.text ?? child.attrs?.label ?? ' ').join('').trim()
+      if (text) connected.push({ line, from: pos + 1, to: offset, text })
+    }
     if (block) blocks.push({ start: pos + 1, end: offset, children: node.content ?? [], text: (node.content ?? []).map(child => child.text ?? ' ').join('') })
     return offset - pos + (node.type === 'doc' ? 0 : 1)
   }
   visit(root, 0)
-  return { blocks, atoms, savedQuoteMarks }
+  return { blocks, atoms, savedQuoteMarks, connected }
 }

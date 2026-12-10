@@ -8,11 +8,17 @@ export function CrmMentionPassages({ id, kind }: { id: string; kind: 'person' | 
   const { writings } = usePersonalLibrary()
   const books = useBookshelf(state => state.books)
   const passages = useMemo(() => writings.flatMap(doc => {
-    const { atoms, blocks } = writingReferenceStructure(doc.content)
+    const { atoms, blocks, connected } = writingReferenceStructure(doc.content)
     const book = books.find(item => item.id === doc.bookEditionId)
     if (book?.archivedAt) return []
     const mentions = atoms.filter(({ node }) => kind === 'company' ? node.type === 'crmCompanyMention' && node.attrs?.companyId === id : node.type === 'crmMention' && node.attrs?.personId === id)
-    return mentions.map(({ node, at }) => {
+    const source = book ? '#/bookshelf?book=' + encodeURIComponent(book.id) + '&note=' : '#/write?doc='
+    const title = [book?.title, doc.chapter || doc.title].filter(Boolean).join(' · ')
+    const linked = connected.filter(({ line }) => line.kind === kind && line.target === id).map(({ line, text }) => ({
+      href: source + encodeURIComponent(doc.id) + '&connected=' + encodeURIComponent(line.id),
+      title, before: '', name: '', after: text.length > 220 ? text.slice(0, 220) + '…' : text,
+    }))
+    return [...linked, ...mentions.map(({ node, at }) => {
       const block = blocks.find(item => item.start <= at && item.end > at)
       let position = block?.start ?? at
       let before = '', after = ''
@@ -26,15 +32,14 @@ export function CrmMentionPassages({ id, kind }: { id: string; kind: 'person' | 
       }
       const params = new URLSearchParams({ atom: String(at), [kind]: id })
       if (node.attrs?.mentionId) params.set('mention', String(node.attrs.mentionId))
-      const source = book ? '#/bookshelf?book=' + encodeURIComponent(book.id) + '&note=' : '#/write?doc='
       return {
         href: source + encodeURIComponent(doc.id) + '&' + params,
-        title: [book?.title, doc.chapter || doc.title].filter(Boolean).join(' · '),
+        title,
         before: before.length > 90 ? '…' + before.slice(-90) : before,
         after: after.length > 130 ? after.slice(0, 130) + '…' : after,
         name: String(node.attrs?.label),
       }
-    })
+    })]
   }), [writings, books, id, kind])
 
   return <section aria-label={kind === 'company' ? 'Company mentions' : 'Person mentions'}>
@@ -42,7 +47,7 @@ export function CrmMentionPassages({ id, kind }: { id: string; kind: 'person' | 
     {passages.length ? passages.map(passage =>
       <a className="mention-passage" href={passage.href} key={passage.href}>
         <small>{passage.title}</small>
-        <span>{passage.before}<strong>@{passage.name}</strong>{passage.after}</span>
+        <span>{passage.before}{passage.name && <strong>@{passage.name}</strong>}{passage.after}</span>
       </a>
     ) : <p>No saved notes mention this {kind} yet.</p>}
   </section>

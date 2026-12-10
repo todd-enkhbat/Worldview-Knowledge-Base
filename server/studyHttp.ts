@@ -5,7 +5,7 @@ import type { WorldDb } from './worldDb.ts'
 import type { ChangeBus } from './changes.ts'
 import { memoryOriginAllowed, readMemoryBody, sendMemoryJson } from './memoryHttp.ts'
 import { applyStudy, decodeStudy, normalizeTerm, STUDY_KEY } from '../src/study/model.ts'
-import { definition, installPack, packStatus } from './studyDictionary.ts'
+import { lookupDictionary, installPack, packStatus } from './studyDictionary.ts'
 export async function studyHttp(
   req: IncomingMessage,
   res: ServerResponse,
@@ -42,12 +42,17 @@ export async function studyHttp(
       if(!['localhost','127.0.0.1','[::1]'].includes(new URL('http://'+req.headers.host).hostname))throw Error('Local explanations require the desktop workspace.')
       return sendMemoryJson(res,200,await explainLocally(String(v.text??''),String(v.book??''), String(v.context??'').slice(0,1500)))
     }
-    if(action==='lookup'){
-      const term=String(v.term??''),language=String(v.language??'en')
-      const saved=decodeStudy(db.getKv(STUDY_KEY)).words.filter(w=>normalizeTerm(w.term)===normalizeTerm(term)).map(w=>({language:w.language,name:w.language,senses:w.senses,source:w.source}))
-      if(saved.some(w=>w.language===language))return sendMemoryJson(res,200,saved)
-      try{const rows=await definition(dir,term,language);return sendMemoryJson(res,200,rows.length?rows:saved)}
-      catch(error){if(saved.length)return sendMemoryJson(res,200,saved);throw error}
+    if (action === 'lookup') {
+      const term = String(v.term ?? ''), language = String(v.language ?? 'en')
+      const saved = decodeStudy(db.getKv(STUDY_KEY)).words
+        .filter(word => normalizeTerm(word.term) === normalizeTerm(term))
+        .map(word => ({ term: word.term, language: word.language, name: word.language, senses: word.senses, source: word.source }))
+      const result = saved.some(word => word.language === language)
+        ? { definitions: saved, suggestions: [] }
+        : await lookupDictionary(dir, term, language)
+      if (generation !== db.getReplacementGeneration()) throw Error('The workspace changed. Look up the word again.')
+      const reply = result.definitions.length || !saved.length ? result : { ...result, definitions: saved }
+      return sendMemoryJson(res, 200, v.includeSuggestions ? reply : reply.definitions)
     }
     if (action === 'install') {
       installPack(dir, String(v.language))

@@ -17,11 +17,11 @@ export function Dictionary({ selection }: { selection: DictionarySelection | nul
   useEffect(() => { void refresh() }, [refresh])
   return <>
     <h1>Dictionary</h1>
-    <Lookup key={selection?.serial || 0} fieldLabel="Word or phrase" initial={selection?.text} context={selection?.context} changed={refresh} />
-    {!!recent?.length && <section className="enki-recent"><h2>Recent words</h2>{recent.map(word => (
+    <Lookup manualSave key={selection?.serial || 0} fieldLabel="Word or phrase" initial={selection?.text} context={selection?.context} changed={refresh} />
+    {!!recent?.length && <section className="enki-recent"><h2>Recently saved</h2>{recent.map(word => (
       <details key={word.id}><summary>{word.term}</summary><p>{word.senses[word.selected]?.meaning}</p></details>
     ))}</section>}
-    {recent?.length === 0 && <p className="enki-hint">Looked-up words are saved to your vocabulary.</p>}
+    {recent?.length === 0 && <p className="enki-hint">Save a word to add it to your vocabulary.</p>}
     {message && <p role="status" className="enki-hint">{message} <button onClick={refresh}>Retry</button></p>}
   </>
 }

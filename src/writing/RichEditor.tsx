@@ -1,11 +1,14 @@
+import { SourcePicker } from './SourcePicker.tsx'
+import { createPortal } from 'react-dom'
 import {MentionOptions} from './MentionOptions.tsx'
 import { CrmMentionPicker } from './CrmMentionPicker.tsx'
 import { SelectionConcepts, type ConceptActions } from './SelectionConcepts.tsx'
 import type { ConceptTerm } from './concepts.ts'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
-import type { ChainedCommands } from '@tiptap/core'
-import { Selection } from '@tiptap/pm/state'
+import { getMarkRange, type ChainedCommands } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Selection, TextSelection } from '@tiptap/pm/state'
 import { ArrowClockwise, ArrowCounterClockwise, Code, Image, Paperclip, Link as LinkIcon, LinkBreak, ListBullets, ListNumbers, Minus, MusicNote, TextAlignCenter, TextAlignJustify, TextAlignLeft, TextAlignRight, TextB, TextItalic, TextStrikethrough, TextUnderline, VideoCamera, X, ArrowUp, ArrowDown, DotsSixVertical, Highlighter, Scribble, ListDashes, TextAa, CaretDown } from '@phosphor-icons/react'
 import { emptyWritingContent, safeWritingLink, validateWritingContent } from './model.ts'
 import { insertWritingMedia, parseWritingEmbed } from './media.ts'
@@ -15,6 +18,7 @@ import './richEditor.css'
 
 export interface RichEditorProps {
   documentId: string
+  toolbarTarget?: HTMLElement | null
   ariaLabel?: string
   content: WritingNode
   onInvalidContent?: (text:string)=>void
@@ -32,6 +36,8 @@ export interface RichEditorProps {
 }
 type SlashState = { from: number; to: number; query: string; active: number }
 type MenuCommand = { id: string; label: string; hint: string; run: (editor: Editor) => void }
+type PastedLink = { doc: ProseMirrorNode; from: number; to: number; href: string }
+const bookmarkClass = 'writing-bookmark'
 type Bookmark = ReturnType<Selection['toJSON']>
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
@@ -47,7 +53,7 @@ function signature(content: WritingNode): string {
 export function RichEditor(props: RichEditorProps) { return <EditorSession key={props.documentId} {...props} /> }
 export default RichEditor
 
-function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant = 'document', editable = true, preview = false, header, footer, onReady, onUpload = insertWritingMedia, onInsertEmbed, topics = [], conceptActions }: RichEditorProps) {
+function EditorSession({ toolbarTarget, content, onChange, onInvalidContent, ariaLabel, variant = 'document', editable = true, preview = false, header, footer, onReady, onUpload = insertWritingMedia, onInsertEmbed, topics = [], conceptActions }: RichEditorProps) {
   const notebook = variant === 'notebook'
   const source = variant === 'source'
   const hasConcepts = !!conceptActions
@@ -60,6 +66,16 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [uploading, setUploading] = useState(false)
   const [incoming, setIncoming] = useState<WritingNode | null>(null)
   const [dialog, setDialog] = useState<'link' | 'embed' | 'footnote' | null>(null), [url, setUrl] = useState('')
+  const [linkLabel, setLinkLabel] = useState('')
+  const [linkPosition, setLinkPosition] = useState<number | null>(null)
+  const [pastedLink, setPastedLink] = useState<PastedLink | null>(null)
+  const pastedLinkRef = useRef<PastedLink | null>(null)
+  const linkPanel = useRef<HTMLDivElement>(null)
+  function showPastedLink(link: PastedLink | null) {
+    pastedLinkRef.current = link
+    setPastedLink(link)
+  }
+  const linkLabelInput = useRef<HTMLInputElement>(null)
   const urlInput = useRef<HTMLInputElement | HTMLTextAreaElement>(null), fileInput = useRef<HTMLInputElement>(null)
   const topicsRef = useRef(topics)
   const conceptButton = useRef<HTMLButtonElement>(null)
@@ -156,11 +172,17 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
       },
       handleKeyDown(_view, event) {
         if (event.isComposing || _view.composing) return false
+        if (event.metaKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'h' && callbacks.current.canEdit && activeEditor.current) {
+          event.preventDefault()
+          activeEditor.current.chain().focus().unsetBackgroundColor().toggleHighlight({ color: '#fff2a8' }).run()
+          return true
+        }
         if (activeEditor.current && callbacks.current.canEdit && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
           event.preventDefault()
           editLink(activeEditor.current)
           return true
         }
+        if (pastedLinkRef.current && event.key !== 'Tab') showPastedLink(null)
         if (conceptButton.current) {
           if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
             event.preventDefault(); conceptButton.current.click(); return true
@@ -174,12 +196,30 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
         if (event.key === 'Escape' && !slashState.current) setBubble(null)
         return slashHandler.current?.(event) ?? false
       },
-      handlePaste(_view, event) {
-        const files = [...(event.clipboardData?.files ?? [])]
-        if (!files.length) return false
-        event.preventDefault()
+      handlePaste(view, event) {
+        if (!callbacks.current.canEdit) return false
         const current = activeEditor.current
-        if (current) { remember(current); void upload(files, current) }
+        if (!current) return false
+        const files = [...(event.clipboardData?.files ?? [])]
+        if (files.length) {
+          event.preventDefault()
+          remember(current)
+          void upload(files, current)
+          return true
+        }
+        const href = event.clipboardData?.getData('text/plain')?.trim() ?? ''
+        const { from, to, $from, $to, empty } = view.state.selection
+        const link = view.state.schema.marks.link
+        if (!/^https?:\/\/[^\s]+$/i.test(href) || !safeWritingLink(href) ||
+          !$from.sameParent($to) || !$from.parent.type.allowsMarkType(link) || $from.parent.type.spec.code) return false
+        event.preventDefault()
+        const tr = view.state.tr
+        if (empty) tr.insertText(href, from)
+        const end = empty ? from + href.length : to
+        tr.addMark(from, end, link.create({ href })).removeStoredMark(link)
+        view.dispatch(tr)
+        anchorLinkPanel(current, end)
+        showPastedLink({ doc: view.state.doc, from, to: end, href })
         return true
       },
       handleDrop(view, event) {
@@ -207,9 +247,13 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
       created.view.dispatch(created.state.tr.setMeta('writing:ready', true))
       if (mounted.current) callbacks.current.onReady?.(created)
     },
-    onBlur({ event }) { const target = event.relatedTarget; if (!(target instanceof Element) || !target.closest('.writing-selection-menu,.writing-notebook-toolbar,.writing-rich-toolbar,.writing-editor-link-form,.writing-slash-menu')) { setBubble(null); setSlashMenu(null) } },
+    onBlur({ event }) { const target = event.relatedTarget; if (!(target instanceof Element) || !target.closest('.writing-paste-options,.writing-selection-menu,.writing-notebook-toolbar,.writing-rich-toolbar,.writing-editor-link-form,.writing-slash-menu')) { setBubble(null); setSlashMenu(null) } },
     onSelectionUpdate({ editor: current }) { remember(current); updateOverlays(current) },
-    onTransaction({ editor: current, transaction }) { if (transaction.docChanged && mounted.current) { updateOverlays(current); if (sectionOpen.current) setSectionVersion((version) => version + 1) } },
+    onTransaction({ editor: current, transaction }) { if (transaction.docChanged && mounted.current) {
+      if (pastedLinkRef.current && pastedLinkRef.current.doc !== current.state.doc) showPastedLink(null)
+      updateOverlays(current)
+      if (sectionOpen.current) setSectionVersion((version) => version + 1)
+    } },
     onUpdate({ editor: current }) {
       if (!mounted.current || !callbacks.current.canEdit || current.isDestroyed) return
       const next = normalizedWritingJSON(current.getJSON())
@@ -227,7 +271,7 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
     if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('writing:topic-terms', true))
   }, [editor, topics])
   useEffect(() => {
-    if (!editable || preview) { setDialog(null); setBubble(null); setSlashMenu(null); setShowSections(false) }
+    if (!editable || preview) { showPastedLink(null); setDialog(null); setBubble(null); setSlashMenu(null); setShowSections(false) }
     if (!editor || editor.isDestroyed) return
     activeEditor.current = editor
     const next = editable && !preview
@@ -249,7 +293,12 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
     editor.chain().setMeta(WRITING_EXTERNAL_UPDATE, true).setContent(next, { emitUpdate: false }).run()
     saved.current = normalizedWritingJSON(editor.getJSON()); bookmark.current = null
   }, [content, editor])
-  useEffect(() => { if (dialog) urlInput.current?.focus() }, [dialog])
+  useEffect(() => {
+    if (!dialog) return
+    const field = dialog === 'link' && urlInput.current?.value ? linkLabelInput.current : urlInput.current
+    field?.focus()
+    if (field === linkLabelInput.current) field?.select()
+  }, [dialog])
 
   function apply(action: (chain: ChainedCommands) => ChainedCommands) {
     if (!editor || editor.isDestroyed || !editable || preview) return
@@ -257,20 +306,41 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
     action(editor.chain().focus(undefined, { scrollIntoView: false })).run()
     remember(editor)
   }
-  function editLink(current: Editor) {
-    remember(current)
-    setUrl(String(current.getAttributes('link').href ?? ''))
+  function anchorLinkPanel(current: Editor, pos: number) {
+    try { setLinkPosition(current.view.coordsAtPos(pos).bottom) }
+    catch { setLinkPosition(null) }
+  }
+  function editLink(current: Editor, pasted = pastedLinkRef.current) {
+    const { doc, selection, schema } = current.state
+    const range = pasted?.doc === doc ? pasted
+      : selection.empty ? getMarkRange(selection.$from, schema.marks.link) : selection
+    const mark = range && doc.resolve(range.from).nodeAfter?.marks.find(mark => mark.type === schema.marks.link)
+    bookmark.current = range ? TextSelection.create(doc, range.from, range.to).toJSON() : selection.toJSON()
+    setLinkLabel(range ? doc.textBetween(range.from, range.to, ' ', ' ') : '')
+    setUrl(pasted?.doc === doc ? pasted.href : String(mark?.attrs.href ?? ''))
+    anchorLinkPanel(current, range?.to ?? selection.to)
+    showPastedLink(null)
     setDialog('link')
     setError('')
   }
   function openLink() { if (editor) editLink(editor) }
-  function closeDialog() { setDialog(null); if (editor && !editor.isDestroyed) { restore(editor); editor.commands.focus(undefined, { scrollIntoView: false }) } }
-  function submitUrl(event: FormEvent) {
+  function closeDialog() { setDialog(null); setLinkPosition(null); if (editor && !editor.isDestroyed) { restore(editor); editor.commands.focus(undefined, { scrollIntoView: false }) } }
+  function usePastedLink(action: 'bookmark' | 'embed') {
+    const link = pastedLinkRef.current
+    if (!editor || !link || editor.state.doc !== link.doc) { showPastedLink(null); return }
+    const embed = action === 'embed' ? parseWritingEmbed(link.href) : null
+    const content = embed
+      ? { type: 'writingEmbed', attrs: { url: embed.url, provider: embed.provider } }
+      : { type: 'paragraph', content: [{ type: 'text', text: new URL(link.href).hostname, marks: [{ type: 'link', attrs: { href: link.href, class: bookmarkClass } }] }] }
+    showPastedLink(null)
+    editor.chain().focus().insertContentAt({ from: link.from, to: link.to }, content).run()
+  }
+  function submitUrl(event: FormEvent, asEmbed = false) {
     event.preventDefault()
     if (dialog === 'footnote') {
       if (!url.trim()) { setError('Write a note before inserting it.'); return }
       apply((chain) => editor?.isActive('writingFootnote') ? chain.updateAttributes('writingFootnote', { text: url.trim() }) : chain.insertContent({ type: 'writingFootnote', attrs: { id: crypto.randomUUID(), text: url.trim() } }))
-    } else if (dialog === 'embed') {
+    } else if (dialog === 'embed' || asEmbed) {
       const embed = parseWritingEmbed(url)
       if (!embed) { setError('Use a public YouTube or Vimeo video URL.'); return }
       apply((chain) => chain.insertContent({ type: 'writingEmbed', attrs: { url: embed.url, provider: embed.provider } }))
@@ -278,7 +348,22 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
       const value = url.trim()
       const href = /^[\w.-]+\.[a-z]{2,}(?:\/|$)/i.test(value) ? `https://${value}` : value
       if (!safeWritingLink(href)) { setError('Use an HTTP, HTTPS, or mailto link without embedded credentials.'); return }
-      apply((chain) => chain.extendMarkRange('link').setLink({ href }))
+      if (!editor || !callbacks.current.canEdit) return
+      restore(editor)
+      const { doc, selection, schema } = editor.state
+      const { from, to, empty } = selection
+      const selectedText = doc.textBetween(from, to, ' ', ' ')
+      const text = linkLabel === selectedText && !empty ? selectedText : linkLabel.trim() || selectedText || href
+      const previous = doc.resolve(from).nodeAfter?.marks.find(mark => mark.type === schema.marks.link)
+      const mark = schema.marks.link.create({ ...previous?.attrs, href })
+      const tr = editor.state.tr
+      const replace = empty || text !== selectedText
+      if (replace) tr.insertText(text, from, to)
+      const end = replace ? from + text.length : to
+      tr.removeMark(from, end, schema.marks.link).addMark(from, end, mark)
+      if (!empty) tr.setSelection(TextSelection.create(tr.doc, from, end))
+      editor.view.dispatch(tr.removeStoredMark(schema.marks.link))
+      remember(editor)
     }
     setError(''); closeDialog()
   }
@@ -329,21 +414,35 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
     else { node.removeAttribute('aria-controls'); node.removeAttribute('aria-autocomplete'); node.removeAttribute('aria-activedescendant') }
   }, [editor, slash, dialogId, matchingCommands])
   useEffect(() => { if (!editor) return; const reposition = () => { if (!editor.isDestroyed && (editor.isFocused || conceptButton.current?.closest('.writing-selection-menu')?.contains(document.activeElement))) updateOverlays(editor); else setBubble(null) }; document.addEventListener('scroll', reposition, true); window.addEventListener('resize', reposition); return () => { document.removeEventListener('scroll', reposition, true); window.removeEventListener('resize', reposition) } }, [editor, updateOverlays])
+  useEffect(() => {
+    if (!pastedLink || !editor) return
+    function dismiss(event: PointerEvent) {
+      if (!linkPanel.current?.contains(event.target as Node)) showPastedLink(null)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [pastedLink, editor])
   const sections = showSections && editor && !editor.isDestroyed ? writingSections(editor) : []
   void sectionVersion
-  return <div className={`writing-rich-editor ${notebook ? 'is-notebook' : source ? 'is-source' : ''} ${preview ? 'is-preview' : ''}`}>
-    {editor && <MentionOptions scope={editor.view.dom}/>}
-    {editor && editable && !preview && <CrmMentionPicker editor={editor} />}
-    {!preview && <WritingToolbar notebook={notebook} conceptControl={notebook && editor && conceptActions && editable && <SelectionConcepts editor={editor} actions={conceptActions} primaryRef={conceptButton} onMessage={setNotice} mode="primary" />} editor={editor} disabled={!editable} uploading={uploading} canUpload={!!onUpload} remember={() => { if (editor) remember(editor) }} apply={apply} onLink={openLink} onFootnote={footnote} onSketch={insertSketch} showSections={showSections} onSections={() => setShowSections((value) => !value)} onPickMedia={pickMedia} onEmbed={() => {
+  const toolbar = !preview && <WritingToolbar docked={!!toolbarTarget} notebook={notebook} conceptControl={notebook && editor && conceptActions && editable && <SelectionConcepts editor={editor} actions={conceptActions} primaryRef={conceptButton} onMessage={setNotice} mode="primary" />} editor={editor} disabled={!editable} uploading={uploading} canUpload={!!onUpload} remember={() => { if (editor) remember(editor) }} apply={apply} onLink={openLink} onConnect={() => {
+      if (!editor) return
+      restore(editor)
+      if (editor.commands.connectWritingLine()) { setNotice('Line connected.'); editor.commands.focus() }
+      else setNotice('Place the cursor on a paragraph beneath a concept, person, or company.')
+    }} onFootnote={footnote} onSketch={insertSketch} showSections={showSections} onSections={() => setShowSections((value) => !value)} onPickMedia={pickMedia} onEmbed={() => {
       if (!editor) return
       remember(editor)
       if (callbacks.current.onInsertEmbed) { restore(editor); callbacks.current.onInsertEmbed(editor) }
       else { setDialog('embed'); setUrl(''); setError('') }
-    }} />}
+    }} />
+  return <div className={`writing-rich-editor ${notebook ? 'is-notebook' : source ? 'is-source' : ''} ${preview ? 'is-preview' : ''}`}>
+    {editor && <MentionOptions scope={editor.view.dom}/>}
+    {editor && editable && !preview && <><CrmMentionPicker editor={editor} /><SourcePicker editor={editor}/></>}
+    {toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar}
     {bubble && editable && !preview && !dialog && <div ref={selectionMenu} className={`writing-selection-menu ${hasConcepts ? 'has-concepts' : ''}`} role="toolbar" aria-label="Selection formatting" onPointerDownCapture={() => { if (editor) remember(editor) }} onKeyDown={event => {
       if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); editor?.commands.focus(undefined, { scrollIntoView: false }); setBubble(null) }
     }}>
-      {editor && conceptActions && <SelectionConcepts editor={editor} actions={conceptActions} primaryRef={notebook ? undefined : conceptButton} onMessage={setNotice} mode={notebook ? 'secondary' : 'all'} />}
+      {editor && conceptActions && <SelectionConcepts editor={editor} actions={conceptActions} primaryRef={notebook ? undefined : conceptButton} onMessage={setNotice} />}
       {(!notebook || !hasConcepts) && <div className="writing-selection-format">{[['Bold', TextB, () => apply((chain) => chain.toggleBold())], ['Italic', TextItalic, () => apply((chain) => chain.toggleItalic())], ['Highlight', Highlighter, () => apply((chain) => chain.toggleHighlight({ color: '#fff2a8' }))]].map(([label, Icon, action]) => {
         const Symbol = Icon as typeof TextB
         return <button key={String(label)} type="button" aria-label={`Selection ${label}`} aria-pressed={label === 'Bold' ? editor?.isActive('bold') : label === 'Italic' ? editor?.isActive('italic') : label === 'Highlight' ? editor?.isActive('highlight') : undefined} title={String(label)} onMouseDown={event => event.preventDefault()} onClick={action as () => void}><Symbol size={17} aria-hidden="true" /></button>
@@ -359,8 +458,20 @@ function EditorSession({ content, onChange, onInvalidContent, ariaLabel, variant
     <input ref={fileInput} hidden type="file" multiple aria-label="Upload document media" onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ''; if (editor) void upload(files, editor) }} />
     {incoming && <div className="writing-editor-conflict" role="alert"><p>Another version of this document arrived. Your current edits are still here.</p><div><button type="button" disabled={!editable || preview} onClick={() => { if (!editor || !editable || preview) return; const next = normalizedWritingJSON(editor.getJSON()); saved.current = next; setIncoming(null); callbacks.current.onChange(next) }}>Keep my version</button><button type="button" onClick={() => { if (!editor) return; editor.chain().setMeta(WRITING_EXTERNAL_UPDATE, true).setContent(incoming, { emitUpdate: false }).run(); saved.current = normalizedWritingJSON(editor.getJSON()); touched.current = false; bookmark.current = null; setIncoming(null) }}>Load incoming version</button></div></div>}
     {(error || notice) && <div className={`writing-editor-notice ${error ? 'is-error' : ''}`} role={error ? 'alert' : 'status'}><span>{error || notice}</span><button type="button" aria-label="Dismiss editor message" onClick={() => { setError(''); setNotice('') }}><X size={15} aria-hidden="true" /></button></div>}
-    {dialog && !preview && <form className="writing-editor-link-form" onSubmit={submitUrl} aria-labelledby={dialogId} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeDialog() } }}><label id={dialogId} htmlFor={`${dialogId}-url`}>{dialog === 'footnote' ? 'Footnote' : dialog === 'embed' ? 'YouTube or Vimeo URL' : 'Link URL'}</label>{dialog === 'footnote' ? <textarea id={`${dialogId}-url`} ref={(element) => { urlInput.current = element }} value={url} onChange={(event) => setUrl(event.target.value)} maxLength={20000} rows={3} placeholder="A source, an aside, a little context…" /> : <input id={`${dialogId}-url`} ref={(element) => { urlInput.current = element }} value={url} onChange={(event) => setUrl(event.target.value)} type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://…" />}<button type="submit" disabled={!url.trim()}>{dialog === 'footnote' ? 'Save footnote' : dialog === 'embed' ? 'Insert video' : 'Apply link'}</button>{dialog === 'link' && <button type="button" onClick={() => { apply((chain) => chain.extendMarkRange('link').unsetLink()); closeDialog() }}>Remove link</button>}<button type="button" aria-label="Close link form" onClick={closeDialog}><X size={17} aria-hidden="true" /></button></form>}
     <div className="writing-editor-page">{header}<EditorContent editor={editor} className="writing-editor-content" />{footer}</div>
+    {(pastedLink || dialog) && !preview && <div ref={linkPanel} className={linkPosition === null ? undefined : 'writing-link-panel'} style={linkPosition === null ? undefined : { '--link-anchor': linkPosition + 'px' } as React.CSSProperties}>
+      {pastedLink && !dialog && <div className="writing-paste-options" role="group" aria-label="Pasted link appearance" onKeyDown={event => {
+        if (event.key === 'Escape') { event.stopPropagation(); showPastedLink(null); editor?.commands.focus() }
+      }}>
+        <button type="button" onClick={() => { showPastedLink(null); editor?.commands.focus() }}>Keep link</button>
+        <button type="button" onClick={() => { if (editor) editLink(editor, pastedLink) }}>Rename</button>
+        <button type="button" onClick={() => usePastedLink('bookmark')}>Bookmark</button>
+        {parseWritingEmbed(pastedLink.href) && <button type="button" onClick={() => usePastedLink('embed')}>Embed video</button>}
+      </div>}
+      {dialog && !preview && <form className="writing-editor-link-form" onSubmit={event => submitUrl(event, (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'embed')} aria-labelledby={dialogId} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeDialog() } }}><label id={dialogId} htmlFor={`${dialogId}-url`}>{dialog === 'footnote' ? 'Footnote' : dialog === 'embed' ? 'YouTube or Vimeo URL' : 'Link URL'}</label>{dialog === 'footnote' ? <textarea id={`${dialogId}-url`} ref={(element) => { urlInput.current = element }} value={url} onChange={(event) => setUrl(event.target.value)} maxLength={20000} rows={3} placeholder="A source, an aside, a little context…" /> : <input id={`${dialogId}-url`} ref={(element) => { urlInput.current = element }} value={url} onChange={(event) => setUrl(event.target.value)} type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://…" />} {dialog === 'link' && <><label htmlFor={`${dialogId}-label`}>Display text</label><input ref={linkLabelInput} id={`${dialogId}-label`} value={linkLabel} onChange={event => setLinkLabel(event.target.value)} maxLength={4000} placeholder="Use the URL" /></>}<button type="submit" disabled={!url.trim()}>{dialog === 'footnote' ? 'Save footnote' : dialog === 'embed' ? 'Insert video' : 'Apply link'}</button>{dialog === 'link' && parseWritingEmbed(url) && <button type="submit" value="embed">Embed video</button>}
+      {dialog === 'link' && editor?.state.selection && url && <button type="button" onClick={() => { apply((chain) => chain.extendMarkRange('link').unsetLink()); closeDialog() }}>Remove link</button>}<button type="button" aria-label="Close link form" onClick={closeDialog}><X size={17} aria-hidden="true" /></button></form>}
+    </div>}
+
   </div>
 }
 
@@ -382,13 +493,13 @@ function selectionTypography(editor: Editor) {
   return { family: family ?? '', size: size ?? '' }
 }
 
-function WritingToolbar({ notebook, conceptControl, editor, disabled, uploading, canUpload, remember, apply, onLink, onFootnote, onSketch, showSections, onSections, onPickMedia, onEmbed }: { notebook: boolean; conceptControl: ReactNode; editor: Editor | null; disabled: boolean; uploading: boolean; canUpload: boolean; remember: () => void; apply: (action: (chain: ChainedCommands) => ChainedCommands) => void; onLink: () => void; onFootnote: () => void; onSketch: () => void; showSections: boolean; onSections: () => void; onPickMedia: (kind: 'file' | 'image' | 'video' | 'audio') => void; onEmbed: () => void }) {
+function WritingToolbar({ docked, notebook, conceptControl, editor, disabled, uploading, canUpload, remember, apply, onLink, onConnect, onFootnote, onSketch, showSections, onSections, onPickMedia, onEmbed }: { docked: boolean; notebook: boolean; conceptControl: ReactNode; editor: Editor | null; disabled: boolean; uploading: boolean; canUpload: boolean; remember: () => void; apply: (action: (chain: ChainedCommands) => ChainedCommands) => void; onLink: () => void; onConnect: () => void; onFootnote: () => void; onSketch: () => void; showSections: boolean; onSections: () => void; onPickMedia: (kind: 'file' | 'image' | 'video' | 'audio') => void; onEmbed: () => void }) {
   const [expanded, setExpanded] = useState(false)
   const tools = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null), trayId = useId()
   useEffect(() => {
     if (!expanded) return
     const outside = (event: PointerEvent) => { if (!tools.current?.contains(event.target as globalThis.Node)) setExpanded(false) }
-    const escape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') { setExpanded(false); toggle.current?.focus(); event.preventDefault() } }
+    const escape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) { setExpanded(false); toggle.current?.focus(); event.preventDefault() } }
     document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) }
   }, [expanded])
@@ -406,39 +517,60 @@ function WritingToolbar({ notebook, conceptControl, editor, disabled, uploading,
   }
   const attach = <button type="button" className="writing-tool-label" aria-label="Attach photos or files" disabled={off || uploading}
     onMouseDown={event => event.preventDefault()} onClick={() => onPickMedia('file')}><Paperclip size={17} aria-hidden="true" />Attach</button>
-  if (notebook) return <div className="writing-notebook-toolbar" role="group" aria-label="Note formatting" onPointerDownCapture={remember}>
-    {icon('Bold', TextB, () => apply(chain => chain.toggleBold()), state?.bold)}
-    {icon('Italic', TextItalic, () => apply(chain => chain.toggleItalic()), state?.italic)}
-    {icon('Bullet list', ListBullets, () => apply(chain => chain.toggleBulletList()), state?.bullet)}
-    {attach}
-    {conceptControl}
-  </div>
-  const fonts = [{ value: '', label: 'Document font' }, { value: 'Georgia, serif', label: 'Georgia' }, { value: 'Palatino, serif', label: 'Palatino' }, { value: 'Alte Haas, Helvetica, sans-serif', label: 'Alte Haas' }, { value: 'Helvetica Neue, sans-serif', label: 'Helvetica Neue' }, { value: 'Menlo, monospace', label: 'Menlo' }]
-  const sizes = ['', '8px', '10px', '11px', '12px', '14px', '16px', '18px', '20px', '24px', '28px', '32px', '40px', '48px', '64px', '72px', '96px']
-  return <div ref={tools} className={`writing-rich-toolbar writing-tools ${expanded ? 'is-expanded' : ''}`} role="group" aria-label="Document formatting" onPointerDownCapture={remember} onFocusCapture={remember}
-    onBlur={e => { if (e.relatedTarget instanceof Element && !e.currentTarget.contains(e.relatedTarget) && !editor?.view.dom.contains(e.relatedTarget)) setExpanded(false) }}>
-    <div className="writing-tools-line">
-      <select aria-label="Text style" disabled={off} value={state?.block ?? 'paragraph'} onChange={(event) => {
+  const fonts = [{ value: '', label: 'Document font' }, { value: '"EB Garamond", Georgia, serif', label: 'EB Garamond' }, { value: 'Lexend, sans-serif', label: 'Lexend' }, { value: 'Georgia, serif', label: 'Georgia' }, { value: 'Palatino, serif', label: 'Palatino' }, { value: 'Alte Haas, Helvetica, sans-serif', label: 'Alte Haas' }, { value: 'Helvetica Neue, sans-serif', label: 'Helvetica Neue' }, { value: 'Menlo, monospace', label: 'Menlo' }]
+  const sizes = ['', '8px', '10px', '11px', '12px', '13px', '14px', '15px', '16px', '17px', '18px', '20px', '24px', '28px', '32px', '40px', '48px', '64px', '72px', '96px']
+  const typeControls = <>
+      <select className="writing-style-select" aria-label="Text style" disabled={off} value={state?.block ?? 'paragraph'} onChange={(event) => {
       const block = event.target.value
       apply((chain) => {
         if (block !== 'quote' && editor?.isActive('blockquote')) chain = chain.lift('blockquote')
         return block === 'quote' ? chain.setParagraph().setBlockquote() : block === 'code' ? chain.setCodeBlock() : block.startsWith('h') ? chain.setHeading({ level: Number(block.slice(1)) as 1 | 2 | 3 }) : chain.setParagraph()
       })
     }}><option value="paragraph">Normal text</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option>{state?.block && /^h[4-6]$/.test(state.block) && <option value={state.block}>Heading {state.block.slice(1)}</option>}<option value="quote">Blockquote</option><option value="code">Code block</option></select>
-      {attach}
-      <button ref={toggle} type="button" className="writing-tool-label" aria-label="Format text" aria-expanded={expanded} aria-controls={trayId} disabled={off} onClick={() => setExpanded(!expanded)}><TextAa size={17} />Format<CaretDown size={11} /></button>
+      <div className="writing-toolbar-type"><select aria-label="Font family" disabled={off} value={state?.family ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.setFontFamily(value) : chain.unsetFontFamily()) }}>{state?.family && !fonts.some((font) => font.value === state.family) && <option value={state.family} disabled={state.family === mixedTypography}>{state.family === mixedTypography ? 'Mixed fonts' : state.family}</option>}{fonts.map((font) => <option key={font.value} value={font.value}>{font.label}</option>)}</select><select aria-label="Font size" className="writing-font-size" disabled={off} value={state?.size ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.setFontSize(value) : chain.unsetFontSize()) }}>{state?.size && !sizes.includes(state.size) && <option value={state.size} disabled={state.size === mixedTypography}>{state.size === mixedTypography ? 'Mixed sizes' : state.size.replace('px', '')}</option>}{sizes.map((size) => <option key={size} value={size}>{size ? size.replace('px', '') : 'Default size'}</option>)}</select></div>
+  </>
+  const insertTools = <>
+    {!notebook && attach}
       <button className="writing-tool-label" type="button" disabled={off} onMouseDown={e => e.preventDefault()} onClick={onSketch}><Scribble size={17} />Sketch</button>
       <button className="writing-tool-label" type="button" aria-label="Reorder sections" aria-expanded={showSections} disabled={off} onMouseDown={e => e.preventDefault()} onClick={onSections}><ListDashes size={16} />Sections</button>
-    </div>
-    <div className="writing-tools-tray" id={trayId} hidden={!expanded}>
-    <div className="writing-toolbar-group"><select aria-label="Font family" disabled={off} value={state?.family ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.setFontFamily(value) : chain.unsetFontFamily()) }}>{state?.family && !fonts.some((font) => font.value === state.family) && <option value={state.family} disabled={state.family === mixedTypography}>{state.family === mixedTypography ? 'Mixed fonts' : state.family}</option>}{fonts.map((font) => <option key={font.value} value={font.value}>{font.label}</option>)}</select><select aria-label="Font size" className="writing-font-size" disabled={off} value={state?.size ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.setFontSize(value) : chain.unsetFontSize()) }}>{state?.size && !sizes.includes(state.size) && <option value={state.size} disabled={state.size === mixedTypography}>{state.size === mixedTypography ? 'Mixed sizes' : state.size.replace('px', '')}</option>}{sizes.map((size) => <option key={size} value={size}>{size ? size.replace('px', '') : 'Size'}</option>)}</select></div>
-    <div className="writing-toolbar-group">{icon('Bold', TextB, () => apply((chain) => chain.toggleBold()), state?.bold)}{icon('Italic', TextItalic, () => apply((chain) => chain.toggleItalic()), state?.italic)}{icon('Underline', TextUnderline, () => apply((chain) => chain.toggleUnderline()), state?.underline)}{icon('Strikethrough', TextStrikethrough, () => apply((chain) => chain.toggleStrike()), state?.strike)}{icon('Inline code', Code, () => apply((chain) => chain.toggleCode()), state?.code)}<label className="writing-text-color" title="Text color"><span>A</span><input type="color" aria-label="Text color" disabled={off} value={/^#[a-f\d]{6}$/i.test(state?.color ?? '') ? state!.color : '#292624'} onChange={(event) => { const value = event.target.value; apply((chain) => chain.setColor(value)) }} /></label><select className="writing-highlight-color" aria-label="Highlight color" disabled={off} value={state?.highlight ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.unsetBackgroundColor().setHighlight({ color: value }) : chain.unsetHighlight().unsetBackgroundColor()) }}>{state?.highlight && !['#fff2a8', '#bfdbfe', '#fecdd3', '#bbf7d0'].includes(state.highlight) && <option value={state.highlight}>Custom highlight</option>}<option value="">Highlight</option><option value="#fff2a8">Yellow</option><option value="#bfdbfe">Blue</option><option value="#fecdd3">Rose</option><option value="#bbf7d0">Green</option></select><label className="writing-text-color" title="Custom highlight"><Highlighter size={17}/><input type="color" aria-label="Custom highlight color" disabled={off} value={/^#[a-f0-9]{6}$/i.test(state?.highlight ?? '') ? state!.highlight : '#fff2a8'} onChange={e => { const color = e.target.value; apply(chain => chain.unsetBackgroundColor().setHighlight({ color })) }} /></label></div>
-    <div className="writing-toolbar-group writing-toolbar-secondary">{icon('Bullet list', ListBullets, () => apply((chain) => chain.toggleBulletList()), state?.bullet)}{icon('Numbered list', ListNumbers, () => apply((chain) => chain.toggleOrderedList()), state?.ordered)}{icon('Align left', TextAlignLeft, () => apply((chain) => chain.setTextAlign('left')), state?.alignment === 'left')}{icon('Align center', TextAlignCenter, () => apply((chain) => chain.setTextAlign('center')), state?.alignment === 'center')}{icon('Align right', TextAlignRight, () => apply((chain) => chain.setTextAlign('right')), state?.alignment === 'right')}{icon('Justify text', TextAlignJustify, () => apply((chain) => chain.setTextAlign('justify')), state?.alignment === 'justify')}</div>
+  </>
+  return <div ref={tools} className={`${notebook ? 'writing-notebook-toolbar' : 'writing-rich-toolbar writing-tools'} ${docked ? 'is-docked' : ''} ${expanded ? 'is-expanded' : ''}`} role="group" aria-label={notebook ? "Note formatting" : "Document formatting"} onPointerDownCapture={remember} onFocusCapture={remember}
+    onKeyDown={event => {
+      if (!expanded || event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setExpanded(false)
+      toggle.current?.focus()
+    }}
+    onBlur={e => { if (e.relatedTarget instanceof Element && !e.currentTarget.contains(e.relatedTarget) && !editor?.view.dom.contains(e.relatedTarget)) setExpanded(false) }}>
+    <div className="writing-tools-line">
+      {notebook ? <>
+        {icon('Bold', TextB, () => apply(chain => chain.toggleBold()), state?.bold)}
+        {icon('Italic', TextItalic, () => apply(chain => chain.toggleItalic()), state?.italic)}
+        {icon('Bullet list', ListBullets, () => apply(chain => chain.toggleBulletList()), state?.bullet)}
+        {attach}
+      </> : !docked && typeControls}
+      <button ref={toggle} type="button" className="writing-tool-label" aria-label="Format text" aria-expanded={expanded} aria-controls={trayId} disabled={off} onClick={() => setExpanded(!expanded)}><TextAa size={17} /><span>Format</span><CaretDown size={11} /></button>
+      {!notebook && !docked && insertTools}
+      <div className="writing-tools-responsive">
+        {docked && <div className="writing-tools-type-row">{typeControls}</div>}
+        <div className="writing-tools-tray" id={trayId} hidden={!expanded}>
+          {notebook && <div className="writing-tools-type-row">{typeControls}</div>}
+          {(docked || notebook) && <div className="writing-toolbar-group">{insertTools}</div>}
+          <div className="writing-toolbar-group"><button type="button" className="writing-tool-label"
+            title="Connect this line (⌘/Ctrl + Shift + Enter)" aria-keyshortcuts="Meta+Shift+Enter Control+Shift+Enter" disabled={off}
+            onMouseDown={event => event.preventDefault()} onClick={() => { onConnect(); setExpanded(false) }}>
+            Connect this line</button></div>
+    <div className="writing-toolbar-group">{!notebook && icon('Bold', TextB, () => apply((chain) => chain.toggleBold()), state?.bold)}{!notebook && icon('Italic', TextItalic, () => apply((chain) => chain.toggleItalic()), state?.italic)}{icon('Underline', TextUnderline, () => apply((chain) => chain.toggleUnderline()), state?.underline)}{icon('Strikethrough', TextStrikethrough, () => apply((chain) => chain.toggleStrike()), state?.strike)}{icon('Inline code', Code, () => apply((chain) => chain.toggleCode()), state?.code)}<label className="writing-text-color" title="Text color"><span>A</span><input type="color" aria-label="Text color" disabled={off} value={/^#[a-f\d]{6}$/i.test(state?.color ?? '') ? state!.color : '#292624'} onChange={(event) => { const value = event.target.value; apply((chain) => chain.setColor(value)) }} /></label><select className="writing-highlight-color" aria-label="Highlight color" disabled={off} value={state?.highlight ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.unsetBackgroundColor().setHighlight({ color: value }) : chain.unsetHighlight().unsetBackgroundColor()) }}>{state?.highlight && !['#fff2a8', '#bfdbfe', '#fecdd3', '#bbf7d0'].includes(state.highlight) && <option value={state.highlight}>Custom highlight</option>}<option value="">Highlight</option><option value="#fff2a8">Yellow</option><option value="#bfdbfe">Blue</option><option value="#fecdd3">Rose</option><option value="#bbf7d0">Green</option></select><label className="writing-text-color" title="Custom highlight"><Highlighter size={17}/><input type="color" aria-label="Custom highlight color" disabled={off} value={/^#[a-f0-9]{6}$/i.test(state?.highlight ?? '') ? state!.highlight : '#fff2a8'} onChange={e => { const color = e.target.value; apply(chain => chain.unsetBackgroundColor().setHighlight({ color })) }} /></label></div>
+    <div className="writing-toolbar-group writing-toolbar-secondary">{!notebook && icon('Bullet list', ListBullets, () => apply((chain) => chain.toggleBulletList()), state?.bullet)}{icon('Numbered list', ListNumbers, () => apply((chain) => chain.toggleOrderedList()), state?.ordered)}{icon('Align left', TextAlignLeft, () => apply((chain) => chain.setTextAlign('left')), state?.alignment === 'left')}{icon('Align center', TextAlignCenter, () => apply((chain) => chain.setTextAlign('center')), state?.alignment === 'center')}{icon('Align right', TextAlignRight, () => apply((chain) => chain.setTextAlign('right')), state?.alignment === 'right')}{icon('Justify text', TextAlignJustify, () => apply((chain) => chain.setTextAlign('justify')), state?.alignment === 'justify')}</div>
     <div className="writing-toolbar-group">{icon('Edit link', LinkIcon, onLink, state?.link)}{icon('Unlink', LinkBreak, () => apply((chain) => chain.extendMarkRange('link').unsetLink()), undefined, !state?.link)}{icon('Insert divider', Minus, () => apply((chain) => chain.setHorizontalRule()))}</div>
     <div className="writing-toolbar-group writing-toolbar-secondary">{icon('Insert image', Image, () => onPickMedia('image'), undefined, !canUpload || uploading)}{icon('Insert video file', VideoCamera, () => onPickMedia('video'), undefined, !canUpload || uploading)}{icon('Insert audio file', MusicNote, () => onPickMedia('audio'), undefined, !canUpload || uploading)}<button className="writing-embed-button" type="button" disabled={off} onMouseDown={(event) => event.preventDefault()} onClick={onEmbed}>Embed video</button></div>
     <div className="writing-toolbar-group writing-toolbar-secondary"><button type="button" disabled={off} onMouseDown={(event) => event.preventDefault()} onClick={() => apply((chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }))}>Table</button><button type="button" aria-label="Insert footnote" disabled={off} onMouseDown={(event) => event.preventDefault()} onClick={onFootnote}>Footnote</button></div>
     <div className="writing-toolbar-group">{icon('Undo', ArrowCounterClockwise, () => apply(chain => chain.undo()), undefined, !state?.undo)}{icon('Redo', ArrowClockwise, () => apply(chain => chain.redo()), undefined, !state?.redo)}</div>
     {state?.table && <div className="writing-toolbar-group writing-table-actions"><button type="button" disabled={off} onMouseDown={(event) => event.preventDefault()} onClick={() => apply((chain) => chain.addRowAfter())}>Add row</button><button type="button" disabled={off} onMouseDown={(event) => event.preventDefault()} onClick={() => apply((chain) => chain.addColumnAfter())}>Add column</button><button type="button" disabled={off} onMouseDown={(event) => event.preventDefault()} onClick={() => apply((chain) => chain.mergeOrSplit())}>Merge / split</button><button type="button" disabled={off} onMouseDown={(event) => event.preventDefault()} onClick={() => apply((chain) => chain.deleteRow())}>Remove row</button><button type="button" disabled={off} onMouseDown={(event) => event.preventDefault()} onClick={() => apply((chain) => chain.deleteColumn())}>Remove column</button><button type="button" disabled={off} onMouseDown={(event) => event.preventDefault()} onClick={() => apply((chain) => chain.deleteTable())}>Remove table</button></div>}
+        </div>
+      </div>
     </div>
+    {notebook && conceptControl}
   </div>
 }

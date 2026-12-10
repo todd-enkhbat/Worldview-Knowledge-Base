@@ -186,3 +186,18 @@ it('recovers both old drafts and reuses the saved thought after an interrupted e
   expect(useWriting.getState().docs).toHaveLength(1)
   expect(useWorkspace.getState()).toMatchObject({ draft: '', quickCaptureDraft: panelDraft, editorHandoffs: {} })
 })
+
+it('places the PDF title, library navigation and details in the same scrolling pane as the pages', async () => {
+  const title = 'A Modest Proposal Concerning Laws, Counterfactuals, and Explanations'
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ text: title + '\nA sample page', bibliography: { title }, pages: [{ page: 1, start: 0, end: 80 }] })))
+  await importKnowledgeFiles([new NodeFile(['sample'], 'chapter.pdf', { type: 'application/pdf' }) as unknown as File])
+  const source = useKnowledge.getState().sources[0]
+  await render('library', '#/library?source=' + source.id + '&version=' + source.currentVersionId)
+  await until(() => !!host.querySelector('.is-pdf-document .pdf-reader'))
+  const pane = host.querySelector('.is-pdf-document > .knowledge-reader-content')!
+  expect(pane.querySelector('.knowledge-reader-header h2')?.textContent).toBe(title)
+  expect(pane.querySelector('.knowledge-reader-back')?.textContent).toContain('Library')
+  expect(pane.querySelector('.source-document-details summary')?.textContent).toBe('Details & tools')
+  expect(pane.querySelector('.pdf-reader .pdf-controls')).toBeTruthy()
+  expect(host.querySelector('.is-pdf-document > .knowledge-reader-header')).toBeNull()
+})

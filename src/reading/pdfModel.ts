@@ -40,3 +40,20 @@ export function pdfSelection(element: HTMLElement, page: number, selection: Sele
   const after = document.createRange(); after.selectNodeContents(text); after.setStart(range.endContainer, range.endOffset)
   return { page, quote, prefix: before.toString().slice(-48), suffix: after.toString().slice(0, 48), rects }
 }
+
+export function pdfArticleVersion(book: { kind: string; sourceId?: string; sourceVersionId?: string; archivedAt: number | null }, versions: readonly SourceVersion[]) {
+  if (book.kind !== 'article' || !book.sourceId || book.archivedAt) return
+  const version = versions.find(entry => entry.sourceId === book.sourceId && entry.id === book.sourceVersionId)
+  return version && isPdfVersion(version) ? version : undefined
+}
+
+export function pdfHref(version: SourceVersion) {
+  return '#/library?' + new URLSearchParams({ source: version.sourceId, version: version.id })
+}
+
+export const pdfSearchKey = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[-\u00ad]\s*\n/g, '').replace(/\s+/gu, '')
+export function matchingPdfPages(text: string, query: string, pageCount: number) {
+  const term = pdfSearchKey(query)
+  if (!term) return []
+  return text.split('\f', pageCount).flatMap((part, i) => pdfSearchKey(part).includes(term) ? [i + 1] : [])
+}

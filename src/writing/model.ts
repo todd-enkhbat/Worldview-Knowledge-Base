@@ -6,8 +6,8 @@ export const MAX_WRITING_BYTES = 4 * 1024 * 1024
 const id = z.string().min(1).max(1000), timestamp = z.number().finite().nonnegative()
 const hex = z.string().regex(/^#(?:[a-f\d]{3}|[a-f\d]{4}|[a-f\d]{6}|[a-f\d]{8})$/i)
 const asset = z.string().regex(/^writing-[a-f\d]{64}$/)
-const appearanceSchema = z.object({ fontFamily: z.enum(['serif', 'sans', 'mono']), fontSize: z.number().min(14).max(28), lineHeight: z.number().min(1.3).max(2.4), pageWidth: z.number().min(560).max(1000), pageColor: hex, textColor: hex, accentColor: hex, backgroundColor: hex, background: z.enum(['solid', 'gradient', 'waves', 'dots', 'image']), backgroundAssetId: asset.nullable(), waveColor: hex, waveIntensity: z.number().min(0).max(100), pageStyle: z.enum(['paper', 'seamless']) }).strict()
-export const defaultWritingAppearance = (): WritingAppearance => ({ fontFamily: 'serif', fontSize: 18, lineHeight: 1.8, pageWidth: 760, pageColor: '#faf8f3', textColor: '#292624', accentColor: '#9c6845', backgroundColor: '#e9e6df', background: 'solid', backgroundAssetId: null, waveColor: '#c9bca7', waveIntensity: 25, pageStyle: 'paper' })
+const appearanceSchema = z.object({ fontFamily: z.enum(['serif', 'sans', 'mono']), fontSize: z.number().min(10).max(28), lineHeight: z.number().min(1.0).max(2.4), pageWidth: z.number().min(560).max(1000), pageColor: hex, textColor: hex, accentColor: hex, backgroundColor: hex, background: z.enum(['solid', 'gradient', 'waves', 'dots', 'image']), backgroundAssetId: asset.nullable(), waveColor: hex, waveIntensity: z.number().min(0).max(100), pageStyle: z.enum(['paper', 'seamless']) }).strict()
+export const defaultWritingAppearance = (): WritingAppearance => ({ fontFamily: 'serif', fontSize: 13, lineHeight: 1.25, pageWidth: 760, pageColor: '#faf8f3', textColor: '#292624', accentColor: '#9c6845', backgroundColor: '#e9e6df', background: 'solid', backgroundAssetId: null, waveColor: '#c9bca7', waveIntensity: 25, pageStyle: 'paper' })
 export const emptyWritingContent = (): WritingNode => ({ type: 'doc', content: [{ type: 'paragraph' }] })
 export const emptyWriting = (): WritingSnapshot => ({ schemaVersion: 1, revision: 0, docs: [] })
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -33,7 +33,7 @@ function attrs(value: unknown, validators: Record<string, (value: unknown) => bo
 }
 const textAlign = (value: unknown) => ['left', 'center', 'right', 'justify'].includes(String(value))
 const bounded = (max: number) => (value: unknown) => typeof value === 'string' && value.length <= max && !value.includes('\0')
-const nodes = new Set(['doc', 'paragraph', 'text', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'codeBlock', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingFile', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'crmMention', 'crmCompanyMention', 'writingFootnote', 'table', 'tableRow', 'tableCell', 'tableHeader'])
+const nodes = new Set(['doc', 'paragraph', 'text', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'codeBlock', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingFile', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'crmMention', 'crmCompanyMention', 'writingFootnote', 'table', 'tableRow', 'tableCell', 'tableHeader'])
 const leaf = new Set(['text', 'hardBreak', 'horizontalRule', 'writingMedia', 'writingFile', 'writingEmbed', 'writingCitation', 'writingSketch', 'writingTopicLink', 'crmMention', 'crmCompanyMention', 'writingFootnote'])
 const inline = new Set(['text', 'hardBreak', 'writingTopicLink', 'crmMention', 'crmCompanyMention', 'writingFootnote'])
 const identifier = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 1000 && !value.includes('\0')
@@ -49,13 +49,21 @@ export function validateWritingContent(value: unknown): WritingNode {
     if (type === 'text') { if (typeof raw.text !== 'string' || !raw.text.length || raw.content !== undefined) throw invalid(); characters += raw.text.length; if (characters > 2000000) throw invalid() }
     else if (raw.text !== undefined) throw invalid()
     if (raw.content !== undefined) { if (!Array.isArray(raw.content) || leaf.has(type)) throw invalid(); for (const child of raw.content) visit(child, depth + 1, type) }
-    if (parent === 'doc' && (inline.has(type) || ['listItem', 'tableRow', 'tableCell', 'tableHeader'].includes(type))) throw invalid()
+    if (parent === 'doc' && (inline.has(type) || ['listItem', 'taskItem', 'tableRow', 'tableCell', 'tableHeader'].includes(type))) throw invalid()
     if (['paragraph', 'heading'].includes(parent ?? '') && !inline.has(type) || parent === 'codeBlock' && !['text', 'hardBreak'].includes(type)) throw invalid()
     if (['bulletList', 'orderedList'].includes(parent ?? '') && type !== 'listItem' || type === 'listItem' && !['bulletList', 'orderedList'].includes(parent ?? '')) throw invalid()
-    if (['blockquote', 'listItem', 'tableCell', 'tableHeader'].includes(parent ?? '') && (inline.has(type) || ['listItem', 'tableRow', 'tableCell', 'tableHeader'].includes(type)) || parent === 'codeBlock' && raw.marks !== undefined) throw invalid()
+    if (parent === 'taskList' && type !== 'taskItem' || type === 'taskItem' && parent !== 'taskList') throw invalid()
+    if (type === 'taskList' && (!Array.isArray(raw.content) || !raw.content.length)) throw invalid()
+    if (type === 'taskItem' && (!Array.isArray(raw.content) || !object(raw.content[0]) || raw.content[0].type !== 'paragraph')) throw invalid()
+    if (['blockquote', 'listItem', 'taskItem', 'tableCell', 'tableHeader'].includes(parent ?? '') && (inline.has(type) || ['listItem', 'tableRow', 'tableCell', 'tableHeader'].includes(type)) || parent === 'codeBlock' && raw.marks !== undefined) throw invalid()
     if (parent === 'table' && type !== 'tableRow' || type === 'tableRow' && parent !== 'table' || parent === 'tableRow' && !['tableCell', 'tableHeader'].includes(type) || ['tableCell', 'tableHeader'].includes(type) && parent !== 'tableRow') throw invalid()
     if (['table', 'tableRow', 'tableCell', 'tableHeader'].includes(type) && (!Array.isArray(raw.content) || !raw.content.length)) throw invalid()
-    if (type === 'paragraph' || type === 'heading') attrs(raw.attrs, { textAlign, ...(type === 'heading' ? { level: (value) => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 6 } : {}) })
+    if (type === 'paragraph' || type === 'heading') attrs(raw.attrs, { indent: value => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 8, textAlign, ...(type === 'heading'
+      ? { level: (value) => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 6 }
+      : { connectedLine: (value) => object(value) && Object.keys(value).length === 4 &&
+          identifier(value.id) && identifier(value.target) && ['topic', 'person', 'company'].includes(String(value.kind)) &&
+          bounded(300)(value.label) && !!String(value.label).trim() }) })
+    else if (type === 'taskItem') attrs(raw.attrs, { checked: value => typeof value === 'boolean' })
     else if (type === 'orderedList') attrs(raw.attrs, { start: (value) => Number.isSafeInteger(value) && Number(value) >= 1, type: (value) => ['1', 'a', 'A', 'i', 'I'].includes(String(value)) })
     else if (type === 'codeBlock') attrs(raw.attrs, { language: bounded(80) })
     else if (type === 'tableCell' || type === 'tableHeader') attrs(raw.attrs, { colspan: span, rowspan: span, colwidth: cellWidth, align: textAlign })
@@ -94,6 +102,9 @@ export function validateWritingContent(value: unknown): WritingNode {
         if (['bold', 'italic', 'strike', 'code', 'underline','writingAi'].includes(mark.type)) attrs(mark.attrs, {})
         else if (mark.type === 'textStyle') attrs(mark.attrs, { color: safeColor, backgroundColor: safeColor, fontFamily: safeFont, fontSize: safeSize })
         else if (mark.type === 'highlight') attrs(mark.attrs, { color: safeColor })
+        else if (mark.type === 'writingMaterialLink') {
+          if (!object(mark.attrs) || !identifier(mark.attrs.id) || !['book','source'].includes(String(mark.attrs.kind)) || Object.keys(mark.attrs).some(key=>!['id','kind'].includes(key))) throw invalid()
+        }
         else if (mark.type === 'writingSourceLink') {
           const a = mark.attrs
           if (!object(a) || !identifier(a.sourceId) || !identifier(a.target) || /[[\]\r\n|]/u.test(String(a.target)) || typeof a.embed !== 'boolean' || Object.keys(a).some(k => !['sourceId','target','embed'].includes(k))) throw invalid()
@@ -143,7 +154,7 @@ export function plainTextFromWriting(node: WritingNode): string {
   if (node.type === 'writingEmbed') return String(node.attrs?.url ?? '')
   if (node.type === 'writingFile') return '[File: ' + String(node.attrs?.name ?? 'Attachment') + ']'
   if (node.type === 'writingMedia') return String(node.attrs?.caption || node.attrs?.alt || `[${node.attrs?.kind ?? 'media'}: ${node.attrs?.name ?? 'attachment'}]`)
-  return (node.content ?? []).map(plainTextFromWriting).join(['doc', 'blockquote'].includes(node.type) ? '\n\n' : ['orderedList', 'bulletList', 'listItem', 'table', 'tableCell', 'tableHeader'].includes(node.type) ? '\n' : node.type === 'tableRow' ? '\t' : '')
+  return (node.content ?? []).map(plainTextFromWriting).join(['doc', 'blockquote'].includes(node.type) ? '\n\n' : ['orderedList', 'bulletList', 'listItem', 'taskList', 'taskItem', 'table', 'tableCell', 'tableHeader'].includes(node.type) ? '\n' : node.type === 'tableRow' ? '\t' : '')
 }
 export function writingPublicationValue(doc: WritingDocument) { return { title: doc.title, subtitle: doc.subtitle, byline: doc.byline, format: doc.format, content: doc.content, appearance: doc.appearance, ...(doc.applicationId ? {applicationId:doc.applicationId}:{}), ...(doc.chapter !== undefined ? {chapter:doc.chapter} : {}), ...(doc.bookEditionId !== undefined ? { bookEditionId: doc.bookEditionId } : {}), ...(doc.topicIds?.length ? { topicIds: doc.topicIds } : {}) } }
 export function writingAssetIds(doc: WritingDocument): string[] {

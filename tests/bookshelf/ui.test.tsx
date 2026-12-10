@@ -221,3 +221,29 @@ it('attaches an older retained version to a catalog book and verifies a quote ag
   expect(quote.history[0]).toMatchObject({ source: { bookId: book.id, versionId: firstVersion }, verification: { status: 'exact' } })
   expect(useBookshelf.getState().books[0].notes).toBe('Already cataloged')
 })
+
+it('imports a single article PDF directly into the page reader and keeps a separate details link', async () => {
+  const { initializeKnowledge, resetKnowledge, useKnowledge } = await import('../../src/knowledge/index.ts')
+  const { File: NodeFile } = await import('node:buffer')
+  resetKnowledge()
+  await initializeKnowledge()
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    expect(url).toBe('/api/extract-text')
+    return { ok:true, json: async () => ({text:'Laws and Patterns\nJane Scholar\nAbstract\nAn example.', pages:[{page:1,start:0,end:50}], bibliography:{title:'123456789.pdf'}}) }
+  }))
+  await render()
+  await act(async () => button('Articles').click())
+  const picker = host.querySelector<HTMLInputElement>('[aria-label="Article files"]')!
+  const file = new NodeFile(['%PDF-test'], '123456789.pdf', {type:'application/pdf'})
+  Object.defineProperty(picker, 'files', {value:[file]})
+  await act(async () => picker.dispatchEvent(new Event('change', {bubbles:true})))
+  await until(() => location.hash.includes('#/library?source='))
+  const saved = useBookshelf.getState().books[0]
+  expect(saved).toMatchObject({title:'Laws and Patterns', authors:['Jane Scholar'], pages:1, kind:'article'})
+  expect(saved.sourceVersionId).toBe(useKnowledge.getState().versions.at(-1)?.id)
+  expect(location.hash).toBe('#/library?source=' + saved.sourceId + '&version=' + saved.sourceVersionId)
+  expect(host.querySelector('.pdf-cover')).toBeTruthy()
+  expect(host.querySelector('.book-object-art')).toBeNull()
+  expect(host.querySelector('[aria-label="Open details for Laws and Patterns"]')?.getAttribute('href')).toContain('book=' + saved.id)
+  await act(async () => resetKnowledge())
+})

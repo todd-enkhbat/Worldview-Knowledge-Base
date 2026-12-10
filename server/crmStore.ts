@@ -1,4 +1,4 @@
-import { decodeWriting } from '../src/writing/model.ts'
+import { WRITING_KV } from '../src/writing/types.ts'
 import { mentionedPeople } from '../src/writing/crmMentionModel.ts'
 import { calendarInteraction, confirmedAttendees } from '../src/crm/calendarDate.ts'
 import { createHash, randomUUID } from 'node:crypto'
@@ -35,6 +35,7 @@ export class CompanyMergeConflict extends CrmError {
 const check = (condition: unknown, message: string, status = 400): void => { if (!condition) throw new CrmError(message, status) }
 export interface CrmConnectorBatch { provider: string; accountId: string; name: string; originalAssetIds: string[]; candidates: Record<string, unknown>[]; counts: Record<string, number>; errors: string[] }
 export interface CrmStoreOptions { bus?: ChangeBus; now?: () => number; authorizeProposal?: (proposal: CrmProposal) => void }
+interface MentionedDocument { id: string; title: string; updatedAt: number }
 interface Change { collection: CrmCollection; id: string; before: CrmRow | null; after: CrmRow }
 
 /** Authoritative per-record SQLite rows. A portable snapshot is materialized only for backup/export. */
@@ -43,6 +44,7 @@ export class SqliteCrmStore {
   private readonly options: CrmStoreOptions
   private proposalAuthorizer: ((proposal: CrmProposal) => void) | undefined
   private onCompanyForEnrichment?: (id: string, requestId: string) => void
+  private writingMentions?: { revision: number | null; generation: number; byPerson: Map<string, MentionedDocument[]> }
   constructor(world: WorldDb, options: CrmStoreOptions = {}) {
     this.world = world; this.options = options; this.proposalAuthorizer = options.authorizeProposal
     world.db.exec(`CREATE TABLE IF NOT EXISTS crm_state (key TEXT PRIMARY KEY, body TEXT NOT NULL);
@@ -208,19 +210,61 @@ export class SqliteCrmStore {
     }
     return educationSuggestions(person)
   }
-  detail(collection: CrmCollection, id: string) {
+  private mentionedDocuments(aliases: Set<string>) {
+    // The CRM reads reference data independently of the editor's strict document schema.
+    const row = this.world.db.prepare("SELECT json_extract(value, '$.revision') AS revision FROM kv WHERE key=? AND json_valid(value)").get(WRITING_KV)
+    const revision = typeof row?.revision === 'number' ? row.revision : null
+    const generation = this.world.getReplacementGeneration()
+    if (!this.writingMentions || this.writingMentions.revision !== revision || this.writingMentions.generation !== generation) {
+      const byPerson = new Map<string, MentionedDocument[]>()
+      if (revision !== null) {
+        const snapshot = this.world.getKv<{ docs?: unknown }>(WRITING_KV)
+        if (Array.isArray(snapshot?.docs)) for (const doc of snapshot.docs) {
+          if (!object(doc) || doc.archivedAt || typeof doc.id !== 'string' || typeof doc.updatedAt !== 'number') continue
+          const summary = { id: doc.id, title: typeof doc.title === 'string' && doc.title ? doc.title : 'Nameless file', updatedAt: doc.updatedAt }
+          for (const id of mentionedPeople(doc.content)) {
+            const documents = byPerson.get(id)
+            if (documents) documents.push(summary)
+            else byPerson.set(id, [summary])
+          }
+        }
+      }
+      this.writingMentions = { revision, generation, byPerson }
+    }
+    return unique([...aliases].flatMap(id => this.writingMentions?.byPerson.get(id) ?? []), doc => doc.id)
+  }
+  detail(collection: CrmCollection, id: string, { writingBacklinks = true } = {}) {
     const stored = this.get(collection, id); check(stored, 'This CRM record is unavailable.', 404)
     const organizations = ['people', 'companies'].includes(collection) ? new CrmOrganizations(this.rows('companies', false)) : undefined
     const person = collection === 'people' ? organizations!.person(stored as CrmPerson) : undefined
     const record = person ?? stored
     const associated = (ids: string[]) => [...new Set(ids)].flatMap(companyId => organizations?.byId.get(companyId) ?? [])
     const entityType: CrmEntityType = collection === 'people' ? 'person' : collection === 'companies' ? 'company' : 'object', aliases = new Set([id])
-    if (collection === 'people') for (const person of this.rows('people')) if (person.mergedIntoId && this.resolvePerson(person.id)?.id === id) aliases.add(person.id)
-    const related = <K extends CrmCollection>(part: K): CrmCollectionMap[K][] => unique([...aliases].flatMap((alias) => this.list(part, { entityId: alias, entityType, limit: 200 }).rows))
-    const memberships = related('memberships'), groupIds = new Set(memberships.map((row) => 'groupId' in row ? row.groupId : ''))
-    const documents = collection === 'people' ? decodeWriting(this.world.getKv('writing.v1')).docs.filter(doc => !doc.archivedAt && [...mentionedPeople(doc.content)].some(personId => aliases.has(personId))).map(doc => ({ id: doc.id, title: doc.title || 'Nameless file', updatedAt: doc.updatedAt })) : []
-    const relatedRecords = { educationSuggestions: person ? this.schoolReview(person) : [], documents, memberships, groups: this.rows('groups').filter((row) => groupIds.has(row.id)), fields: this.rows('fields').filter((row) => groupIds.has(row.groupId)), fieldValues: related('fieldValues'), notes: related('notes'), interactions: related('interactions'), tasks: related('tasks'), relationships: related('relationships'), history: this.rows('history').filter((row) => row.collection === collection && aliases.has(row.recordId)).slice(-100).reverse(), companies: associated(person?.companyIds ?? []), affiliationOrganizations: associated(person?.affiliations?.flatMap(role => role.organizationId ?? []) ?? []), ...(collection === 'companies' ? this.companyConnections(id, organizations!) : {}) }
-    const relatedPagination = Object.fromEntries((['memberships', 'fieldValues', 'notes', 'interactions', 'tasks', 'relationships'] as const).map((part) => { const total = [...aliases].reduce((sum, alias) => sum + this.list(part, { entityId: alias, entityType, limit: 1 }).total, 0), returned = relatedRecords[part].length; return [part, { total, returned, hasMore: total > returned, limit: 200, nextOffset: total > returned ? returned : null }] }))
+    if (person && !person.mergedIntoId) {
+      const merged = this.world.db.prepare("SELECT id,json_extract(body,'$.mergedIntoId') AS target FROM crm_rows WHERE collection='people' AND archived=1 AND json_type(body,'$.mergedIntoId')='text'").all()
+      const children = new Map<string, string[]>()
+      for (const row of merged) {
+        const target = String(row.target), child = String(row.id), siblings = children.get(target)
+        if (siblings) siblings.push(child)
+        else children.set(target, [child])
+      }
+      for (const alias of aliases) for (const child of children.get(alias) ?? []) aliases.add(child)
+    }
+    const pagination: Record<string, { total: number; returned: number; hasMore: boolean; limit: number; nextOffset: number | null }> = {}
+    const related = <K extends CrmCollection>(part: K): CrmCollectionMap[K][] => {
+      const pages = [...aliases].map(entityId => this.list(part, { entityId, entityType, limit: 200 }))
+      const rows = unique(pages.flatMap(page => page.rows))
+      const total = pages.reduce((count, page) => count + page.total, 0), returned = rows.length
+      pagination[part] = { total, returned, hasMore: total > returned, limit: 200, nextOffset: total > returned ? returned : null }
+      return rows
+    }
+    const memberships = related('memberships'), groupIds = new Set(memberships.map(row => row.groupId))
+    const history = this.world.db.prepare(`SELECT body FROM crm_rows WHERE collection='history'
+      AND json_extract(body,'$.collection')=? AND json_extract(body,'$.recordId') IN (SELECT value FROM json_each(?))
+      ORDER BY ord DESC,id DESC LIMIT 100`).all(collection, JSON.stringify([...aliases])).map(row => readBody<CrmCollectionMap['history']>(row)!)
+    const documents = writingBacklinks && person ? this.mentionedDocuments(aliases) : []
+    const relatedRecords = { educationSuggestions: person ? this.schoolReview(person) : [], documents, memberships, groups: this.rows('groups').filter((row) => groupIds.has(row.id)), fields: this.rows('fields').filter((row) => groupIds.has(row.groupId)), fieldValues: related('fieldValues'), notes: related('notes'), interactions: related('interactions'), tasks: related('tasks'), relationships: related('relationships'), history, companies: associated(person?.companyIds ?? []), affiliationOrganizations: associated(person?.affiliations?.flatMap(role => role.organizationId ?? []) ?? []), ...(collection === 'companies' ? this.companyConnections(id, organizations!) : {}) }
+    const relatedPagination = pagination
     return { revision: this.revision(), collection, record, related: relatedRecords, relatedPagination, ...relatedRecords, ...(collection === 'people' ? { canonicalId: this.resolvePerson(id)?.id ?? id } : {}) }
   }
   mentionPeople() {

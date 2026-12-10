@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createMemoryStore } from '../../src/data/memoryStore.ts'
 import type { SourceVersion } from '../../src/knowledge/types.ts'
-import { isPdfVersion, pdfSelection, readPdfOriginal } from '../../src/reading/pdfModel.ts'
+import { matchingPdfPages, pdfArticleVersion, pdfHref, isPdfVersion, pdfSelection, readPdfOriginal } from '../../src/reading/pdfModel.ts'
 const version = (blobId: string): SourceVersion => ({ id: 'v', sourceId: 's', contentHash: 'h', originalBlobId: blobId, originalName: 'reading-pages.pdf', text: 'Retained extracted text.', createdAt: 0, authoredAt: null, origin: 'import' })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); document.body.replaceChildren(); window.getSelection()?.removeAllRanges() })
 it('opens the exact retained PDF bytes and refuses a corrupt content-addressed original or a purged source', async () => {
@@ -50,4 +50,15 @@ it('rejects selections crossing out of the PDF page text layer', () => {
   const range = document.createRange(); range.setStart(document.querySelector('.textLayer')!.firstChild!, 0); range.setEnd(document.querySelector('p')!.firstChild!, 4)
   const selection = window.getSelection()!; selection.addRange(range)
   expect(pdfSelection(document.getElementById('page')!, 1, selection)).toBeNull()
+})
+
+it('routes articles to their exact retained version and searches across line breaks within a page', () => {
+  const original = version('original')
+  const book = {kind:'article', sourceId:'s', sourceVersionId:'v', archivedAt:null}
+  expect(pdfArticleVersion(book, [{...original, id:'newer'}, original])).toBe(original)
+  expect(pdfArticleVersion({...book, sourceId:'wrong'}, [original])).toBeUndefined()
+  expect(pdfArticleVersion({...book, kind:'book'}, [original])).toBeUndefined()
+  expect(pdfHref(original)).toBe('#/library?source=s&version=v')
+  expect(matchingPdfPages('Coun-\nterfactuals and laws\fOther words\fCounterfactuals   and laws', 'counterfactuals and', 3)).toEqual([1,3])
+  expect(matchingPdfPages('laws\fother', 'laws other', 2)).toEqual([])
 })

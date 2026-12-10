@@ -10,6 +10,7 @@ export const MAX_EXTRACT_BYTES = 64 * 1024 * 1024
 
 export interface ExtractedText {
   text: string
+  bibliography?: { title?: string; author?: string }
   pages: { page: number; start: number; end: number }[]
 }
 
@@ -57,16 +58,21 @@ export async function extractPdfText(bytes: Uint8Array): Promise<ExtractedText> 
   const output = join(folder, 'source.txt')
   try {
     await writeFile(input, bytes)
+    const bibliography = execute('pdfinfo', ['-enc', 'UTF-8', input], { timeout: 4000, maxBuffer: 64 * 1024 })
+      .then(({ stdout }) => ({
+        title: /^Title:[ \t]*([^\r\n]+)/mi.exec(stdout)?.[1].trim(),
+        author: /^Author:[ \t]*([^\r\n]+)/mi.exec(stdout)?.[1].trim(),
+      })).catch(() => undefined)
     try {
       await execute('pdftotext', ['-layout', '-enc', 'UTF-8', input, output], { timeout: 30_000, maxBuffer: 1024 * 1024 })
     } catch (error) {
-      if ((error as { code?: string })?.code === 'ENOENT' && process.platform === 'darwin') return await recognizePdf(input)
+      if ((error as { code?: string })?.code === 'ENOENT' && process.platform === 'darwin') return { ...await recognizePdf(input), bibliography: await bibliography }
       throw error
     }
     if ((await stat(output)).size > 32 * 1024 * 1024) throw new ExtractionError('Extracted PDF text exceeds the 32 MiB local indexing limit. The original is retained.', 413)
     const text = await readFile(output, 'utf8')
-    if (!text.trim()) return await recognizePdf(input)
-    return locatePdfPages(text)
+    if (!text.trim()) return { ...await recognizePdf(input), bibliography: await bibliography }
+    return { ...locatePdfPages(text), bibliography: await bibliography }
   } catch (e) {
     if (e instanceof ExtractionError) throw e
     if ((e as { code?: string })?.code === 'ENOENT') throw new ExtractionError('Local PDF extraction needs Poppler (pdftotext) on the app server. The original is retained and can be retried.', 503)

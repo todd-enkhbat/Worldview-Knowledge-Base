@@ -48,3 +48,25 @@ it('ranks events linked to company contacts ahead of unrelated calendar dates', 
     expect(db.crm.get('interactions', 'coffee')!.companyIds).toEqual([])
   } finally { db.close() }
 })
+
+it('searches every readable calendar across history and continues past provider page limits', async () => {
+ const {ReaderEvents}=await import('../../server/readerEvents.ts')
+ const db=openWorldDb(':memory:'), calls: Record<string,unknown>[]=[]
+ const now=Date.UTC(2026,11,2), scope={key:'scope',type:'person' as const,id:'jeff'}
+ const calendar={status:async()=>({accounts:[{id:'one',connected:true,capabilities:['calendar']}]}),
+ calendars:async()=>({complete:true,calendars:Array.from({length:7},(_,i)=>({id:String(i),summary:'Calendar '+i,accessRole:'reader',selected:i===0,primary:i===0}))}),
+ events:async(input:Record<string,unknown>)=>{calls.push(input);return {events:[{id:input.calendarId+'-'+(input.pageToken||'first'),accountId:'one',calendarId:String(input.calendarId),iCalUID:'',title:'Francis dinner',body:'',status:'confirmed',startAt:now-86400000,endAt:now,timezone:'UTC',allDay:false,htmlLink:'',originalStartTime:'',organizer:{email:''},attendees:[]}],nextPageToken:input.pageToken==='third'?null:input.pageToken==='second'?'third':'second'}}}
+ try{
+ const service=new ReaderEvents(db.crm,calendar as never)
+ let result=await service.suggestions(scope,now,true,()=>{},{query:'francis'})
+ expect(result.events).toHaveLength(7);expect(calls).toHaveLength(7)
+ expect(calls.every(call=>call.allHistory===true&&call.query==='francis'&&call.timeMin==='')).toBe(true)
+ result=await service.suggestions(scope,now,true,()=>{},{query:'francis',cursor:result.nextCursor})
+ expect(result.events).toHaveLength(7)
+ result=await service.suggestions(scope,now,true,()=>{},{query:'francis',cursor:result.nextCursor})
+ expect(result.events).toHaveLength(7);expect(result.nextCursor).toBeNull()
+ const browse=await service.suggestions(scope,now,true,()=>{})
+ expect(browse.nextCursor).toBeTruthy()
+ await expect(service.suggestions({...scope,key:'another'},now,true,()=>{},{cursor:browse.nextCursor})).rejects.toThrow('expired')
+ }finally{db.close()}
+})

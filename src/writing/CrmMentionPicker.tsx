@@ -1,3 +1,4 @@
+import { thinkerSuggestions } from '../reading/thinkerIdentity.ts'
 import { epicNames, thinkerPortrait } from '../reading/thinkerPortraits.ts'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -20,8 +21,7 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
   const thinkers = useMemo(() => {
     const term = query?.query.trim() ?? ''
     const names = new Set(['Adam Smith', 'Hannah Arendt', 'Karl Marx', ...epicNames, ...topics.filter(topic => topic.thinker).map(topic => topic.name), ...books.filter(book => !book.archivedAt).flatMap(book => book.authors)])
-    const hits = [...names].filter(name => name.toLocaleLowerCase().includes(term.toLocaleLowerCase())).slice(0, 8)
-    if (term && !hits.some(name => name.toLocaleLowerCase() === term.toLocaleLowerCase())) hits.push(term)
+    const hits = thinkerSuggestions(names, topics, term)
     return hits.map(fullName => ({ id: fullName, fullName, firstName: '', lastName: '', jobTitle: epicNames.includes(fullName) ? 'Epic of Gilgamesh' : !names.has(fullName) ? 'Create profile' : 'Profile', emails: [], avatarAssetId: null }))
   }, [books, topics, query?.query])
   const contacts = useMemo(() => searchMentionPeople(index, query?.query ?? ''), [index, query?.query])

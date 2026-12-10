@@ -18,6 +18,7 @@ export interface ReadingItem {
   /** Reader scroll offset in pixels. */
   position: number
   favorite: boolean
+  researchDraftIds?: string[]
   topicIds: string[]
   order?: number
   activeReadMs?: number
@@ -41,7 +42,7 @@ export interface ReadingSavedView {
 }
 export interface NoteMention { start:number; end:number; name:string; targetId?:string }
 export interface ProfileAttachment { assetId:string; name:string; mime:string; bytes:number }
-export interface ReadingTopic { wikidataId?:string; publicDescription?:string; profileNotes?: {id:string; body:string; attachments?: ProfileAttachment[]; mentions?: NoteMention[]}[]; connections?: {id:string; targetId:string; body:string}[]; portrait?: string; portraitSource?: string; skipPortraitLookup?: boolean; thinker?: true; id: string; name: string; createdAt: number; aliases?: string[]; updatedAt?: number }
+export interface ReadingTopic { previousIds?:string[]; wikidataId?:string; publicDescription?:string; profileNotes?: {id:string; body:string; attachments?: ProfileAttachment[]; mentions?: NoteMention[]}[]; connections?: {id:string; targetId:string; body:string}[]; portrait?: string; portraitSource?: string; skipPortraitLookup?: boolean; thinker?: true; id: string; name: string; createdAt: number; aliases?: string[]; updatedAt?: number }
 export interface ReadingEndpoint { kind: 'source' | 'topic'; id: string }
 export type ReadingRelation = 'related' | 'supports' | 'contradicts' | 'builds-on'
 export interface ReadingConnection { id: string; from: ReadingEndpoint; to: ReadingEndpoint; relation: ReadingRelation; createdAt: number }

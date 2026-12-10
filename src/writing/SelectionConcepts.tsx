@@ -23,7 +23,7 @@ function linkedSelection(editor: Editor) {
   })
   return complete ? topicId : undefined
 }
-export function SelectionConcepts({ editor, actions, onMessage, primaryRef, mode = 'all' }: { editor: Editor; actions: ConceptActions; onMessage: (message: string) => void; primaryRef?: Ref<HTMLButtonElement>; mode?: 'all' | 'primary' | 'secondary' }) {
+export function SelectionConcepts({ editor, actions, onMessage, primaryRef, mode = 'all' }: { editor: Editor; actions: ConceptActions; onMessage: (message: string) => void; primaryRef?: Ref<HTMLButtonElement>; mode?: 'all' | 'primary' }) {
   const [choice, setChoice] = useState<Choice | null>(null), [name, setName] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const id = useId(), inFlight = useRef(false), active = useRef(true), input = useRef<HTMLInputElement>(null)
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
@@ -76,9 +76,9 @@ export function SelectionConcepts({ editor, actions, onMessage, primaryRef, mode
   }
   const linked = linkedSelection(editor)
   return <div className="writing-selection-concepts">
-    {mode !== 'secondary' && <button ref={primaryRef} type="button" className="writing-make-concept" disabled={busy} aria-keyshortcuts="Meta+Shift+K Control+Shift+K" title={linked ? 'See notes and quotes for this concept' : 'Make concept (⌘/Ctrl + Shift + K)'} onMouseDown={event => event.preventDefault()} onClick={() => { if (linked) location.hash = topicHref(linked); else begin('concept') }}>
+    <button ref={primaryRef} type="button" className="writing-make-concept" disabled={busy} aria-keyshortcuts="Meta+Shift+K Control+Shift+K" title={linked ? 'See notes and quotes for this concept' : 'Make concept (⌘/Ctrl + Shift + K)'} onMouseDown={event => event.preventDefault()} onClick={() => { if (linked) location.hash = topicHref(linked); else begin('concept') }}>
       {linked ? <ArrowSquareOut size={15} aria-hidden="true" /> : <CirclesThreePlus size={16} aria-hidden="true" />}{linked ? 'Open concept' : busy ? 'Linking…' : 'Make concept'}
-    </button>}
+    </button>
     {mode !== 'primary' && <><button type="button" title="Save selected words as a quotation" onMouseDown={event => event.preventDefault()} onClick={() => { const selected = selection('concept'); if (selected) actions.onQuote(selected) }}><Quotes size={15} aria-hidden="true" />Quote</button>
     <button type="button" disabled={busy} onMouseDown={event => event.preventDefault()} onClick={() => begin('example')}>Example of…</button>
     {actions.onDesk && <>{(['word','ai'] as const).map(kind=><button type="button" key={kind} onMouseDown={e=>e.preventDefault()} onClick={()=>{const sel=selection('concept');if(sel)actions.onDesk?.(kind,sel.text,editor.state.selection.$from.parent.textContent)}}>{kind==='word'?'Look up word':'Explain with AI'}</button>)}<button type="button" onMouseDown={e=>e.preventDefault()} onClick={()=>editor.chain().focus().setMark('writingAi').run()}>Mark as AI-written</button></>}

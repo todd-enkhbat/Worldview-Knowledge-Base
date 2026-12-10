@@ -10,9 +10,9 @@ export function resolveTopics(sources: readonly KnowledgeSource[], topics: reado
   for (const topic of [...topics].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))) {
     const key = normalizeTopicName(topic.name)
     const entry: CanonicalTopic = byName.get(key) ?? { id: topic.id, name: topic.name, aliases: [`tag:${key}`], readingTopicIds: [], sourceIds: [] }
-    if (!entry.aliases.includes(topic.id)) entry.aliases.push(topic.id)
+    for (const id of [topic.id,...topic.previousIds ?? []]) { if (!entry.aliases.includes(id)) entry.aliases.push(id); byId.set(id,entry) }
     entry.terms = [...new Set([...(entry.terms ?? []), ...(topic.aliases ?? [])])]
-    entry.readingTopicIds.push(topic.id); byName.set(key, entry); byId.set(topic.id, entry)
+    entry.readingTopicIds.push(topic.id, ...topic.previousIds ?? []); byName.set(key, entry); byId.set(topic.id, entry)
   }
   const included = new Set(sources.filter((source) => !source.deleted && !source.excluded).map((source) => source.id))
   for (const source of sources) if (included.has(source.id)) for (const tag of source.tags) {

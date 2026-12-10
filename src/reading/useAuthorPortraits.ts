@@ -1,10 +1,11 @@
+import { sameThinkerIdentity } from './thinkerIdentity.ts'
 import {useWriting} from '../writing/store.ts'
 import {useEffect,useMemo} from 'react'
 import {useBookshelf} from '../bookshelf/store.ts'
 import {useKnowledge} from '../knowledge/index.ts'
 import {getStore,getWorldGeneration,isRepoReady} from '../data/repo.ts'
 import {parseVaultMetadata} from '../knowledge/vault.ts'
-import {saveThinker,saveThinkerPortrait,useReading} from './store.ts'
+import {mergeDuplicateThinkers,saveThinker,saveThinkerPortrait,useReading} from './store.ts'
 import {philosophyEntries,thinkerPortrait} from './thinkerPortraits.ts'
 
 export function useAuthorPortraits(enabled:boolean) {
@@ -44,6 +45,7 @@ export function useAuthorPortraits(enabled:boolean) {
       if(running) return
       running=true
       try {
+      if (topics.some((topic,index)=>topics.slice(index+1).some(other=>sameThinkerIdentity(topic,other)))) await mergeDuplicateThinkers()
       for(const name of names.create) {
         if(controller.signal.aborted) return
         await saveThinker(name)

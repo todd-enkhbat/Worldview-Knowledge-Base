@@ -1,3 +1,4 @@
+import { authorProfile } from '../bookshelf/authorProfiles.ts'
 import { StanfordReference } from './StanfordReference.tsx'
 import { ThinkerNotebook } from './ThinkerNotebook.tsx'
 import { epicFigure, thinkerPortrait, philosophyEntries } from './thinkerPortraits.ts'
@@ -38,7 +39,7 @@ export function PersonSources({name, thinker = false, works}: {name:string; thin
     if (!terms.length) return []
     const escaped = terms.map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))
     const match = new RegExp('(?<![\\p{L}\\p{N}])(?:'+escaped.join('|')+')(?![\\p{L}\\p{N}])','iu')
-    const authored = works ?? books.filter(book=>!book.archivedAt && book.authors.some(author=>terms.some(t=>t.toLowerCase()===author.trim().toLowerCase())))
+    const authored = works ?? books.filter(book=>!book.archivedAt && book.authors.some(author=>(topic && authorProfile(author, topics)?.id === topic.id) || terms.some(t=>t.toLowerCase()===author.trim().toLowerCase())))
     const authoredSources = new Set(authored.map(b=>b.sourceId))
     const rows = authored.map(book=>({href:'#/bookshelf?book='+encodeURIComponent(book.id),title:book.title,at:book.createdAt,kind:'Work by this author'}))
     const current = new Map(versions.map(v=>[v.id,v]))
@@ -49,7 +50,7 @@ export function PersonSources({name, thinker = false, works}: {name:string; thin
       }
     }
     return rows.sort((a,b)=>b.at-a.at || a.title.localeCompare(b.title))
-  }, [name,topic,works,books,versions,sources])
+  }, [name,topic,topics,works,books,versions,sources])
   async function portrait(file?:File) {
     const store=getStore(), generation=getWorldGeneration()
     setBusy(true);setError('')

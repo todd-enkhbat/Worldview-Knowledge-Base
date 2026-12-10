@@ -39,6 +39,7 @@ type Choice = { refs: CrmSourceRef[]; row: Suggestion; endAt: number | null; tim
 type Scope = { key: string; type: 'person' | 'company'; id: string }
 
 export class ReaderEvents {
+  private readonly cursors = new Map<string, { scope: string; query: string; expires: number; before: number; calendars: Array<{ accountId: string; calendarId: string; label: string; min: string; max: string; pageToken?: string }>; tasks: Array<{ accountId: string; calendarId: string; label: string; min: string; max: string; pageToken?: string }> }>()
   private readonly choices = new Map<string, { scope: string; expires: number; choice: Choice }>()
   private readonly store: SqliteCrmStore
   private readonly google?: ReaderCalendar
@@ -47,7 +48,10 @@ export class ReaderEvents {
     this.google = google
   }
 
-  async suggestions(scope: Scope, now: number, online: boolean, current: () => void) {
+  async suggestions(scope: Scope, now: number, online: boolean, current: () => void, options: { query?: unknown; cursor?: unknown } = {}) {
+    const query = typeof options.query === 'string' ? options.query.trim().slice(0, 300) : ''
+    const cursor = typeof options.cursor === 'string' ? this.cursors.get(options.cursor) : undefined
+    if (options.cursor && (!cursor || cursor.scope !== scope.key || cursor.query !== query || cursor.expires <= now)) throw new Error('This event search expired. Refresh to continue.')
     const linked = (record: CrmInteraction) => (scope.type === 'person' ? record.personIds : record.companyIds).includes(scope.id)
     const company = scope.type === 'company' ? this.store.get('companies', scope.id) : undefined
     const person = scope.type === 'person' ? this.store.get('people', scope.id) : undefined
@@ -63,7 +67,7 @@ export class ReaderEvents {
     const name = company && words(company.name)
     const namedInTitle = (title: string) => name && name.length >= 3 && (' ' + words(title) + ' ').includes(' ' + name + ' ')
     const records = this.store.rows('interactions', false).filter(reusable)
-    const saved: Suggestion[] = records.filter(record => !linked(record)).map(record => ({
+    const saved: Suggestion[] = records.filter(record => !linked(record) && query.toLowerCase().split(/\s+/).every(word => (record.title + ' ' + record.body).toLowerCase().includes(word))).map(record => ({
       id: `saved:${record.id}`, title: record.title, date: record.startAt, allDay: record.allDay,
       source: eventProvider(record), matched: record.personIds.some(id => teamIds.has(id)) || !!namedInTitle(record.title),
       matchReason: record.personIds.some(id => teamIds.has(id)) ? 'Linked to a company contact' : namedInTitle(record.title) ? 'Company in event title' : undefined,
@@ -72,30 +76,34 @@ export class ReaderEvents {
       Math.abs((a.date ?? now) - now) - Math.abs((b.date ?? now) - now)
     if (!online || !this.google) return { events: saved.sort(sort), calendarStatus: 'local' }
     const google = this.google
-    const timeMin = new Date(now - 45 * day).toISOString()
+    const before = cursor?.before ?? now - 45 * day
+    const timeMin = query ? '' : new Date(before).toISOString()
     const timeMax = new Date(now + 30 * day).toISOString()
     const found = new Map<string, Choice>()
     let incomplete = false
     const accounts = await google.status().then(result =>
       result.accounts.filter(account => account.connected && account.capabilities.includes('calendar'))
     ).catch(() => { incomplete = true; return [] })
-    await Promise.all(accounts.map(async account => {
+    const tasks = cursor ? cursor.tasks.map(task => ({ ...task })) : (await Promise.all(accounts.map(async account => {
       try {
         const { calendars, complete } = await google.calendars(account.id)
-        const visible = calendars.filter(calendar => calendar.primary || calendar.selected)
-        const selected = visible.slice(0, 5)
-        if (!complete || visible.length > selected.length) incomplete = true
-        await Promise.all(selected.map(async calendar => {
-          try {
-            const page = await google.events({ accountId: account.id, calendarId: calendar.id, timeMin, timeMax })
-            const next = page.nextPageToken ? await google.events({
-              accountId: account.id, calendarId: calendar.id, timeMin, timeMax, pageToken: page.nextPageToken,
-            }).catch(() => { incomplete = true; return null }) : null
-            if (next?.nextPageToken) incomplete = true
-            for (const event of [...page.events, ...(next?.events ?? [])]) {
+        if (!complete) incomplete = true
+        return calendars.filter(calendar => calendar.accessRole !== 'freeBusyReader' && calendar.accessRole !== 'none').map(calendar => ({
+          accountId: account.id, calendarId: calendar.id, label: calendar.summary + ' · ' + (account.email || account.label), min: timeMin, max: timeMax, pageToken: undefined as string | undefined,
+        }))
+      } catch { incomplete = true; return [] }
+    }))).flat()
+    const calendars = cursor?.calendars ?? tasks
+    const remaining: typeof tasks = []
+    await Promise.all(tasks.map(async task => {
+      try {
+        const page = await google.events({ accountId: task.accountId, calendarId: task.calendarId,
+          timeMin: task.min, timeMax: task.max, pageToken: task.pageToken, query, allHistory: !!query, orderBy: 'startTime' })
+        if (page.nextPageToken) remaining.push({ ...task, pageToken: page.nextPageToken })
+            for (const event of page.events) {
               if (event.status === 'cancelled' || !event.id || event.startAt === null) continue
               const ref = refFor(event, now), identity = identityFor(event, now)
-              const key = identity?.externalId || `${account.id}:${ref.externalId}`
+              const key = identity?.externalId || `${task.accountId}:${ref.externalId}`
               const participants = [event.organizer, ...event.attendees].map(entry => entry.email.trim().toLowerCase())
               const reason = participants.some(email => addresses.has(email)) ? 'Contact email matched'
                 : workDomain && participants.some(email => email.endsWith('@' + workDomain)) ? 'Company email domain matched'
@@ -116,16 +124,25 @@ export class ReaderEvents {
               found.set(key, {
                 refs, endAt: event.endAt, timezone: event.timezone,
                 row: { id: '', title: event.title, date: event.startAt, allDay: event.allDay,
-                  calendar: account.email || account.label || calendar.summary, source: provider ?? 'Google Calendar', matched, matchReason: reason },
+                  calendar: task.label, source: provider ?? 'Google Calendar', matched, matchReason: reason },
               })
             }
-          } catch { incomplete = true }
-        }))
       } catch { incomplete = true }
     }))
+    let nextCursor: string | null = null
+    const nextBefore = before - 365 * day
+    if (!query && !remaining.length && before > Date.UTC(1900, 0, 1)) {
+      remaining.push(...calendars.map(task => ({ ...task, min: new Date(nextBefore).toISOString(), max: new Date(before).toISOString(), pageToken: undefined })))
+    }
+    if (remaining.length) {
+      nextCursor = randomUUID()
+      this.cursors.set(nextCursor, { scope: scope.key, query, expires: now + 30 * 60_000,
+        calendars, before: !query && remaining.every(task => task.max === new Date(before).toISOString()) ? nextBefore : before, tasks: remaining })
+    }
+    for (const [key, value] of this.cursors) if (value.expires <= now || this.cursors.size > 1000) this.cursors.delete(key)
     current()
     const savedById = new Map(saved.map(row => [row.id, row]))
-    const remote = [...found.values()].sort((a, b) => sort(a.row, b.row)).slice(0, 200).flatMap(choice => {
+    const remote = [...found.values()].sort((a, b) => sort(a.row, b.row)).flatMap(choice => {
       const existing = choice.refs.flatMap(ref => this.store.findBySource('interactions', ref))
       if (existing.length) {
         for (const item of existing) {
@@ -134,14 +151,14 @@ export class ReaderEvents {
         }
         return []
       }
-      const key = `calendar:${randomUUID()}`
-      this.choices.set(key, { scope: scope.key, expires: now + 10 * 60_000, choice })
+      const key = `calendar:${createHash('sha256').update(scope.key + ':' + choice.refs[0].externalId).digest('hex')}`
+      this.choices.set(key, { scope: scope.key, expires: now + 30 * 60_000, choice })
       return [{ ...choice.row, id: key }]
     })
     for (const [key, item] of this.choices) {
-      if (item.expires <= now || this.choices.size > 1200) this.choices.delete(key)
+      if (item.expires <= now) this.choices.delete(key)
     }
-    return { events: [...saved, ...remote].sort(sort), calendarStatus: incomplete ? 'partial' : accounts.length ? 'complete' : 'disconnected' }
+    return { events: [...saved, ...remote].sort(sort), nextCursor, calendarStatus: incomplete ? 'partial' : accounts.length ? 'complete' : 'disconnected' }
   }
 
   link(scope: Scope, key: string, requestId: string, now: number, changed: () => void) {

@@ -1,12 +1,17 @@
-import type { WritingNode } from './types.ts'
 export const crmMentionHref = (id: string, company = false) => (company ? '#/people?tab=companies&company=' : '#/people?person=') + encodeURIComponent(id)
-export function mentionedPeople(content: WritingNode): Set<string> {
+const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+export function mentionedPeople(content: unknown): Set<string> {
   const ids = new Set<string>(), stack = [content]
   let count = 0
   while (stack.length && count++ < 50000) {
-    const node = stack.pop()!
-    if (node.type === 'crmMention' && typeof node.attrs?.personId === 'string') ids.add(node.attrs.personId)
-    stack.push(...(node.content ?? []))
+    const node = stack.pop()
+    if (!object(node)) continue
+    if (object(node.attrs)) {
+      if (node.type === 'crmMention' && typeof node.attrs.personId === 'string') ids.add(node.attrs.personId)
+      const line = node.attrs.connectedLine
+      if (object(line) && line.kind === 'person' && typeof line.target === 'string') ids.add(line.target)
+    }
+    if (Array.isArray(node.content)) for (const child of node.content) stack.push(child)
   }
   return ids
 }

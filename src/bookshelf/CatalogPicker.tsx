@@ -1,7 +1,8 @@
 import { BOOK_PUBLISHERS, verifiedPublisherEditions } from './publishers.ts'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   editionCover,
+  editionCoverCandidates,
   rankedEditions,
   type EditionResult,
   type CatalogEdition,
@@ -19,10 +20,11 @@ import { reviewedEdition, translationGuide } from './translationGuide.ts'
 const syllabusIsbns = new Set(publishedEvidence.filter(r => r.relation === 'Assigned').map(r => r.isbn).filter(Boolean))
 
 function Cover({ edition }: { edition: CatalogEdition }) {
-  const url = editionCover(edition),
-    [failed, setFailed] = useState(false)
-  return url && !failed ? (
-    <img loading="lazy" src={url} alt={'Cover of ' + edition.title} onError={() => setFailed(true)} />
+  const primary = editionCover(edition)
+  const [failed, setFailed] = useState<string[]>([])
+  const url = primary && (edition.publisherCover ? editionCoverCandidates(edition) : [primary]).find(candidate => !failed.includes(candidate))
+  return url ? (
+    <img loading="lazy" src={url} alt={'Cover of ' + edition.title} onError={() => setFailed(previous => [...previous, url])} />
   ) : (
     <span className="edition-paper">
       {edition.title}
@@ -96,10 +98,6 @@ export function CatalogPicker({
   const request = useRef<AbortController | null>(null),
     input = useRef<HTMLInputElement>(null),
     saveLock = useRef(false)
-  useEffect(() => {
-    input.current?.focus()
-    return () => request.current?.abort()
-  }, [])
   const resultsAnchor = useRef<HTMLDivElement>(null)
   async function search(event?: FormEvent, newQuery?: string, selectedPublisher = publisher) {
     event?.preventDefault()
@@ -152,6 +150,14 @@ export function CatalogPicker({
       setPending(false)
     }
   }
+  const searchInitial = useEffectEvent(() => {
+    if (!adding && initialQuery.trim().length > 1) void search(undefined, initialQuery.trim())
+  })
+  useEffect(() => {
+    input.current?.focus()
+    searchInitial()
+    return () => request.current?.abort()
+  }, [])
   async function choose({ work, edition }: EditionResult) {
     if (saveLock.current || disabled) return
     saveLock.current = true
@@ -216,7 +222,7 @@ export function CatalogPicker({
           ? 'Finding editions…'
           : submitted && !rows.length
             ? evidence.some(hit => normalized(hit.by) === normalized(submitted)) ? '' : guide || evidence.length ? 'No additional catalog editions found.' : 'No matching editions. Try the ISBN or identify your copy below.'
-            : ''}{message && ' ' + message}
+            : ''}{message && !rows.length && ' ' + message}
       </div>
       {submitted && !evidence.length && <a className="course-source-lookup" href={'https://www.google.com/search?' + new URLSearchParams({ q: 'site:columbia.edu syllabus ' + submitted })} target="_blank" rel="noopener noreferrer">Look for a Columbia syllabus ↗</a>}
       <div ref={resultsAnchor} tabIndex={-1} aria-label="Catalog editions" className="edition-grid">

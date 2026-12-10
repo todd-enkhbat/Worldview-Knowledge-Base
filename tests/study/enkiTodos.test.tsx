@@ -158,3 +158,14 @@ it('refreshes a reopened panel, repeats stale confirmations and keeps drafted te
   expect(compose.value).toBe('My unsent note')
   expect(localStorage.getItem('worldview.enki.list.test')).toBe('inbox')
 })
+
+it('renders saved record references and web links as separate links beside the edit action', async () => {
+  const text = 'Email [Jordan](#/people?person=jordan) about https://example.org/article.'
+  const requestTodos = vi.fn().mockResolvedValue({...saved, tasks:[{...saved.tasks[0],text}]})
+  await act(async()=>root.render(<EnkiTodos requestTodos={requestTodos}/>))
+  const links = host.querySelectorAll('.enki-task-title a')
+  expect(Array.from(links, link=>link.getAttribute('href'))).toEqual(['#/people?person=jordan','https://example.org/article'])
+  expect(links[0].textContent).toBe('Jordan')
+  await click('.enki-task-title button')
+  expect((host.querySelector('[name=editedTask]') as HTMLTextAreaElement).value).toBe(text)
+})

@@ -1,3 +1,4 @@
+import { TaskInput, taskParts, localMentionSearch, type MentionSearch } from './TodoLinks.tsx'
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Trash } from '@phosphor-icons/react'
 import type { TodoChange, TodoWorkspace } from '../data/todos.ts'
@@ -36,7 +37,8 @@ function enterToSave(event: KeyboardEvent<HTMLTextAreaElement>) {
   }
 }
 
-export function EnkiTodos({ onSummon, onCelebrate, requestTodos = localTodos, showHeading = true }: {
+export function EnkiTodos({ onSummon, onCelebrate, requestTodos = localTodos, searchMentions = localMentionSearch, showHeading = true }: {
+  searchMentions?: MentionSearch
   requestTodos?: TodoRequest
   onSummon?: (callback: () => void) => () => void
   onCelebrate?: () => void
@@ -278,14 +280,15 @@ export function EnkiTodos({ onSummon, onCelebrate, requestTodos = localTodos, sh
   }
   const completed = tasks.filter(task => task.done)
   const renderTask = (task: Task) => {
+    const parts = taskParts(task.text)
     const changedElsewhere = edit?.id === task.id && edit.original !== undefined && edit.original !== task.text
     return (
     <li key={task.id} className="enki-task" {...menuEvents(task)}>
       {edit?.id === task.id ? (
         <form className="enki-edit" onSubmit={editTask}>
           {changedElsewhere && <p className="enki-edit-conflict" role="status">Updated in another window. Current task reads “{task.text}”</p>}
-          <textarea ref={editText} aria-label="Edit task" name="editedTask" value={edit.text} rows={2}
-            required maxLength={4000} readOnly={busy} onChange={event => setEdit({ ...edit, text: event.target.value })}
+          <TaskInput search={searchMentions} token={data?.workspaceToken} ref={editText} aria-label="Edit task" name="editedTask" value={edit.text} rows={2}
+            required maxLength={4000} readOnly={busy} onText={text => setEdit({ ...edit, text })}
             onKeyDown={event => {
               if (event.key === 'Escape') { event.preventDefault(); setEdit(null); entry.current?.focus() }
               else if (!changedElsewhere) enterToSave(event)
@@ -304,8 +307,8 @@ export function EnkiTodos({ onSummon, onCelebrate, requestTodos = localTodos, sh
               }
             }} />
           </label>
-          <button type="button" className={'enki-task-title' + (task.done ? ' is-complete' : '')} title="Edit task" aria-label={'Edit ' + task.text} disabled={busy}
-            onClick={() => setEdit({ id: task.id, text: task.text, original: task.text })}>{task.text}</button>
+          {parts.some(part=>part.href) ? <div className={'enki-task-title'+(task.done?' is-complete':'')}>{parts.map((part,i)=>part.href?<a key={i} href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a>:part.text)} <button type="button" disabled={busy} onClick={()=>setEdit({id:task.id,text:task.text,original:task.text})}>Edit</button></div> : <button type="button" className={'enki-task-title'  + (task.done ? ' is-complete' : '')} title="Edit task" aria-label={'Edit ' + task.text} disabled={busy}
+            onClick={() => setEdit({ id: task.id, text: task.text, original: task.text })}>{task.text}</button>}
           <button type="button" className="enki-icon-button enki-delete-task" data-delete
             aria-label={'Delete '+task.text} title="Delete task" disabled={busy}
             onClick={event => confirm(event.currentTarget,task)}><Trash aria-hidden="true" size={15}/></button>
@@ -346,8 +349,8 @@ export function EnkiTodos({ onSummon, onCelebrate, requestTodos = localTodos, sh
       </div>}
       {deletePrompt && deletePrompt.action !== 'delete-task' && confirmation(deletePrompt)}
       <form className="enki-compose" onSubmit={addTask}>
-        <textarea ref={entry} name="task" aria-label="New task" rows={2} required maxLength={4000} readOnly={busy}
-          placeholder={selectedList ? `Add a task to ${selectedList.name}…` : 'Add a task…'} value={text} onChange={event => { createId.current.task = ''; setText(event.target.value) }} onKeyDown={enterToSave} />
+        <TaskInput search={searchMentions} token={data?.workspaceToken} ref={entry} name="task" aria-label="New task" rows={2} required maxLength={4000} readOnly={busy}
+          placeholder={selectedList ? `Add to ${selectedList.name} · @mention or paste a link…` : 'Add a task…'} value={text} onText={text => { createId.current.task = ''; setText(text) }} onKeyDown={enterToSave} />
         <button type="submit" className="enki-submit" disabled={!data || busy}>Add task</button>
       </form>
       {error && <div className="enki-error" role="alert">{error}</div>}

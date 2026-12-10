@@ -1,3 +1,4 @@
+import { searchTodoMentions } from './todoMentions.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { WorldDb } from './worldDb.ts'
 import type { ChangeBus } from './changes.ts'
@@ -83,14 +84,14 @@ export function accessTodos(db: WorldDb, bus?: ChangeBus, body?: Record<string, 
 export async function todoHttp(req: IncomingMessage, res: ServerResponse, route: string, db: WorldDb, bus: ChangeBus) {
   if (!memoryOriginAllowed(req) || !req.headers['x-wv-client'])
     return sendMemoryJson(res,403,{error:'Open your workspace to use TO-DO.'})
-  if (!['state','mutate'].includes(route)) return sendMemoryJson(res,404,{error:'Unknown to-do operation.'})
+  if (!['state','mutate','mentions'].includes(route)) return sendMemoryJson(res,404,{error:'Unknown to-do operation.'})
   if (req.method !== (route === 'state' ? 'GET' : 'POST')) return sendMemoryJson(res,405,{error:'Unsupported method.'})
   let body: Record<string,unknown> | undefined
-  if (route === 'mutate') {
+  if (route !== 'state') {
     try { body = await readMemoryBody(req,32*1024) }
     catch { return sendMemoryJson(res,400,{error:'Send one valid to-do edit at a time.'}) }
   }
-  try { return sendMemoryJson(res,200,accessTodos(db,bus,body)) }
+  try { return sendMemoryJson(res,200,route === 'mentions' ? searchTodoMentions(db,body ?? {}) : accessTodos(db,bus,body)) }
   catch (error) {
     if (error instanceof TodoError) return sendMemoryJson(res,error.status,{error:error.message})
     return sendMemoryJson(res,500,{error:'Worldview could not access your saved to-do lists.'})

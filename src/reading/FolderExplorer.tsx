@@ -6,6 +6,8 @@ import { DeleteLibraryItem } from './DeleteLibraryItem.tsx'
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import { CaretDown, CaretRight, FileText, MagnifyingGlass, Books, NotePencil, Plus } from '@phosphor-icons/react'
 import { useBookshelf } from '../bookshelf/store.ts'
+import { pdfArticleVersion, pdfHref } from './pdfModel.ts'
+import { useKnowledge } from '../knowledge/index.ts'
 import { bookHref } from '../bookshelf/model.ts'
 import { usePersonalLibrary, writingFilingItem } from './personalLibrary.ts'
 import { useReading } from './store.ts'
@@ -17,13 +19,14 @@ export function FolderExplorer({ hash, onNavigate }: { hash: string; onNavigate:
   const writer = useRepoStatus(state => state.writer)
   const [dragError, setDragError] = useState(''), [dropTarget, setDropTarget] = useState(''), [creating, setCreating] = useState(false)
   const reading = useReading(), books = useBookshelf(state => state.books)
+  const versions = useKnowledge(state => state.versions)
   const { sources, writings, nodes } = usePersonalLibrary()
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set()), [collapsed, setCollapsed] = useState<Set<string>>(() => new Set()), [query, setQuery] = useState('')
   const params = new URLSearchParams(hash.split('?')[1] ?? '')
   const files = useMemo(() => {
     const items = new Map(reading.items.map(item => [item.sourceId, item])), represented = new Set<string>(), entries: TreeFile[] = []
     const activeBooks = books.filter(book => !book.archivedAt && items.get('book:' + book.id)?.libraryVisible !== false)
-    for (const book of activeBooks) { if (book.sourceId) represented.add(book.sourceId); entries.push({ sourceId: book.sourceId, id: 'book:' + book.id, name: book.title, kind: 'book', folderId: items.get('book:' + book.id)?.folderId ?? (book.sourceId ? items.get(book.sourceId)?.folderId : null) ?? null, href: bookHref(book.id) }) }
+    for (const book of activeBooks) { const pdf = pdfArticleVersion(book, versions); if (book.sourceId) represented.add(book.sourceId); entries.push({ sourceId: book.sourceId, id: 'book:' + book.id, name: book.title, kind: 'book', folderId: items.get('book:' + book.id)?.folderId ?? (book.sourceId ? items.get(book.sourceId)?.folderId : null) ?? null, href: pdf ? pdfHref(pdf) : bookHref(book.id) }) }
     for (const writing of writings) {
       const linkedSource = writing.basedOnSourceId ?? writing.sourceId
       if (linkedSource && represented.has(linkedSource)) continue
@@ -38,7 +41,7 @@ export function FolderExplorer({ hash, onNavigate }: { hash: string; onNavigate:
     }
     for (const node of nodes.values()) if (!represented.has(node.id) && !sources.some(source => source.nodeId === node.id)) entries.push({ id: node.id, name: node.title, kind: 'source', folderId: items.get(node.id)?.folderId ?? null, href: `#/library?record=${encodeURIComponent(node.id)}` })
     return entries.sort((a, b) => (items.get(a.filingId ?? (a.kind === 'note' && a.sourceId ? a.sourceId : a.id))?.order ?? Number.MAX_SAFE_INTEGER) - (items.get(b.filingId ?? (b.kind === 'note' && b.sourceId ? b.sourceId : b.id))?.order ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name))
-  }, [reading.items, sources, writings, nodes, books])
+  }, [reading.items, sources, writings, nodes, books, versions])
   const selectedFile = files.find(file => file.href === hash || params.get('source') === (file.sourceId ?? file.id) || `writing:${params.get('doc')}` === file.id || `book:${params.get('book')}` === file.id)
   const selectedFolder = params.get('folder') ?? selectedFile?.folderId ?? null
   const ancestors = new Set(folderTrail(reading.folders, selectedFolder).map(folder => folder.id))

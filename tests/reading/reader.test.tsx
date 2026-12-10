@@ -92,9 +92,13 @@ it('preserves overlapping highlights and locates a fully contained annotation', 
   expect(host.querySelector('.reading-article-text')?.textContent).toBe(body)
   const mark = host.querySelector<HTMLElement>(`[data-highlight-ids~="${nested.id}"]`)!
   expect(mark).toBeTruthy()
-  const scroll = vi.fn(); Object.defineProperty(mark, 'scrollIntoView', { value: scroll, configurable: true })
+  const scroll = vi.fn(), scrollShell = vi.fn()
+  Object.defineProperty(mark, 'scrollIntoView', { value: scrollShell, configurable: true })
+  Object.defineProperty(scrollRef.current!, 'scrollTo', { value: scroll, configurable: true })
+  vi.spyOn(mark, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 350, 100, 12))
   await act(async () => host.querySelector<HTMLButtonElement>(`#annotation-${nested.id} .reading-quote`)!.click())
-  expect(scroll).toHaveBeenCalledOnce()
+  expect(scroll).toHaveBeenCalledWith({ top: 334, behavior: 'instant' })
+  expect(scrollShell).not.toHaveBeenCalled()
 })
 
 it('does not finish a source on opening and requires fifteen visible seconds before recording scroll completion', async () => {

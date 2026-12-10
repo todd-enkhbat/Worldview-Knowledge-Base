@@ -1,9 +1,15 @@
+import { recoverArticleBibliography } from '../bookshelf/pdfArticles.ts'
+import { placeholderPdfTitle } from '../knowledge/pdfBibliography.ts'
+import { ReadingProjects } from './ReadingProjects.tsx'
+import { folderTrail } from './hierarchy.ts'
+import { useBookshelf } from '../bookshelf/store.ts'
+import { scrollWithinReader } from './readerScroll.ts'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ArrowUpRight, Check, DownloadSimple, Highlighter, NotePencil, Plus, Star, Tag, TreeStructure, X } from '@phosphor-icons/react'
 import { getStore, getWorldGeneration, isRepoReady, useRepoStatus } from '../data/repo.ts'
 import { useAuth } from '../data/auth.ts'
 import type { KnowledgeSource, SourceVersion } from '../knowledge/types.ts'
-import { addHighlight, addPdfHighlight, addReadingNote, assignTopics, createTopic, recordReadingProgress, removeHighlight, removePdfHighlight, removeReadingNote, updateHighlight, updatePdfHighlight, updateReadingItem, useReading } from './store.ts'
+import { bulkUpdateReadingItems, addHighlight, addPdfHighlight, addReadingNote, assignTopics, createTopic, recordReadingProgress, removeHighlight, removePdfHighlight, removeReadingNote, updateHighlight, updatePdfHighlight, updateReadingItem, useReading } from './store.ts'
 import type { ReadingHighlight, ReadingPdfHighlight } from './types.ts'
 import { QuoteCapture } from '../quotes/QuoteCapture.tsx'
 import { versionAuthor } from '../quotes/model.ts'
@@ -55,6 +61,10 @@ export default function AnnotatedReader(props: AnnotatedReaderProps) {
 
 function ReaderSession({ source, version, scrollRef, onReadVersion, onDownloadOriginal, downloading }: AnnotatedReaderProps) {
   const reading = useReading(), writer = useRepoStatus((state) => state.writer)
+  const article = useBookshelf(state => state.books.find(book => !book.archivedAt && book.kind === 'article' && book.sourceId === source.id && book.sourceVersionId === version.id))
+  const [focusMode, setFocusMode] = useState(false)
+  const author = article?.authors.join(', ') || versionAuthor(version)
+  const shelfItem = article && reading.items.find(entry => entry.sourceId === 'book:' + article.id)
   const item = reading.items.find((entry) => entry.sourceId === source.id)
   const textHighlights = useMemo(() => reading.highlights.filter((entry) => entry.sourceId === source.id), [reading.highlights, source.id])
   const pdfHighlights = useMemo(() => (reading.pdfHighlights ?? []).filter((entry) => entry.sourceId === source.id), [reading.pdfHighlights, source.id])
@@ -67,6 +77,12 @@ function ReaderSession({ source, version, scrollRef, onReadVersion, onDownloadOr
   const [quoteSelection, setQuoteSelection] = useState<TextSelection | PdfSelection | null>(null)
   const [tab, setTab] = useState<'highlights' | 'notes' | 'organize'>('highlights'), [note, setNote] = useState(''), [topic, setTopic] = useState('')
   const [error, setError] = useState(''), [saving, setSaving] = useState(false), [notice, setNotice] = useState('')
+  const repair = useRef('')
+  useEffect(() => {
+    if (!writer || !article || repair.current === article.id || !isPdfVersion(version) || !placeholderPdfTitle(article.title, version.originalName)) return
+    repair.current = article.id
+    void recoverArticleBibliography(article.id).catch(cause => setError(failureText(cause)))
+  }, [article, version, writer])
   const query = new URLSearchParams(location.hash.split('?')[1])
   const sameSource = query.get('source') === source.id
   const requestedNote = sameSource ? query.get('note') : null, requestedHighlight = sameSource ? query.get('highlight') : null
@@ -80,17 +96,24 @@ function ReaderSession({ source, version, scrollRef, onReadVersion, onDownloadOr
     setTab(targetTab)
     const frame = requestAnimationFrame(() => {
       const el = document.getElementById('annotation-' + (requestedNote ?? requestedHighlight))
-      el?.focus({ preventScroll:true }); el?.scrollIntoView?.({ block:'center' })
+      el?.focus({ preventScroll:true })
+      const panel = el?.closest<HTMLElement>('.reading-annotations')
+      scrollWithinReader(panel && getComputedStyle(panel).position === 'sticky' ? panel : scrollRef.current, el)
     })
     return () => cancelAnimationFrame(frame)
-  }, [reading.loaded, requestedNote, requestedHighlight])
+  }, [reading.loaded, requestedNote, requestedHighlight, scrollRef])
   useEffect(() => {
     if (!targetText) return
-    const frame = requestAnimationFrame(() => textElement.current?.querySelector('[data-concept-target]')?.scrollIntoView?.({ block: 'center' }))
+    const frame = requestAnimationFrame(() => scrollWithinReader(scrollRef.current, textElement.current?.querySelector('[data-concept-target]')))
     return () => cancelAnimationFrame(frame)
-  }, [targetText])
+  }, [targetText, scrollRef])
   const sourceUrl = articleUrl(version)
   const [format, setFormat] = useState<'pdf' | 'text'>(isPdfVersion(version) ? 'pdf' : 'text'), [pdfTarget, setPdfTarget] = useState<{ id: string; request: number } | null>(null)
+  const hasPdf = isPdfVersion(version)
+  const textTarget = !!targetText || versionHighlights.some(entry => entry.id === requestedHighlight)
+  useEffect(() => {
+    setFormat(hasPdf && !textTarget && !pendingLocate.current ? 'pdf' : 'text')
+  }, [version.id, textTarget, hasPdf])
   const originalPdf = isPdfVersion(version) && format === 'pdf'
   const pdfProgress = useRef({ fraction: 0, position: 1 })
   const formatRef = useRef(originalPdf)
@@ -122,23 +145,23 @@ function ReaderSession({ source, version, scrollRef, onReadVersion, onDownloadOr
   }, [source.id, writer, reading.loaded, scrollRef])
   useEffect(() => {
     const id = pendingLocate.current
-    if (!id) return
+    if (!id || originalPdf) return
     const mark = textElement.current?.querySelector<HTMLElement>(`[data-highlight-ids~="${CSS.escape(id)}"]`)
-    mark?.scrollIntoView?.({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+    scrollWithinReader(scrollRef.current, mark, matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
     pendingLocate.current = null
-  }, [version.id, versionHighlights])
+  }, [version.id, versionHighlights, originalPdf, scrollRef])
   async function perform(action: () => Promise<unknown>) { setSaving(true); setError(''); try { await action() } catch (failure) { setError(failureText(failure)) } finally { setSaving(false) } }
   async function saveHighlight() {
     if (!selection) return
     const savedSelection = selection, savedComment = comment
-    await perform(async () => { await ('page' in savedSelection ? addPdfHighlight({ ...savedSelection, sourceId: source.id, versionId: version.id, note: savedComment, color }) : addHighlight({ ...savedSelection, sourceId: source.id, versionId: version.id, note: savedComment, color })); setSelection(null); setComment(''); window.getSelection()?.removeAllRanges(); setTab('highlights'); setNotice('Highlight saved with this source version.') })
+    await perform(async () => { await ('page' in savedSelection ? addPdfHighlight({ ...savedSelection, sourceId: source.id, versionId: version.id, note: savedComment, color }) : addHighlight({ ...savedSelection, sourceId: source.id, versionId: version.id, note: savedComment, color })); setSelection(null); setComment(''); window.getSelection()?.removeAllRanges(); setFocusMode(false); setTab('highlights'); setNotice('Highlight saved with this source version.') })
   }
   function locate(entry: ReadingHighlight | ReadingPdfHighlight) {
     if ('page' in entry) { setFormat('pdf'); setPdfTarget((current) => ({ id: entry.id, request: (current?.request ?? 0) + 1 })); if (entry.versionId !== version.id) onReadVersion(entry.versionId); return }
     setFormat('text')
     pendingLocate.current = entry.id
     if (entry.versionId !== version.id) onReadVersion(entry.versionId)
-    else { textElement.current?.querySelector<HTMLElement>(`[data-highlight-ids~="${CSS.escape(entry.id)}"]`)?.scrollIntoView?.({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); pendingLocate.current = null }
+    else if (!originalPdf) { scrollWithinReader(scrollRef.current, textElement.current?.querySelector<HTMLElement>(`[data-highlight-ids~="${CSS.escape(entry.id)}"]`), matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'); pendingLocate.current = null }
   }
   function exportNotes() {
     const heading = `# ${source.title}\n\n${sourceUrl ? `Source: ${sourceUrl}\n\n` : ''}`
@@ -146,25 +169,40 @@ function ReaderSession({ source, version, scrollRef, onReadVersion, onDownloadOr
     const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' })), anchor = document.createElement('a')
     anchor.href = url; anchor.download = `${source.title.replace(/[^\p{L}\p{N}\s_-]/gu, '').slice(0, 80) || 'reading'}-annotations.md`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
-  return <section className="reading-reader" aria-label="Reading and annotations">
+  return <section className={`reading-reader${isPdfVersion(version) ? ' reading-pdf' : ''}${focusMode ? ' reading-focus' : ''}`} aria-label="Reading and annotations">
     <div className="reading-reader-toolbar"><label><span className="knowledge-sr-only">Reading status</span><select aria-label="Reading status" value={item?.status ?? 'unread'} disabled={!writer || saving} onChange={(event) => void perform(() => updateReadingItem(source.id, { status: event.target.value as ReadingItemStatus }))}><option value="unread">To read</option><option value="reading">In progress</option><option value="read">Finished</option></select></label><span className="reading-progress-label">{Math.round((item?.progress ?? 0) * 100)}% read</span><span className="reading-reader-toolbar-spacer" /><button type="button" className="knowledge-icon-button" disabled={!writer || saving} aria-label="Favorite source" aria-pressed={item?.favorite ?? false} onClick={() => void perform(() => updateReadingItem(source.id, { favorite: !item?.favorite }))}><Star size={17} weight={item?.favorite ? 'fill' : 'regular'} /></button><button className="knowledge-icon-button" title="Export highlights and notes" aria-label="Export highlights and notes" onClick={exportNotes}><DownloadSimple size={17} /></button><a className="knowledge-button" href={`#/graph?source=${encodeURIComponent(source.id)}`}><TreeStructure size={16} />Connections</a></div>
-    {isPdfVersion(version) && <div className="reading-format-switch" aria-label="Document reading format"><button type="button" aria-pressed={originalPdf} onClick={() => { setSelection(null); setFormat('pdf') }}>Original PDF</button><button type="button" aria-pressed={!originalPdf} onClick={() => { setSelection(null); setFormat('text') }}>Extracted text</button></div>}
+    {isPdfVersion(version) && <div className="reading-format-switch" aria-label="Document reading format">
+      {author && <span className="pdf-byline">{author}{article?.year ? ' · ' + article.year : ''}</span>}
+      {article && <a href={'#/bookshelf?kind=article&book=' + encodeURIComponent(article.id) + '&tab=details'}>Edit details</a>}
+      <span className="pdf-toolbar-spacer" /><button type="button" aria-pressed={originalPdf} onClick={() => { setSelection(null); setFormat('pdf') }}>Original PDF</button><button type="button" aria-pressed={!originalPdf} onClick={() => { setSelection(null); setFormat('text') }}>Extracted text</button>
+      <button type="button" aria-pressed={focusMode} onClick={() => setFocusMode(!focusMode)}>{focusMode ? 'Show annotations' : 'Focus'}</button></div>}
     {sourceUrl && <a className="reading-source-url" href={sourceUrl} target="_blank" rel="noopener noreferrer">{new URL(sourceUrl).hostname.replace(/^www\./, '')}<ArrowUpRight size={13} /><span>Original article</span></a>}
     {error && <p className="knowledge-error" role="alert">{error}</p>}
     <div className="reading-reader-columns"><div className="reading-document">
-      <div className="reading-selection-help"><Highlighter size={15} /><span>Select text to highlight, comment, or save a quote.</span></div>
+      {!originalPdf && <div className="reading-selection-help"><Highlighter size={15} /><span>Select text to highlight, comment, or save a quote.</span></div>}
       {selection && <div className="reading-selection-toolbar" role="region" aria-label="Save selected passage"><div><Highlighter size={17} /><span>{selection.quote.length > 100 ? `${selection.quote.slice(0, 100)}…` : selection.quote}</span><button className="knowledge-icon-button" aria-label="Cancel selection" onClick={() => { setSelection(null); setComment('') }}><X size={15} /></button></div><label className="knowledge-sr-only" htmlFor="reading-selection-comment">Comment on selected text</label><textarea id="reading-selection-comment" rows={2} maxLength={20000} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="What do you think about this? (optional)" /><footer><button type="button" disabled={!writer || saving} onClick={() => setQuoteSelection(selection)}>Save quote</button><div className="reading-highlight-colors" aria-label="Highlight color">{(['yellow', 'blue', 'rose'] as const).map((value) => <button key={value} className={`reading-color reading-color--${value}`} aria-label={`${value} highlight`} aria-pressed={color === value} onClick={() => setColor(value)}>{color === value && <Check size={12} />}</button>)}</div><button type="button" className="knowledge-button is-primary" disabled={!writer || saving} onClick={() => void saveHighlight()}><Highlighter size={14} />{saving ? 'Saving…' : 'Save highlight'}</button></footer></div>}
-      {originalPdf ? <Suspense fallback={<p role="status">Opening PDF reader…</p>}><PdfReader version={version} onDownloadOriginal={onDownloadOriginal} downloading={downloading} highlights={pdfHighlights.filter((entry) => entry.versionId === version.id)} onSelect={setSelection} onHighlight={(id) => { setTab('highlights'); document.getElementById(`annotation-${id}`)?.focus({ preventScroll: true }) }} locateId={pdfTarget?.id} locateRequest={pdfTarget?.request} onProgress={(value) => { pdfProgress.current = value }} /></Suspense> : <div ref={textElement} className="reading-article-text knowledge-prose" data-source-version={version.id} onTouchEnd={() => { if (textElement.current) { const next = selectionInSource(textElement.current, version.text, window.getSelection()); if (next) setSelection(next) } }} onMouseUp={() => { if (textElement.current) { const next = selectionInSource(textElement.current, version.text, window.getSelection()); if (next) setSelection(next) } }} onKeyUp={() => { if (textElement.current) { const next = selectionInSource(textElement.current, version.text, window.getSelection()); if (next) setSelection(next) } }}><HighlightedText text={version.text} target={targetText} highlights={versionHighlights} onHighlight={(id) => { setTab('highlights'); document.getElementById(`annotation-${id}`)?.focus({ preventScroll: true }) }} /></div>}
+      {originalPdf ? <Suspense fallback={<p role="status">Opening PDF reader…</p>}><PdfReader scrollRef={scrollRef} version={version} onDownloadOriginal={onDownloadOriginal} downloading={downloading} highlights={pdfHighlights.filter((entry) => entry.versionId === version.id)} onSelect={setSelection} onHighlight={(id) => {
+        setFocusMode(false); setTab('highlights')
+        requestAnimationFrame(() => {
+          const card = document.getElementById(`annotation-${id}`)
+          card?.focus({ preventScroll: true })
+          const aside = card?.closest<HTMLElement>('.reading-annotations')
+          scrollWithinReader(aside && (getComputedStyle(aside).position === 'sticky' || aside.scrollHeight > aside.clientHeight) ? aside : scrollRef.current, card)
+        })
+      }} locateId={pdfTarget?.id ?? requestedHighlight} locateRequest={pdfTarget?.request} onProgress={(value) => { pdfProgress.current = value }} /></Suspense> : <div ref={textElement} className="reading-article-text knowledge-prose" data-source-version={version.id} onTouchEnd={() => { if (textElement.current) { const next = selectionInSource(textElement.current, version.text, window.getSelection()); if (next) setSelection(next) } }} onMouseUp={() => { if (textElement.current) { const next = selectionInSource(textElement.current, version.text, window.getSelection()); if (next) setSelection(next) } }} onKeyUp={() => { if (textElement.current) { const next = selectionInSource(textElement.current, version.text, window.getSelection()); if (next) setSelection(next) } }}><HighlightedText text={version.text} target={targetText} highlights={versionHighlights} onHighlight={(id) => { setTab('highlights'); document.getElementById(`annotation-${id}`)?.focus({ preventScroll: true }) }} /></div>}
       <p className="reading-retention-note">Highlights reference this exact version. Your remarks are saved separately from the original.</p>
-    </div><aside className="reading-annotations" aria-label="Highlights, notes and organization"><div className="reading-annotation-tabs" role="tablist" aria-label="Reading details" onKeyDown={(event) => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return; event.preventDefault(); const tabs = ["highlights", "notes", "organize"] as const; const next = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[2] : tabs[(tabs.indexOf(tab) + (event.key === "ArrowRight" ? 1 : 2)) % 3]; setTab(next); requestAnimationFrame(() => document.getElementById(`reading-tab-${next}`)?.focus()) }}>{([{ id: 'highlights', label: `Highlights ${highlights.length}`, icon: Highlighter }, { id: 'notes', label: `Notes ${notes.length}`, icon: NotePencil }, { id: 'organize', label: 'Organize', icon: Tag }] as const).map(({ id, label, icon: Icon }) => <button key={id} id={`reading-tab-${id}`} type="button" role="tab" tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} aria-controls={`reading-detail-${id}`} onClick={() => setTab(id)}><Icon size={15} />{label}</button>)}</div>
+    </div><aside className="reading-annotations" aria-label="Highlights, notes and organization"><ReadingProjects sourceId={source.id} disabled={!writer || saving} /><div className="reading-annotation-tabs" role="tablist" aria-label="Reading details" onKeyDown={(event) => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return; event.preventDefault(); const tabs = ["highlights", "notes", "organize"] as const; const next = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[2] : tabs[(tabs.indexOf(tab) + (event.key === "ArrowRight" ? 1 : 2)) % 3]; setTab(next); requestAnimationFrame(() => document.getElementById(`reading-tab-${next}`)?.focus()) }}>{([{ id: 'highlights', label: `Highlights ${highlights.length}`, icon: Highlighter }, { id: 'notes', label: `Notes ${notes.length}`, icon: NotePencil }, { id: 'organize', label: 'Organize', icon: Tag }] as const).map(({ id, label, icon: Icon }) => <button key={id} id={`reading-tab-${id}`} type="button" role="tab" tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} aria-controls={`reading-detail-${id}`} onClick={() => setTab(id)}><Icon size={15} />{label}</button>)}</div>
       <div id={`reading-detail-${tab}`} role="tabpanel" aria-labelledby={`reading-tab-${tab}`}>
       {tab === 'highlights' && <>{highlights.length ? highlights.map((entry) => <HighlightCard key={entry.id} highlight={entry} currentVersion={version.id} onLocate={() => locate(entry)} onFailure={setError} />) : <div className="reading-aside-empty"><Highlighter size={24} weight="thin" /><h3>Keep what stands out.</h3><p>Select a passage in the article, then save a highlight. Add your thoughts alongside it.</p></div>}</>}
       {tab === 'notes' && <><form className="reading-note-form" onSubmit={(event) => { event.preventDefault(); const submitted = note; if (!submitted.trim()) return; void perform(async () => { await addReadingNote(source.id, submitted); setNote((current) => current === submitted ? '' : current); setNotice('Your note is saved with this source.') }) }}><label htmlFor="reading-note">Your thoughts on this source</label><textarea id="reading-note" value={note} rows={5} maxLength={20000} placeholder="What changed your mind? What would you connect this to?" onChange={(event) => setNote(event.target.value)} /><button className="knowledge-button" disabled={!writer || saving || !note.trim()}><Plus size={14} />Save note</button></form>{notes.map((entry) => <article className="reading-note" id={'annotation-' + entry.id} tabIndex={-1} key={entry.id}><p>{entry.text}</p><footer><time>{new Date(entry.createdAt).toLocaleDateString()}</time><button type="button" disabled={!writer || saving} aria-label="Remove note" onClick={() => void perform(() => removeReadingNote(entry.id))}><X size={13} /></button></footer></article>)}</>}
-      {tab === 'organize' && <div className="reading-organize"><label>Folder<select aria-label="File in folder" value={item?.folderId ?? ''} disabled={!writer || saving} onChange={(event) => void perform(() => updateReadingItem(source.id, { folderId: event.target.value || null }))}><option value="">Unfiled</option>{reading.folders.filter((entry) => !entry.deletedAt).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label><h3>Connect to topics</h3><p>A source can belong to several topics. These links appear in your graph.</p>{canonicalTopics.filter((entry) => entry.readingTopicIds.length).map((entry) => <label key={entry.id} className="reading-topic-checkbox"><input type="checkbox" checked={entry.readingTopicIds.some((id) => item?.topicIds.includes(id))} disabled={!writer || saving} onChange={(event) => { const assigned = (item?.topicIds ?? []).filter((id) => !entry.readingTopicIds.includes(id)); void perform(() => assignTopics(source.id, event.target.checked ? [...assigned, entry.readingTopicIds[0]] : assigned)) }} /><span>{entry.name}</span><a href={topicHref(entry.id)} aria-label={`Open ${entry.name} topic`}><ArrowUpRight size={12} /></a></label>)}<form onSubmit={(event) => { event.preventDefault(); if (!topic.trim()) return; void perform(async () => { const store = getStore(), generation = getWorldGeneration(); const saved = await createTopic(topic); if (!isRepoReady() || getStore() !== store || getWorldGeneration() !== generation) return; await assignTopics(source.id, [...new Set([...(useReading.getState().items.find((entry) => entry.sourceId === source.id)?.topicIds ?? []), saved.id])]); setTopic('') }) }}><label className="knowledge-sr-only" htmlFor="reading-new-topic">New topic</label><input id="reading-new-topic" value={topic} maxLength={100} onChange={(event) => setTopic(event.target.value)} placeholder="Create a topic…" /><button className="knowledge-icon-button" disabled={!writer || saving || !topic.trim()} aria-label="Create and connect topic"><Plus size={17} /></button></form>{source.tags.length > 0 && <><h3>From the source</h3><div className="reading-source-tags">{source.tags.map((tag) => <a key={tag} href={topicHref(canonicalTopics.find((entry) => normalizeTopicName(entry.name) === normalizeTopicName(tag))?.id ?? `tag:${normalizeTopicName(tag)}`)}>#{tag}</a>)}</div></>}<a className="knowledge-button" href={`#/graph?source=${encodeURIComponent(source.id)}`}><TreeStructure size={16} />Open this source’s graph</a></div>}
+      {tab === 'organize' && <div className="reading-organize"><label>Folder<select aria-label="File in folder" value={shelfItem?.folderId ?? item?.folderId ?? ''} disabled={!writer || saving} onChange={(event) => {
+        const folderId = event.target.value || null
+        void perform(() => bulkUpdateReadingItems(shelfItem ? [source.id, shelfItem.sourceId] : [source.id], { folderId }))
+      }}><option value="">Unfiled</option>{reading.folders.filter((entry) => !entry.deletedAt).map((entry) => <option key={entry.id} value={entry.id}>{folderTrail(reading.folders, entry.id).map(step => step.name).join(' / ')}</option>)}</select></label><h3>Tags &amp; topics</h3><p>Tag this reading to connect it to your graph.</p><form onSubmit={(event) => { event.preventDefault(); if (!topic.trim()) return; void perform(async () => { const store = getStore(), generation = getWorldGeneration(); const saved = await createTopic(topic); if (!isRepoReady() || getStore() !== store || getWorldGeneration() !== generation) return; await assignTopics(source.id, [...new Set([...(useReading.getState().items.find((entry) => entry.sourceId === source.id)?.topicIds ?? []), saved.id])]); setTopic('') }) }}><label className="knowledge-sr-only" htmlFor="reading-new-topic">New topic</label><input id="reading-new-topic" value={topic} maxLength={100} onChange={(event) => setTopic(event.target.value)} placeholder="Create a topic…" /><button className="knowledge-icon-button" disabled={!writer || saving || !topic.trim()} aria-label="Create and connect topic"><Plus size={17} /></button></form>{canonicalTopics.filter((entry) => entry.readingTopicIds.length).map((entry) => <label key={entry.id} className="reading-topic-checkbox"><input type="checkbox" checked={entry.readingTopicIds.some((id) => item?.topicIds.includes(id))} disabled={!writer || saving} onChange={(event) => { const assigned = (item?.topicIds ?? []).filter((id) => !entry.readingTopicIds.includes(id)); void perform(() => assignTopics(source.id, event.target.checked ? [...assigned, entry.readingTopicIds[0]] : assigned)) }} /><span>{entry.name}</span><a href={topicHref(entry.id)} aria-label={`Open ${entry.name} topic`}><ArrowUpRight size={12} /></a></label>)}{source.tags.length > 0 && <><h3>From the source</h3><div className="reading-source-tags">{source.tags.map((tag) => <a key={tag} href={topicHref(canonicalTopics.find((entry) => normalizeTopicName(entry.name) === normalizeTopicName(tag))?.id ?? `tag:${normalizeTopicName(tag)}`)}>#{tag}</a>)}</div></>}<a className="knowledge-button" href={`#/graph?source=${encodeURIComponent(source.id)}`}><TreeStructure size={16} />Open this source’s graph</a></div>}
       </div><p className="reading-save-status" role="status">{notice}</p>
     </aside></div>
     {quoteSelection && <QuoteCapture selection={quoteSelection.quote} origin={{kind:'article',id:source.id,title:source.title}}
-      initialSource={{sourceId:source.id,versionId:version.id,title:source.title,author:versionAuthor(version),locator:'page' in quoteSelection ? `PDF page ${quoteSelection.page}` : `Characters ${quoteSelection.start+1}–${quoteSelection.end}`}}
+      initialSource={{sourceId:source.id,versionId:version.id,title:article?.title ?? source.title,author,bookId:article?.id,locator:'page' in quoteSelection ? `PDF page ${quoteSelection.page}` : `Characters ${quoteSelection.start+1}–${quoteSelection.end}`}}
       anchor={'start' in quoteSelection ? {start:quoteSelection.start,end:quoteSelection.end}:undefined} onClose={()=>setQuoteSelection(null)}/>}
   </section>
 }

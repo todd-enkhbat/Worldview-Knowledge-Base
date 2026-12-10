@@ -97,3 +97,49 @@ it('offers the original when PDF rendering fails and honors an intentional purge
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('intentionally removed')
   expect(host.querySelector('[role="alert"] button')).toBeNull()
 })
+
+it('scrolls through the page stack in the reader pane and keeps only nearby canvases mounted', async () => {
+  const library = await import('pdfjs-dist')
+  const original = library.getDocument({ data: new Uint8Array() })
+  vi.spyOn(library, 'getDocument').mockReturnValueOnce({
+    ...original, promise: original.promise.then(doc => ({ ...doc, numPages: 45 })),
+  } as ReturnType<typeof library.getDocument>)
+  const pane = { current: host }
+  Object.defineProperty(host, 'clientHeight', { value: 400 })
+  const progress = vi.fn()
+  await act(async () => root.render(<PdfReader version={version} scrollRef={pane} highlights={[highlight]}
+    onSelect={() => {}} onHighlight={() => {}} onProgress={progress} />))
+  const stack = host.querySelector<HTMLElement>('.pdf-stack')!
+  const step = parseFloat(host.querySelectorAll<HTMLElement>('.pdf-sheet')[1].style.top)
+  expect(step).toBeGreaterThan(200)
+  expect(parseFloat(stack.style.height)).toBeCloseTo(45 * step - 14)
+  vi.spyOn(stack, 'getBoundingClientRect').mockImplementation(() => ({ top: -host.scrollTop }) as DOMRect)
+  await act(async () => { host.scrollTop = step * 20; host.dispatchEvent(new Event('scroll')) })
+  expect(page().value).toBe('21')
+  expect(location.hash).toContain('page=21')
+  expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ position: 21 }))
+  expect(host.querySelectorAll('canvas').length).toBeLessThan(7)
+  expect(host.querySelector('[aria-label="PDF page 22"]')).toBeTruthy()
+  expect(host.querySelector('[aria-label="PDF page 1"]')).toBeNull()
+  await act(async () => next().click())
+  expect(host.scrollTop).toBeCloseTo(21 * step)
+  expect(page().value).toBe('22')
+  await act(async () => { host.scrollTop = 0; host.dispatchEvent(new Event('scroll')) })
+  expect(page().value).toBe('1')
+  expect(host.querySelector('[data-pdf-highlight="page-one-highlight"]')).toBeTruthy()
+})
+
+it('opens the full window, fits a whole page and returns with Escape without losing the reading position', async () => {
+  await render()
+  await act(async () => next().click())
+  const toggle = [...host.querySelectorAll('button')].find(button => button.textContent === 'Full window')!
+  await act(async () => toggle.click())
+  expect(host.querySelector('.pdf-reader.is-expanded')).toBeTruthy()
+  const zoom = host.querySelector<HTMLSelectElement>('[aria-label="PDF zoom"]')!
+  await act(async () => { zoom.value = 'page'; zoom.dispatchEvent(new Event('change', { bubbles: true })) })
+  expect(zoom.value).toBe('page')
+  expect(parseFloat(host.querySelector<HTMLElement>('.pdf-page')!.style.height)).toBeCloseTo(120)
+  await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+  expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  expect(page().value).toBe('2')
+})

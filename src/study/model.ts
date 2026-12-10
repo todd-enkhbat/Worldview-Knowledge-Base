@@ -111,6 +111,7 @@ export function applyStudy(state: StudyState, action: string, input: unknown, no
       .object({
         eventId: id,
         term: short.min(1),
+        spelling: short.optional(),
         language: short.min(1),
         senses: z.array(sense).min(1).max(80),
         source: short,
@@ -135,7 +136,7 @@ export function applyStudy(state: StudyState, action: string, input: unknown, no
       state.words.push(entry)
     }
     if (!entry.encounters.some((e) => e.id === v.eventId))
-      entry.encounters.push({ id: v.eventId, at: now, spelling: v.term, context: v.context })
+      entry.encounters.push({ id: v.eventId, at: now, spelling: v.spelling ?? v.term, context: v.context })
     return key
   }
   if (action === 'application-tag') {

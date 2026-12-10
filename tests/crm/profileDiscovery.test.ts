@@ -57,3 +57,13 @@ it('resolves a literary figure by type and leaves two matching characters unreso
   entities.Q2 = claims('Q95074')
   expect(await discoverThinkerPortrait('Vale', request)).toBeNull()
 })
+
+it('retains verified identity aliases even when no portrait is available', async () => {
+  const request = vi.fn<typeof fetch>(async url => {
+    const params = new URL(String(url)).searchParams
+    return Response.json(params.get('action') === 'wbsearchentities'
+      ? { search: [{id:'Q8011',label:'Avicenna',match:{text:'Ibn Sina'},description:'Persian philosopher and physician'}] }
+      : { entities: {Q8011: {labels:{en:{value:'Avicenna'}},aliases:{en:[{value:'Ibn Sina'},{value:'Ibn Sīnā'}]},claims:{P31:[claim({id:'Q5'})]}}} })
+  })
+  expect(await discoverThinkerPortrait('Ibn Sina',request)).toMatchObject({wikidataId:'Q8011',canonicalName:'Avicenna',aliases:['Ibn Sina','Ibn Sīnā']})
+})

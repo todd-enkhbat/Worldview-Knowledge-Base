@@ -36,7 +36,16 @@ export default function App() {
   const [hash, setHash] = useState(() => location.hash)
 
   useEffect(() => {
-    const onHash = () => {
+    const onHash = (event: HashChangeEvent) => {
+      const current = location.hash
+      const previous = event.oldURL ? new URL(event.oldURL).hash : ''
+      const writingDoc = (route: string) => route.startsWith('#/write?') && new URLSearchParams(route.slice(8)).get('doc')
+      const id = writingDoc(current)
+      const previousId = writingDoc(previous)
+      if (id && !previousId && history.state?.writingBack?.documentId !== id &&
+        WORKSPACE_SECTIONS.some(section => previous.split('?')[0] === '#/' + section)) {
+        history.replaceState({ ...history.state, writingBack: { documentId: id, hash: previous } }, '')
+      }
       setRoute(parseHash(location.hash))
       setHash(location.hash)
     }
@@ -54,6 +63,30 @@ export default function App() {
   useEffect(() => {
     if (ready && auth !== 'signed-out') void initializeWorkspacePersistence(workspaceScopeForAccount(userId, location.search, import.meta.env.DEV))
   }, [ready, auth, userId])
+  useEffect(() => {
+    if (!ready || auth === 'signed-out' || (!workspaceRoute && route !== 'world')) return
+    function goBack(event: KeyboardEvent) {
+      if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'z' ||
+        event.defaultPrevented || event.isComposing || event.repeat) return
+      // Text editors, form controls, and native dialogs own their keyboard actions.
+      const target = event.target
+      if (target instanceof HTMLElement && (target.isContentEditable ||
+        target.closest('input, textarea, select, [role="textbox"]'))) return
+      if (document.querySelector('dialog[open], [aria-modal="true"]')) return
+      const navigation = window.navigation
+      const index = navigation?.currentEntry?.index
+      const previous = index && index > 0 ? navigation.entries()[index - 1]?.url : undefined
+      if (!previous) return
+      const destination = new URL(previous)
+      if (destination.origin !== location.origin || destination.pathname !== location.pathname ||
+        destination.search !== location.search || (destination.hash && !destination.hash.startsWith('#/'))) return
+      event.preventDefault()
+      history.back()
+    }
+    window.addEventListener('keydown', goBack)
+    return () => window.removeEventListener('keydown', goBack)
+  }, [ready, auth, workspaceRoute, route])
+
   if (auth === 'signed-out' && route !== 'sandbox') return <SignIn />
 
   return (

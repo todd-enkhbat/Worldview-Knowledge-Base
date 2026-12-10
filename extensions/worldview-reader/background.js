@@ -24,7 +24,7 @@ let operations = Promise.resolve()
 const serial = (operation) => { const run = operations.catch(() => {}).then(() => storageReady).then(operation); operations = run; return run }
 const errorText = (error) => error instanceof Error ? error.message : 'The local reader connection failed.'
 const readerWindowPath = 'popup.html?view=window'
-const workspaceActions = new Set(['todos-state', 'todos-mutate', 'reader-status', 'reader-enki-connect', 'reader-connect', 'reader-pair', 'reader-disconnect', 'reader-discard', 'reader-discard-one', 'reader-retry'])
+const workspaceActions = new Set(['todos-mentions','todos-state', 'todos-mutate', 'reader-status', 'reader-enki-connect', 'reader-connect', 'reader-pair', 'reader-disconnect', 'reader-discard', 'reader-discard-one', 'reader-retry'])
 const readerWindowKey = tabId => 'readerWindow:' + tabId
 let enkiBridge
 async function startEnkiBridge() {
@@ -214,13 +214,10 @@ async function readSection(tabId, snapshot, profileUrl, path, section, employer)
     } finally {
       const current = await chrome.tabs.get(tabId)
       if (onPath(current.pendingUrl || current.url, detailPath) || gate(current.pendingUrl || current.url)) {
-        // Dia can replace the entry when a privileged tab update follows a
-        // link, leaving no browser history entry for tabs.goBack().
-        try { await chrome.tabs.goBack(tabId) } catch {
-          const stranded = await chrome.tabs.get(tabId)
-          if (onPath(stranded.pendingUrl || stranded.url, detailPath) || gate(stranded.pendingUrl || stranded.url)) await chrome.tabs.update(tabId, { url: snapshot.url })
-        }
-        for (let attempt = 0; attempt < 25; attempt++) {
+        // Restore the exact captured profile. Browser history can point to a
+        // different person when LinkedIn replaces entries during section navigation.
+        await chrome.tabs.update(tabId, { url: snapshot.url })
+        for (let attempt = 0; attempt < 80; attempt++) {
           const restoring = await chrome.tabs.get(tabId)
           if (onPath(restoring.url, path) && restoring.status === 'complete' && !restoring.pendingUrl) break
           if (!onPath(restoring.pendingUrl || restoring.url, path) && !onPath(restoring.url, detailPath) && !gate(restoring.url)) break
@@ -324,13 +321,13 @@ async function popupAction(message) {
     return bridge.configure(message.enabled === true)
   }
   if(message.type==='reader-watch-application')return watchApplication(message)
-  if (message.type === 'todos-state' || message.type === 'todos-mutate') {
+  if (message.type === 'todos-mentions' || message.type === 'todos-state' || message.type === 'todos-mutate') {
     const config = await pairing()
     if (!config?.token) throw Error('Connect this extension to your Worldview workspace to use TO-DO.')
     const response = await fetch(endpoint(config.port,message.type), {
       method:'POST', credentials:'omit', redirect:'error', cache:'no-store',
       headers:{'content-type':'application/json',authorization:'Bearer ' + config.token},
-      body:JSON.stringify(message.type === 'todos-mutate' ? message.body : {}), signal:AbortSignal.timeout(8000),
+      body:JSON.stringify(message.type === 'todos-state' ? {} : message.body), signal:AbortSignal.timeout(8000),
     })
     const value = await response.json()
     if (!response.ok) return {ok:false,status:response.status,error:value.error || 'Could not access your Worldview lists.'}
@@ -406,7 +403,18 @@ async function popupAction(message) {
     if (typeof profile?.extractorError === 'string') throw new Error(profile.extractorError)
     if (!profile?.profile?.name) throw new Error(extracted[0]?.error?.message || 'Reader could not identify this page’s named profile. Open the main profile, keep its name visible and load the sections you want to save.')
     const latest = await chrome.tabs.get(tabId)
-    const pageKey = value => { try { const parsed = new URL(value); return /(^|\.)linkedin\.com$/i.test(parsed.hostname) && /^\/(?:in|company|school)\/[^/]+(?:\/(?:overview|about|people|posts|jobs|life))?\/?$/.test(parsed.pathname) ? `${parsed.origin}${parsed.pathname.replace(/\/$/, '')}${parsed.search}${parsed.hash}` : value } catch { return value } }
+    const pageKey = value => {
+      try {
+        const parsed = new URL(value)
+        if (/^(?:(?:www|mobile)\.)?(?:x|twitter)\.com$/i.test(parsed.hostname) && /^\/[a-z0-9_]{1,15}\/?$/i.test(parsed.pathname)) {
+          return 'https://x.com' + parsed.pathname.toLowerCase().replace(/\/$/, '')
+        }
+        if (/(^|\.)linkedin\.com$/i.test(parsed.hostname) && /^\/(?:in|company|school)\/[^/]+(?:\/(?:overview|about|people|posts|jobs|life))?\/?$/.test(parsed.pathname)) {
+          return parsed.origin + parsed.pathname.replace(/\/$/, '') + parsed.search + parsed.hash
+        }
+      } catch { /* Preserve the exact address when it is not a supported profile URL. */ }
+      return value
+    }
     if (pageKey(chosen ? profile.sourcePageUrl : profile.url) !== pageKey(tab.url) || pageKey(latest.url) !== pageKey(tab.url)) throw new Error('The tab navigated to a different profile during capture. Choose that person or company again before saving.')
     if (!latest.active) throw new Error('The chosen profile tab is no longer active. Return to it and save again.')
     const { headerEmployer, ...snapshot } = profile

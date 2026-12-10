@@ -123,7 +123,7 @@ export function createCrmHttp(db: WorldDb, options: { calendar?: ReaderCalendar;
           if (!record || record.archivedAt !== null || record.mergedIntoId) throw new CrmError('This record is unavailable.', 404)
           const scope = {key: JSON.stringify(['app-events', generation, type, parts[1]]), type: type as 'company' | 'person', id: parts[1]}
           const now = options.now?.() ?? Date.now()
-          if (req.method === 'GET') { const result = await readerEvents.suggestions(scope, now, url.searchParams.get('online') === 'true', current); current(); send(res, 200, result) }
+          if (req.method === 'GET') { const result = await readerEvents.suggestions(scope, now, url.searchParams.get('online') === 'true', current, { query: url.searchParams.get('query'), cursor: url.searchParams.get('cursor') }); current(); send(res, 200, result) }
           else if (req.method === 'POST') {
             const body = await readBody(req); current()
             if (typeof body.requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.requestId) || typeof body.eventId !== 'string') throw new CrmError('Choose a current event.')
@@ -247,7 +247,7 @@ export function createCrmHttp(db: WorldDb, options: { calendar?: ReaderCalendar;
               const changed = () => options.bus?.publish({ v: 1, from: 'enki-record', change: { type: 'kv', keys: ['crm.v1'] } })
               readerOrganization(store, id, {}, now, changed, type)
               if (body.action === 'company-suggestions') { const result = await companySuggestions(store, body.query, body.online === true, options.profileMediaFetch); current(); send(res, 200, result) }
-              else if (body.action === 'event-suggestions') send(res, 200, await readerEvents.suggestions(scope, now, body.online === true, current))
+              else if (body.action === 'event-suggestions') send(res, 200, await readerEvents.suggestions(scope, now, body.online === true, current, { query: body.query, cursor: body.cursor }))
               else {
                 let enrichment
                 if (body.action === 'link-event') {

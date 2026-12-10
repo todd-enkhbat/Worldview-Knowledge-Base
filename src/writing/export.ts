@@ -1,3 +1,4 @@
+import { connectedLineHref, type ConnectedLine } from './connectedLineModel.ts'
 import { crmMentionHref } from './crmMentionModel.ts'
 import { sketchHTML, sketchMarkdown } from './sketch.ts'
 import { strToU8, zipSync } from 'fflate'
@@ -32,6 +33,7 @@ function styles(mark: WritingMark): string {
 function htmlMark(text: string, mark: WritingMark): string {
   const tags: Record<string, string> = { bold: 'strong', italic: 'em', underline: 'u', strike: 's', code: 'code', highlight: 'mark' }
   if (mark.type === 'link') return `<a href="${html(new URL(String(mark.attrs!.href)).href)}" rel="noreferrer noopener">${text}</a>`
+  if (mark.type === 'writingMaterialLink') return `<a href="${mark.attrs!.kind==='book'?'#/bookshelf?book=':'#/library?source='}${encodeURIComponent(String(mark.attrs!.id))}">${text}</a>`
   if (mark.type === 'writingSourceLink') return `<a href="#/library?source=${encodeURIComponent(String(mark.attrs!.sourceId))}" data-vault-target="${html(mark.attrs!.target)}">${text}</a>`
   if (mark.type === conceptMark) return `<span class="writing-topic-link" data-topic-id="${html(mark.attrs!.topicId)}" data-relation="${html(mark.attrs!.relation)}">${text}</span>`
   const tag = tags[mark.type] ?? 'span', style = styles(mark)
@@ -43,13 +45,19 @@ function htmlNode(node: WritingNode, assets: Map<string, ExportAsset>): string {
   switch (node.type) {
     case 'doc': return children()
     case 'text': return (node.marks ?? []).reduce(htmlMark, html(node.text))
-    case 'paragraph': return `<p${align}>${children() || '<br>'}</p>`
+    case 'paragraph': {
+      const line = node.attrs?.connectedLine as ConnectedLine | undefined
+      const target = line ? `<a href="${html(connectedLineHref(line))}">↳ ${html(line.label)}</a><br>` : ''
+      return `<p${align}>${target}${children() || '<br>'}</p>`
+    }
     case 'heading': { const level = Number(node.attrs?.level ?? 2); return `<h${level}${align}>${children()}</h${level}>` }
     case 'hardBreak': return '<br>'
     case 'horizontalRule': return '<hr>'
     case 'blockquote': return `<blockquote>${children()}</blockquote>`
     case 'bulletList': return `<ul>${children()}</ul>`
     case 'orderedList': return `<ol start="${Number(node.attrs?.start ?? 1)}" type="${html(node.attrs?.type ?? '1')}">${children()}</ol>`
+    case 'taskList': return `<ul data-type="taskList">${children()}</ul>`
+    case 'taskItem': return `<li data-type="taskItem" data-checked="${node.attrs?.checked === true}"><input type="checkbox" disabled${node.attrs?.checked ? ' checked' : ''}> ${children()}</li>`
     case 'listItem': return `<li>${children()}</li>`
     case 'codeBlock': return `<pre><code>${html((node.content ?? []).map((child) => child.type === 'hardBreak' ? '\n' : child.text ?? '').join(''))}</code></pre>`
     case 'table': return `<div class="table-scroll"><table><tbody>${children()}</tbody></table></div>`
@@ -78,6 +86,7 @@ function mdMark(text: string, mark: WritingMark): string {
   if (mark.type === 'strike') return `~~${text}~~`
   if (mark.type === 'underline') return `<u>${text}</u>`
   if (mark.type === 'highlight') return `<mark>${text}</mark>`
+  if (mark.type === 'writingMaterialLink') return `[${text}](${mark.attrs!.kind==='book'?'#/bookshelf?book=':'#/library?source='}${encodeURIComponent(String(mark.attrs!.id))})`
   if (mark.type === 'writingSourceLink') {
     const target = String(mark.attrs!.target)
     return `${mark.attrs!.embed ? '!' : ''}[[${target}${text === markdown(target) ? '' : '|' + text}]]`
@@ -113,12 +122,17 @@ function mdNode(node: WritingNode, assets: Map<string, ExportAsset>, concepts: E
       }
       return marks.reduce(mdMark, value)
     }
-    case 'paragraph': return children()
+    case 'paragraph': {
+      const line = node.attrs?.connectedLine as ConnectedLine | undefined
+      return line ? `[↳ ${markdown(line.label)}](${connectedLineHref(line)})  \n${children()}` : children()
+    }
     case 'heading': return `${'#'.repeat(Number(node.attrs?.level ?? 2))} ${children()}`
     case 'hardBreak': return '  \n'
     case 'horizontalRule': return '---'
     case 'blockquote': return children('\n\n').split('\n').map((line) => `> ${line}`).join('\n')
     case 'bulletList': case 'orderedList': return (node.content ?? []).map((child, index) => { const prefix = node.type === 'orderedList' ? `${Number(node.attrs?.start ?? 1) + index}. ` : '- '; return mdNode(child, assets, concepts).split('\n').map((line, lineIndex) => lineIndex ? `${' '.repeat(prefix.length)}${line}` : `${prefix}${line}`).join('\n') }).join('\n')
+    case 'taskList': return children('\n')
+    case 'taskItem': return `- [${node.attrs?.checked ? 'x' : ' '}] ${children('\n\n').replace(/\n/g, '\n  ')}`
     case 'listItem': return children('\n\n')
     case 'codeBlock': { const raw = (node.content ?? []).map((child) => child.type === 'hardBreak' ? '\n' : child.text ?? '').join(''), length = Math.max(2, ...(raw.match(/`+/g) ?? []).map((run) => run.length)) + 1, fence = '`'.repeat(length), language = String(node.attrs?.language ?? '').replace(/[^A-Za-z0-9_+-]/g, ''); return `${fence}${language}\n${raw}\n${fence}` }
     case 'table': if (node.content?.some((row) => row.content?.some((cell) => Number(cell.attrs?.colspan ?? 1) > 1 || Number(cell.attrs?.rowspan ?? 1) > 1))) return htmlNode(node, assets); return (node.content ?? []).map((row, index) => `| ${(row.content ?? []).map((cell) => mdNode(cell, assets, concepts).replace(/\n/g, '<br>')).join(' | ')} |${index === 0 ? `\n| ${(row.content ?? []).map(() => '---').join(' | ')} |` : ''}`).join('\n')

@@ -171,12 +171,15 @@ element('group-picker').addEventListener('focusout', event => {
   if (event.relatedTarget && !element('group-picker').contains(event.relatedTarget) && !element('group-popover').hidden) closePicker()
 })
 
+function isProfilePage() {
+  return /(?:linkedin\.com\/(?:in|company|school)\/|instagram\.com\/|facebook\.com\/)/i.test(tab?.url || '')
+}
 async function loadPreview(person) {
   if (previewStarted && !person || !canCapture() || folkAppPage || !/^https?:\/\//.test(tab?.url || '')) return
   previewStarted = true
   try {
     const result = await send('reader-profile-preview', person ? {selectedUrl:person.url,sourceUrl:pageUrl} : {})
-    if (!result?.preview || !Array.isArray(result.groups)) return
+    if (!result?.preview || !Array.isArray(result.groups)) throw Error('Reader could not load this profile.')
     // An unpacked popup can update while Dia still has the previous worker loaded.
     if (!('existing' in result)) {
       const config = (await chrome.storage?.local?.get('pairing'))?.pairing
@@ -219,7 +222,8 @@ async function loadPreview(person) {
     captureControls()
   } catch (error) {
     if (person) throw error
-    if (!people.length && /(?:linkedin\.com\/(?:in|company|school)\/|instagram\.com\/|facebook\.com\/)/i.test(tab.url)) element('error').textContent = error.message
+    previewStarted = false
+    if (isProfilePage()) element('error').textContent = error.message
   }
 }
 function showOrganizationEditor(refresh = false) {
@@ -258,6 +262,30 @@ function showOrganizationEditor(refresh = false) {
         throw Error('This Worldview service cannot read the open profile yet. Open the updated Mac app and retry.')
       }
       return value
+    },
+    async searchMentions(query, cancelled) {
+      const config = (await chrome.storage.local.get('pairing')).pairing
+      if (!recordFingerprint || !config?.token) throw Error('Reconnect Worldview Reader')
+      const origin = workspaceOrigin()
+      const fetchMatches = async (route, body) => {
+        const timeout = AbortSignal.timeout(8000)
+        const response = await fetch(origin + '/api/reading-capture/' + route, {
+          method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store',
+          headers: { 'content-type': 'application/json', authorization: 'Bearer ' + config.token },
+          body: JSON.stringify(body),
+          signal: cancelled ? AbortSignal.any([cancelled, timeout]) : timeout,
+        })
+        if (!response.ok) throw Error('CRM search unavailable')
+        return response.json()
+      }
+      // Resolve exact companies through the existing CRM-only route before searching the full workspace.
+      const companyResult = await fetchMatches('organization', { ...identity, action: 'company-suggestions', query }).catch(() => null)
+      cancelled?.throwIfAborted()
+      const exact = companyResult?.suggestions?.filter(row => row.source === 'CRM' && row.id && row.name.toLowerCase() === query.toLowerCase()) ?? []
+      if (exact.length) return exact.map(row => ({ label: row.name, kind: 'Company', href: origin + '/#/people?tab=companies&company=' + encodeURIComponent(row.id) }))
+      const rows = await fetchMatches('todos-mentions', { workspaceToken: recordFingerprint, query, topicsOnly: false, crmOnly: true })
+      if (!Array.isArray(rows)) throw Error('CRM search unavailable')
+      return rows.filter(row => row.kind === 'Company' || row.kind === 'Person').map(row => ({ ...row, href: origin + '/' + row.href }))
     },
     personLink(id) {
       void openWorldview(workspaceOrigin() + '/#/people?person=' + encodeURIComponent(id))
@@ -504,8 +532,8 @@ async function refresh() {
   if (!result.queued && /queued|not (?:been )?confirmed/i.test(element('profile-data-status').textContent)) element('profile-data-status').textContent = 'No captures remain queued. Open Collect profiles in People to review saved sources.'
   element('pending').replaceChildren(...(result.pending ?? []).slice(0, 20).map((entry) => { const li = document.createElement('li'), title = document.createElement('span'), remove = document.createElement('button'); title.textContent = entry.title; remove.textContent = 'Remove'; remove.setAttribute('aria-label', `Remove pending capture: ${entry.title}`); remove.addEventListener('click', async () => { if (!confirm('Remove this unsent capture? Saved library items are unchanged. You may need to save the article again before later progress can be delivered.')) return; remove.disabled = true; try { await send('reader-discard-one', { sequence: entry.sequence }); await refresh() } catch (error) { element('error').textContent = error instanceof Error ? error.message : 'The pending capture could not be removed.' } }); li.append(title, remove); return li }))
   captureControls()
-  await loadRoster()
   await loadPreview()
+  await loadRoster()
   drawRoster()
   element('no-profile').hidden = !paired || !!preview || !!people.length || folkAppPage
   element('capture-tools').hidden = !paired || folkAppPage || (!preview && !/linkedin\.com\/(in|company|school)\//i.test(tab?.url || ''))
@@ -675,7 +703,7 @@ try { await refresh() } catch { element('error').textContent = 'The reader could
 
 element('mode-person').onclick = async () => {
   showTool('person')
-  if (!preview && people.length) { element('visible-rows').querySelector('button')?.focus(); return }
+  if (!preview && people.length && !isProfilePage()) { element('visible-rows').querySelector('button')?.focus(); return }
   if (preview) focusProfileAction()
   else if (!paired) element('connect').focus()
   else {

@@ -1,3 +1,4 @@
+import { thinkerSuggestions } from './thinkerIdentity.ts'
 import { epicNames } from './thinkerPortraits.ts'
 import {useId,useRef,useState} from 'react'
 import {useBookshelf} from '../bookshelf/store.ts'
@@ -23,8 +24,7 @@ export function NoteInput({body,mentions,change}:{body:string;mentions:NoteMenti
   const match=caret>=0 && /(?:^|\s)@@([\p{L}\p{N} .’'-]{0,80})$/u.exec(body.slice(0,caret))
   const term=match?match[1].trim():''
   const names=[...new Set([...topics.filter(t=>t.thinker).map(t=>t.name),...books.filter(b=>!b.archivedAt).flatMap(b=>b.authors),'Hannah Arendt','Adam Smith','Karl Marx',...epicNames])]
-  const hits=match?names.filter(n=>n.toLowerCase().includes(term.toLowerCase())).slice(0,8):[]
-  if(match && term && !hits.some(n=>n.toLowerCase()===term.toLowerCase())) hits.push(term)
+  const hits=match?thinkerSuggestions(names,topics,term):[]
   function replace(start:number,end:number,value:string,mention?:NoteMention){
     const delta=value.length-end+start
     const kept=mentions.flatMap(m=>m.end<=start?[m]:m.start>=end?[{...m,start:m.start+delta,end:m.end+delta}]:[])

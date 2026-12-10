@@ -399,3 +399,14 @@ body[data-workspace-theme] .hud-dialog-frame .text-concrete { color: var(--kb-mu
   .knowledge-nav-drag-handle { flex-basis: 44px; }
   .knowledge-nav-order-actions button { min-height: 44px; }
 }
+
+/* Search excerpts use reading typography without expanding the app shell. */
+.knowledge-reader .knowledge-evidence { padding:12px 16px; margin-bottom:18px; }
+.knowledge-reader .knowledge-evidence blockquote { margin:8px 0; font:13px/1.4 "EB Garamond",Georgia,serif; white-space:normal; overflow-wrap:anywhere; }
+.knowledge-evidence-prose p { margin:0 0 .5em; }
+.knowledge-evidence-prose :is(ul,ol) { margin:.5em 0; padding-left:1.4em; }
+.knowledge-evidence-prose :is(h1,h2,h3,h4) { font-size:1.1em; margin:.7em 0 .35em; }
+.knowledge-reader .knowledge-evidence small { display:block; margin-top:8px; }
+.knowledge-reader .knowledge-prose { font-size:13px; line-height:1.45; }
+.knowledge-reader .knowledge-prose p { margin-bottom:.65em; }
+.knowledge-evidence-prose :is(p,li,strong,em,h1,h2,h3,h4) { color:inherit; }

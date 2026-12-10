@@ -68,3 +68,14 @@ it('accepts the current Open Library cover archive format for the requested cove
   expect((await lookup('cover?id=929370')).body).toEqual(Buffer.from([255,216,255,224]))
   expect((await lookup('cover?id=929371')).status).toBe(502)
 })
+
+it('keeps the verified paperback cover when a catalog returns the same record without art', async () => {
+  const { verifiedPublisherEditions } = await import('../../src/bookshelf/publishers.ts')
+  const { editionCover, rankedEditions } = await import('../../src/bookshelf/catalog.ts')
+  const [official] = verifiedPublisherEditions('979-8995049050')
+  const online = { ...official, edition: { ...official.edition, sourceUrl: undefined, publisherCover: undefined, googleCoverId: undefined, pages: 205 } }
+  const [best] = rankedEditions([official, online], 'Strategy Is Attitude Ganzorig')
+  expect(best.edition.isbn).toBe('9798995049050')
+  expect(editionCover(best.edition)).toBe('/api/book-catalog/publisher-cover?isbn=9798995049050')
+  expect(verifiedPublisherEditions('Strategy Is Attitude').map(item => item.edition.id)).toEqual([official.edition.id])
+})

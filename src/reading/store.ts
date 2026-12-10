@@ -1,3 +1,5 @@
+import { consolidateThinkers } from './thinkerMerge.ts'
+import { resolveThinker, thinkerAliases, thinkerNamesMatch } from './thinkerIdentity.ts'
 import { canMoveFolder, folderTrail } from './hierarchy.ts'
 import type { ReadingFolder } from './types.ts'
 import { create } from 'zustand'
@@ -70,6 +72,7 @@ function mutate<T>(change: (snapshot: ReadingSnapshot, corpus: KnowledgeSnapshot
       if (!current(active)) throw changed()
       const expected = snapshot.revision
       const before = JSON.stringify(snapshot)
+      consolidateThinkers(snapshot)
       const result = change(snapshot, corpus ?? { schemaVersion: 1, revision: 0, sources: [], versions: [], passages: [], imports: [], proposals: [], jobs: [] })
       if (before === JSON.stringify(snapshot)) return structuredClone(result)
       decodeReading(snapshot)
@@ -93,7 +96,7 @@ function sourceOf(corpus: KnowledgeSnapshot, sourceId: string, included = false)
   return source
 }
 function folderOf(snapshot: ReadingSnapshot, id: string) { const item = snapshot.folders.find((entry) => entry.id === id && entry.deletedAt == null); if (!item) throw new Error('This reading folder is no longer available.'); return item }
-function topicOf(snapshot: ReadingSnapshot, id: string) { const item = snapshot.topics.find((entry) => entry.id === id); if (!item) throw new Error('This topic is no longer available.'); return item }
+function topicOf(snapshot: ReadingSnapshot, id: string) { const item = snapshot.topics.find((entry) => entry.id === id || entry.previousIds?.includes(id)); if (!item) throw new Error('This topic is no longer available.'); return item }
 const normalized = (value: string) => value.normalize('NFKC').trim().toLocaleLowerCase().replace(/[-_\s]+/g, ' ')
 
 export function createFolder(name: string | null, parentId: string | null = null, details: Partial<Pick<ReadingFolder, 'kind' | 'typeLabel' | 'description' | 'icon' | 'iconAssetId' | 'coverAssetId' | 'coverPreset' | 'coverPosition'>> = {}) {
@@ -195,17 +198,38 @@ export function addReadingNote(sourceId: string, text: string) {
 export function updateReadingNote(id: string, text: string) { return mutate((snapshot) => { const note = snapshot.notes.find((entry) => entry.id === id); if (!note) throw new Error('This reading note is no longer available.'); note.text = noteText(text); note.updatedAt = Date.now(); return note }) }
 export function removeReadingNote(id: string): Promise<void> { return mutate((snapshot) => { snapshot.notes = snapshot.notes.filter((entry) => entry.id !== id) }) }
 const topicTerms = (topic: ReadingTopic) => [topic.name, ...(topic.aliases ?? [])].map(normalized)
+export function mergeDuplicateThinkers() { return mutate(snapshot => consolidateThinkers(snapshot), false) }
 function resolveReadingTopic(snapshot: ReadingSnapshot, name: string): ReadingTopic {
-  const clean = readingName(name), existing = snapshot.topics.find(topic => topicTerms(topic).includes(normalized(clean)))
+  const clean = readingName(name), existing = resolveThinker(clean, snapshot.topics) ?? snapshot.topics.find(topic => topicTerms(topic).includes(normalized(clean)))
   if (existing) return existing
   const topic = { id: crypto.randomUUID(), name: clean, createdAt: Date.now() }
   snapshot.topics.push(topic)
   return topic
 }
-export function saveThinker(name: string) {
+export async function saveThinker(name: string) {
+  const clean = readingName(name)
+  const requestedStore = getStore(), requestedReplacement = getWorldGeneration()
+  let identity: {wikidataId:string; aliases:string[]; canonicalName?:string} | undefined
+  if (!resolveThinker(clean, useReading.getState().topics) && !thinkerAliases(clean).length) {
+    try {
+      const response = await fetch('/api/study/thinker-portrait', {method:'POST',headers:{'content-type':'application/json','x-wv-client':'reading'},body:JSON.stringify({name:clean}),signal:AbortSignal.timeout(12000)})
+      const result = response.ok ? await response.json() : null
+      if (result && /^Q\d+$/.test(result.wikidataId)) identity = {wikidataId:result.wikidataId,aliases:Array.isArray(result.aliases) ? result.aliases.filter((alias:unknown):alias is string => typeof alias === 'string' && alias.length <= 160).slice(0,40) : [],canonicalName:typeof result.canonicalName === 'string' && result.canonicalName.length <= 160 ? result.canonicalName : undefined}
+    } catch { /* Manual creation remains available when public enrichment is offline. */ }
+  }
+  if (!isRepoReady() || getStore() !== requestedStore || getWorldGeneration() !== requestedReplacement) throw changed()
   return mutate(snapshot => {
-    const topic = resolveReadingTopic(snapshot, name)
+    const publicMatches = identity ? snapshot.topics.filter(topic => topic.thinker && topic.wikidataId === identity!.wikidataId) : []
+    if (publicMatches.length > 1) throw Error('Multiple profiles share this identity. Open the existing profile before adding this mention.')
+    const existing = publicMatches[0] ?? resolveThinker(clean, snapshot.topics)
+    if (!existing && snapshot.topics.filter(topic => topic.thinker && [topic.name,...topic.aliases ?? []].some(alias => thinkerNamesMatch(clean,alias))).length > 1) throw Error('This name matches multiple profiles. Choose the full name of the person you mean.')
+    const topic = existing ?? resolveReadingTopic(snapshot, clean)
+    if (identity) {
+      topic.wikidataId = identity.wikidataId
+      topic.aliases = [...new Set([...(topic.aliases ?? []), ...identity.aliases, ...(identity.canonicalName ? [identity.canonicalName] : [])])].filter(alias => alias !== topic.name).slice(0,49)
+    }
     topic.thinker = true
+    topic.aliases = [...new Set([...(topic.aliases ?? []), ...thinkerAliases(name), name.trim()])].filter(alias => alias !== topic.name).slice(0, 50)
     return topic
   })
 }
@@ -246,13 +270,14 @@ export function saveProfileEntry(name: string, input: { body: string; attachment
   })
 }
 
-export function saveThinkerPortrait(name: string, portrait?: string, source?: string, publicProfile?: {wikidataId:string;description:string}) {
+export function saveThinkerPortrait(name: string, portrait?: string, source?: string, publicProfile?: {wikidataId:string;description:string;aliases?:string[];canonicalName?:string}) {
   return mutate(snapshot => {
     const topic = resolveReadingTopic(snapshot, name)
     topic.thinker = true
     if (publicProfile) {
       topic.wikidataId = publicProfile.wikidataId
       topic.publicDescription = publicProfile.description
+      topic.aliases = [...new Set([...(topic.aliases ?? []), ...(publicProfile.aliases ?? []), ...(publicProfile.canonicalName ? [publicProfile.canonicalName] : [])])].filter(alias => alias !== topic.name && alias.trim() && alias.length <= 160).slice(0,50)
       if (!portrait) return
     }
     if (source && (topic.portrait || topic.skipPortraitLookup)) return
@@ -318,5 +343,20 @@ export function arrangeLibraryFiles(movingId: string, folderId: string | null, o
       if (id !== movingId && (snapshot.items.find(item => item.sourceId === id)?.folderId ?? null) !== folderId) throw new Error('A file moved elsewhere. Refresh this folder and try again.')
     }
     return orderedIds.map((id, order) => applyReadingItem(snapshot, id, { folderId, order }))
+  })
+}
+
+// A research link belongs to the source. Linking must never rewrite an open
+// editor's content or advance its optimistic-concurrency revision.
+export function linkReadingDraft(sourceId: string, draftId: string, add: boolean) {
+  return mutate((snapshot, corpus) => {
+    sourceOf(corpus, sourceId, true)
+    if (add && !useWriting.getState().docs.some(doc => doc.id === draftId && !doc.archivedAt)) {
+      throw new Error('This draft is no longer available.')
+    }
+    const ids = new Set(snapshot.items.find(item => item.sourceId === sourceId)?.researchDraftIds)
+    if (add) ids.add(draftId)
+    else ids.delete(draftId)
+    return applyReadingItem(snapshot, sourceId, { researchDraftIds: [...ids] })
   })
 }

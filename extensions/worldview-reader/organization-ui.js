@@ -1,5 +1,5 @@
 import { bindActionMenu, createActionTrigger } from './action-menu.js'
-import { mountCrmEditor, renderCrmText } from './rich-text.js'
+import { mountCrmEditor, renderCrmText, resolveCrmNoteMentions } from './rich-text.js'
 import { renderReaderEvents } from './reader-events-ui.js'
 
 const personFields = [
@@ -27,7 +27,7 @@ const inputValue = (value, kind) => {
   return pretty(value)
 }
 
-export function mountOrganizationEditor(host, { request, personLink, companyLink, onChange, actionHost, entityType = 'company' }) {
+export function mountOrganizationEditor(host, { request, searchMentions, personLink, companyLink, onChange, actionHost, entityType = 'company' }) {
   const eventState = { attached: new Set() }
   const editors = new Map(), menuBindings = new Map()
   const rowMenu = (target, title, items, pane = 'Details') => {
@@ -711,13 +711,24 @@ export function mountOrganizationEditor(host, { request, personLink, companyLink
       if (subject) subject.required = true
       const caption = node('label', notes ? 'New note' : 'Context (optional)'), editorHost = node('div')
       form.append(caption, editorHost)
-      const body = mountCrmEditor(editorHost, { label: notes ? 'New note' : 'Task context' })
+      const body = mountCrmEditor(editorHost, { label: notes ? 'New note' : 'Task context', searchMentions })
       registerEditor(title, body)
       const date = tasks ? field(form, 'Due date', 'date') : null
-      submit(form, notes ? 'Add note' : 'Add task', () => run({
-        action: notes ? 'note' : 'task', title: subject?.value, body: body.value, bodyFormat: 'markdown',
-        date: date?.value ? new Date(date.value + 'T12:00:00').getTime() : null,
-      }, notes ? 'Note added.' : 'Task added.', title))
+      const save = submit(form, notes ? 'Add note' : 'Add task', async () => {
+        if (save.disabled || busy) return
+        const draft = body.value
+        save.disabled = true
+        try {
+          const resolved = notes && searchMentions ? await resolveCrmNoteMentions(draft, searchMentions) : draft
+          if (!live || body.value !== draft) return
+          await run({
+            action: notes ? 'note' : 'task', title: subject?.value, body: resolved, bodyFormat: 'markdown',
+            date: date?.value ? new Date(date.value + 'T12:00:00').getTime() : null,
+          }, notes ? 'Note added.' : 'Task added.', title)
+        } catch {
+          status.textContent = 'Could not check CRM mentions. Your draft is still here. Try again.'
+        } finally { save.disabled = false }
+      })
       panel.append(form)
     }
     const rows = model[title.toLowerCase()]

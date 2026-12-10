@@ -232,6 +232,11 @@ function createWorkspaceWindow() {
   view.webContents.on('before-input-event', (event, input) => {
     const command = process.platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta
     if (input.type !== 'keyDown' || !command || input.alt || input.isComposing) return
+    if (input.shift && input.key.toLowerCase() === 'v') {
+      event.preventDefault()
+      if (!input.isAutoRepeat) view.webContents.pasteAndMatchStyle()
+      return
+    }
     const direction = input.key === '+' || input.key === '=' ? 'in' : input.key === '-' ? 'out' : input.key === '0' ? 'reset' : null
     if (direction) { event.preventDefault(); changePageZoom(view.webContents, direction) }
   })

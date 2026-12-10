@@ -1,3 +1,5 @@
+import { BookmarkSimple, Check, MagnifyingGlass } from '@phosphor-icons/react'
+import type { Definition, DictionaryResult } from './dictionaryTypes.ts'
 import { Discovery } from './Discovery.tsx'
 import { applicationDeadline } from './applicationMetadata.ts'
 import { type CSSProperties, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -6,7 +8,6 @@ import {
   answerRelevance, applicationAppliedAt,
   normalizeTerm,
   type StudyState,
-  type Sense,
   type WordContext,
   type WordEntry,
   type ApplicationInput
@@ -24,19 +25,20 @@ export async function study<T>(action: string, body?: unknown, signal?: AbortSig
   if (!result.ok) throw Error(data.error || 'This workspace could not save your change.')
   return data
 }
-type Definition = { language: string; name: string; senses: Sense[]; source: string }
 const explain = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function Lookup({
   initial = '',
   language = 'en',
   context = {},
   fieldLabel = 'Dictionary',
+  manualSave = false,
   changed
 }: {
   initial?: string
   language?: string
   context?: WordContext
   fieldLabel?: string
+  manualSave?: boolean
   changed?: () => void
 }) {
   const [term, setTerm] = useState(initial),
@@ -48,13 +50,16 @@ export function Lookup({
     [pendingTerm, setPendingTerm] = useState('')
   const [receipt, setReceipt] = useState<{ id: string; eventId: string } | null>(null),
     [looked, setLooked] = useState(initial)
+  const [suggestions, setSuggestions] = useState<string[]>([])
+  const [custom, setCustom] = useState<string | null>(null)
   const activeLookup = useRef<AbortController | null>(null)
   const lock = useRef(false)
   useEffect(() => () => { activeLookup.current?.abort() }, [])
   async function keep(row: Definition, value: string) {
     const eventId = crypto.randomUUID(),
       { id } = await study<{ id: string }>('encounter', {
-        term: value,
+        term: row.term ?? value,
+        spelling: value,
         language: row.language,
         senses: row.senses,
         source: row.source,
@@ -63,6 +68,7 @@ export function Lookup({
       })
     setReceipt({ eventId, id })
     setShown(row)
+    setSuggestions([])
     setMsg('Saved to vocabulary')
     changed?.()
   }
@@ -77,30 +83,41 @@ export function Lookup({
     setReceipt(null)
     setMsg(`Looking up “${value}”…`)
     setResult([])
+    setSuggestions([])
+    setCustom(null)
     setShown(null)
     setLooked(value)
     try {
       let rows: Definition[]
+      let miss: DictionaryResult | undefined
       try {
-        rows = await study('lookup', { term: value, language: preferred }, request.signal)
+        const response = await study<DictionaryResult | Definition[]>('lookup', { term: value, language: preferred, includeSuggestions: true }, request.signal)
+        if (Array.isArray(response)) rows = response
+        else { miss = response; rows = response.definitions }
       } catch (error) {
         if (request.signal.aborted) return
         const stored = await study<StudyState>('state', undefined, request.signal)
         rows = stored.words
           .filter((w) => normalizeTerm(w.term) === normalizeTerm(value))
-          .map((w) => ({ language: w.language, name: w.language, senses: w.senses, source: w.source }))
+          .map((w) => ({ term: w.term, language: w.language, name: w.language, senses: w.senses, source: w.source }))
         if (!rows.length) throw error
       }
       if (request.signal.aborted) return
       setResult(rows)
       if (!rows.length) {
-        setMsg('No definition found. Try the base form or another spelling.')
+        setSuggestions(miss?.suggestions ?? [])
+        setMsg(miss?.onlineUnavailable ? 'No offline match. Online lookup is unavailable.' : 'No exact definition found.')
         return
       }
       if (rows.length === 1 || rows.some((r) => r.language === preferred)) {
-        lock.current = true
-        setPendingTerm('')
-        await keep(rows.find((r) => r.language === preferred) ?? rows[0], value)
+        const row = rows.find((r) => r.language === preferred) ?? rows[0]
+        setShown(row)
+        setMsg('')
+        if (!manualSave) {
+          lock.current = true
+          setPendingTerm('')
+          await keep(row, value)
+        }
       } else setMsg('Choose the language you encountered.')
     } catch (e) {
       if (!request.signal.aborted) setMsg(explain(e))
@@ -120,8 +137,22 @@ export function Lookup({
       void lookupSelection(initial)
     }
   }, [initial]) // lookup only on the initial selection
+  function choose(term: string) {
+    setTerm(term)
+    void lookup(term)
+  }
+  async function save(row: Definition) {
+    if (lock.current) return
+    lock.current = true
+    setBusy(true)
+    try { await keep(row, looked); setCustom(null) }
+    catch (e) { setMsg(explain(e)) }
+    finally { lock.current = false; setBusy(false) }
+  }
+  const [primarySenses, setPrimarySenses] = useState(4)
+  useEffect(() => setPrimarySenses(4), [shown])
   return (
-    <div className="study-lookup">
+    <div className="study-lookup" aria-busy={busy}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -132,13 +163,16 @@ export function Lookup({
           {fieldLabel}
           <input
             autoFocus
+            type="search"
+            autoComplete="off"
+            spellCheck={false}
             value={term}
             onChange={(e) => setTerm(e.target.value)}
             maxLength={160}
             placeholder="Enter a word or phrase…"
           />
         </label>
-        <button disabled={!term.trim() || (busy && (!pendingTerm || pendingTerm === term.trim()))}>Look up</button>
+        <button disabled={!term.trim() || (busy && (!pendingTerm || pendingTerm === term.trim()))} title="Look up word"><MagnifyingGlass size={16} aria-hidden="true" /> Look up</button>
       </form>
       {result.length > 1 && (
         <label>
@@ -155,7 +189,8 @@ export function Lookup({
                 if (receipt) await study('undo', receipt)
                 setReceipt(null)
                 setPreferred(row.language)
-                await keep(row, looked)
+                if (manualSave) { setShown(row); setMsg('') }
+                else await keep(row, looked)
               } catch (err) {
                 setMsg(explain(err))
               } finally {
@@ -176,18 +211,33 @@ export function Lookup({
         </label>
       )}
       {shown && (
-        <article>
-          <h3>{looked}</h3>
-          <small>
-            {shown.name} · {shown.source}
-          </small>
-          <ol>
-            {shown.senses.map((sense, i) => (
-              <li key={i}>
-                <em>{sense.pos}</em> {sense.meaning}
-              </li>
+        <article className="dictionary-definition">
+          <header>
+            <div>
+              <h3>{shown.term ?? looked}</h3>
+              {shown.term && normalizeTerm(shown.term) !== normalizeTerm(looked) && <small>Base form of “{looked}”</small>}
+              <small>{shown.name} · {shown.source === 'Open English WordNet'
+                ? <a href="https://en-word.net/" target="_blank" rel="noreferrer">Open English WordNet</a> : shown.source}</small>
+            </div>
+            {manualSave && <button className="dictionary-save" type="button" disabled={busy || !!receipt}
+              onClick={() => void save(shown)}>
+              {receipt ? <Check size={15} aria-hidden="true" /> : <BookmarkSimple size={15} aria-hidden="true" />}
+              {receipt ? 'Saved' : 'Save word'}
+            </button>}
+          </header>
+          <ol className="dictionary-senses">
+            {shown.senses.slice(0, primarySenses).map((sense, index) => (
+              <li key={index}>{sense.pos && <em>{sense.pos}</em>} {sense.meaning}</li>
             ))}
           </ol>
+          {shown.senses.length > 4 && <button type="button" aria-expanded={primarySenses > 4}
+            onClick={() => setPrimarySenses(primarySenses > 4 ? 4 : shown.senses.length)}>
+            {primarySenses > 4 ? 'Show fewer definitions' : 'Show all ' + shown.senses.length + ' definitions'}
+          </button>}
+          {!!shown.related?.length && <div className="dictionary-alternatives" aria-label="Related words">
+            <strong>Related words</strong>
+            <div>{shown.related.slice(0, 6).map(word => <button type="button" key={word} onClick={() => choose(word)} disabled={busy}>{word}</button>)}</div>
+          </div>}
           {context.sentence && <blockquote>{context.sentence}</blockquote>}
         </article>
       )}
@@ -218,6 +268,20 @@ export function Lookup({
           </button>
         )}
       </div>
+      {!!suggestions.length && <div className="dictionary-alternatives" aria-label="Suggested spellings">
+        <strong>Did you mean</strong>
+        <div>{suggestions.map(word => <button type="button" key={word} onClick={() => choose(word)} disabled={busy}>{word}</button>)}</div>
+      </div>}
+      {!shown && !busy && looked && result.length === 0 && (custom === null
+        ? <button className="dictionary-add-own" type="button" onClick={() => setCustom('')}>Save with my own definition</button>
+        : <form className="dictionary-custom" onSubmit={event => {
+          event.preventDefault()
+          if (custom.trim()) void save({ term: looked, language: preferred, name: preferred === 'en' ? 'English' : preferred,
+            senses: [{ pos: '', meaning: custom.trim() }], source: 'Your definition' })
+        }}>
+          <label>Definition for “{looked}”<textarea autoFocus maxLength={5000} rows={3} value={custom} onChange={event => setCustom(event.target.value)} /></label>
+          <div><button type="submit" disabled={!custom.trim()}>Save word</button><button type="button" onClick={() => setCustom(null)}>Cancel</button></div>
+        </form>)}
     </div>
   )
 }

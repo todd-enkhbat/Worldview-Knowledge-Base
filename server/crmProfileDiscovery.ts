@@ -134,7 +134,7 @@ export async function discoverThinkerPortrait(name: unknown, request: typeof fet
   const character = /\b(character|protagonist|antagonist|mythological|mythical|legendary|fictional)\b/i
   const hits = search.filter(hit => /^Q\d+$/.test(hit.id) && [hit.label,hit.match?.text].some(label => label && nameKey(label)===nameKey(name)) && (creator.test(hit.description ?? '') || character.test(hit.description ?? '')))
   if (!hits.length) return null
-  const { entities } = await wikidata<{entities:Record<string,WikidataEntity>}>({action:'wbgetentities',ids:hits.map(hit=>hit.id).join('|'),props:'claims'},request)
+  const { entities } = await wikidata<{entities:Record<string,WikidataEntity>}>({action:'wbgetentities',ids:hits.map(hit=>hit.id).join('|'),props:'claims|labels|aliases',languages:'en'},request)
   // Character, literary character, mythical character, mythological king, fictional human.
   const characterTypes = new Set(['Q95074','Q3658341','Q4271324','Q6949213','Q15632617','Q1569167','Q22988604'])
   const matches = hits.filter(hit => {
@@ -146,7 +146,7 @@ export async function discoverThinkerPortrait(name: unknown, request: typeof fet
   })
   if (matches.length !== 1) return null
   const hit = matches[0], entity = entities[hit.id]
-  const profile = {wikidataId:hit.id, description:(hit.description ?? '').slice(0,500)}
+  const profile = {wikidataId:hit.id, description:(hit.description ?? '').slice(0,500), canonicalName:entity.labels?.en?.value ?? hit.label, aliases:(entity.aliases?.en ?? []).map(alias=>alias.value).filter((alias): alias is string => typeof alias === 'string' && alias.length <= 160).slice(0,40)}
   const file = values(entity,'P18').find(f=>typeof f==='string' && /\.(jpe?g|png|webp)$/i.test(f))
   if (typeof file !== 'string' || /[/\\]/.test(file)) return profile
   const filename = file.replaceAll(' ','_')

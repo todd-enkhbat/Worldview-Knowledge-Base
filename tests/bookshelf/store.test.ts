@@ -2,7 +2,7 @@ import { Blob as NodeBlob, File as NodeFile } from 'node:buffer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryStore } from '../../src/data/memoryStore.ts'
 import { closeRepo, completeFirstRun, getStore, initRepo, useRepoStatus } from '../../src/data/repo.ts'
-import { archiveBook, archiveBookCollection, BOOKSHELF_KV, createBook, createBookCollection, createBookFromSource, decodeBookshelf, emptyBookshelf, getBookshelfOriginalReferences, initializeBookshelf, renameBookCollection, resetBookshelf, restoreBookRevision, saveBookSnapshot, saveAttribution, removeAttribution, updateBook, useBookshelf } from '../../src/bookshelf/store.ts'
+import { archiveBook, archiveBookCollection, BOOKSHELF_KV, createBook, createBookCollection, createBookFromSource, decodeBookshelf, emptyBookshelf, getBookshelfOriginalReferences, initializeBookshelf, renameBookCollection, resetBookshelf, reorderBooks, restoreBookRevision, saveBookSnapshot, saveAttribution, removeAttribution, updateBook, useBookshelf } from '../../src/bookshelf/store.ts'
 import { readBookshelfOriginal, uploadBookshelfCover } from '../../src/bookshelf/media.ts'
 import { exportBookshelfJSON, importBookshelfFile } from '../../src/bookshelf/portability.ts'
 
@@ -149,4 +149,46 @@ it('keeps an attribution for an unshelved work through duplicate clicks, removal
   await importBookshelfFile(exportFile)
   expect(useBookshelf.getState().attributions).toEqual(saved)
   expect(useBookshelf.getState().books).toHaveLength(0)
+})
+
+
+it('saves a custom order through reopen without moving hidden titles or rewriting notes', async () => {
+ const a=await createBook({title:'A',status:'wish',notes:'Keep this note'})
+ const hidden=await createBook({title:'Hidden',status:'read'})
+ const b=await createBook({title:'B',status:'wish'})
+ const c=await createBook({title:'C',status:'wish'})
+ await reorderBooks([c.id,a.id,b.id],[a.id,b.id,c.id])
+ resetBookshelf();await initializeBookshelf()
+ expect(useBookshelf.getState().books.map(book=>book.id)).toEqual([c.id,hidden.id,a.id,b.id])
+ expect(useBookshelf.getState().books.find(book=>book.id===a.id)?.notes).toBe('Keep this note')
+ await expect(reorderBooks([a.id,b.id,c.id],[a.id,b.id,c.id])).rejects.toThrow(/order changed/)
+ await expect(reorderBooks([a.id,a.id],[a.id,b.id])).rejects.toThrow(/Refresh/)
+})
+
+it('repairs a filename stored as an embedded title in place without overwriting custom details or duplicating articles', async () => {
+  const { initializeKnowledge, resetKnowledge, useKnowledge, importKnowledgeFiles } = await import('../../src/knowledge/index.ts')
+  const { recoverArticleBibliography } = await import('../../src/bookshelf/pdfArticles.ts')
+  resetKnowledge()
+  await initializeKnowledge()
+  const text = '1\nA Modest Proposal Concerning Laws,\nCounterfactuals, and Explanations\n1. METHODOLOGICAL PROLEGOMENON\n'
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok:true, json: async () => ({ text, pages: [{page:1, start:0, end:text.length}] }) })))
+  const receipt = await importKnowledgeFiles([new NodeFile(['%PDF-test'], 'maudlin on laws (1).pdf', {type:'application/pdf'}) as unknown as File])
+  const id = receipt.items[0].sourceIds[0]
+  const data = structuredClone(await getStore().getKv<import('../../src/knowledge/types.ts').KnowledgeSnapshot>('knowledge.v1'))!
+  const original = data.versions.find(v => v.sourceId === id)!
+  data.sources.find(s => s.id === id)!.title = '0199218218.pdf'
+  original.metadata = {format:'pdf', authors:[], pages:original.metadata?.pages}
+  await getStore().putKv('knowledge.v1', data)
+  resetKnowledge(); await initializeKnowledge()
+  const book = await createBookFromSource(id, 'article')
+  expect(book.title).toBe('0199218218.pdf')
+  await recoverArticleBibliography()
+  const fixed = useBookshelf.getState().books[0]
+  expect(fixed).toMatchObject({ id:book.id, title:'A Modest Proposal Concerning Laws, Counterfactuals, and Explanations', authors:['Tim Maudlin'], year:2007 })
+  expect(useKnowledge.getState().sources.find(s => s.id === id)?.title).toBe(fixed.title)
+  expect(useKnowledge.getState().versions.find(v => v.id === original.id)?.text).toBe(text)
+  await updateBook(book.id, {title:'My own title', authors:['My own author']}, fixed.updatedAt)
+  await recoverArticleBibliography()
+  expect(useBookshelf.getState().books).toMatchObject([{id:book.id,title:'My own title',authors:['My own author']}])
+  resetKnowledge()
 })

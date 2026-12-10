@@ -1,3 +1,4 @@
+import { cleanPdfFilename, detectPdfBibliography, placeholderPdfTitle } from './pdfBibliography.ts'
 import { create } from 'zustand'
 import { Immer, current, freeze, isDraft, type Draft } from 'immer'
 import { unzipSync, strFromU8 } from 'fflate'
@@ -423,12 +424,13 @@ async function parsedFile(bytes: Uint8Array, path: string, mime: string): Promis
       const details = await result.json().catch(() => null) as { error?: unknown } | null
       throw new Error(typeof details?.error === 'string' ? details.error : 'PDF original saved. Retry when the local PDF extractor is available.')
     }
-    const extracted = await result.json() as { text?: unknown; pages?: unknown }
+    const extracted = await result.json() as { text?: unknown; pages?: unknown; bibliography?: { title?: string; author?: string } }
     if (typeof extracted.text !== 'string') throw new Error('PDF extraction returned invalid text. Original retained.')
     const source = parseKnowledgeText(extracted.text, `${path}.txt`, 'text/plain')[0]
     source.externalId = `document:${path.normalize('NFC')}`
-    source.title = path.split('/').at(-1)?.replace(/\.pdf$/i, '') || path
-    source.metadata = { path, pages: extracted.pages }
+    const bibliography = detectPdfBibliography(extracted.text, path, extracted.bibliography)
+    source.title = bibliography.title ?? cleanPdfFilename(path)
+    source.metadata = { path, pages: extracted.pages, format: 'pdf', authors: bibliography.authors, ...(bibliography.year && { year: bibliography.year, yearBasis: bibliography.yearBasis }) }
     return [source]
   }
   if (/\.docx$/i.test(path)) {
@@ -860,6 +862,25 @@ export function setSourcePolicy(id: string, patch: { excluded?: boolean; aiAllow
       if (node && !!node.corpusExcluded !== source.excluded) await updateNode(node.id, { corpusExcluded: source.excluded }, { keepAnchor: true })
     }
     if (!source.excluded && source.pendingProjection && !source.deleted) await projectSource(snapshot, source)
+  })
+}
+
+export function recoverPdfBibliography(sourceId: string, versionId: string, expectedTitle: string, bibliography: ReturnType<typeof detectPdfBibliography>): Promise<void> {
+  return serial(async () => {
+    const snapshot = await readWriteSnapshot()
+    const source = snapshot.sources.find(item => item.id === sourceId && !item.deleted && !item.excluded)
+    const version = snapshot.versions.find(item => item.id === versionId && item.sourceId === sourceId)
+    if (!source || !version || source.currentVersionId !== versionId || source.title !== expectedTitle || source.projectionEdited ||
+      !placeholderPdfTitle(source.title, version.originalName)) return
+    const title = bibliography.title ?? cleanPdfFilename(version.originalName)
+    if (source.title === title && !bibliography.authors.length && !bibliography.year) return
+    source.title = title
+    source.updatedAt = Math.max(Date.now(), source.updatedAt + 1)
+    source.pendingProjection = true
+    version.metadata = { ...version.metadata, format: 'pdf', authors: bibliography.authors, ...(bibliography.year && { year: bibliography.year, yearBasis: bibliography.yearBasis }) }
+    queueOrganization(snapshot, [source.id])
+    await persist(snapshot)
+    await projectSource(snapshot, source)
   })
 }
 

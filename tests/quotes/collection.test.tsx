@@ -140,6 +140,37 @@ it('shows saved article choices and permits a single URL as a manual article cit
   expect(host.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe(url)
 })
 
+it('adds a pasted article to the shelf once and connects repeated quotes to it', async () => {
+  const origin = { kind: 'writing', title: 'Notes', id: 'draft' } as const
+  const url = 'https://example.org/reading/essay'
+  for (const [index, link] of [url + '?utm_source=reader#section', url].entries()) {
+    await act(async () => root.render(<QuoteCapture key={index} selection="Quoted words." origin={origin} onClose={() => {}} />))
+    await press('Articles')
+    await type(host.querySelector<HTMLInputElement>('[aria-label="Paste an article link"]')!, link)
+    await press('Save quote')
+  }
+  const shelf = await getStore().getKv<ReturnType<typeof emptyBookshelf>>('bookshelves.v1')
+  expect(shelf?.books).toHaveLength(1)
+  const article = shelf?.books[0]
+  expect(article).toMatchObject({ kind: 'article', url })
+  expect((await snapshot()).quotes.map(quote => quote.history[0].source.bookId)).toEqual([article?.id, article?.id])
+  expect((await snapshot()).quotes[1].history[0]).toMatchObject({ source: { url: url + '?utm_source=reader#section' }, verification: { status: 'unlinked' } })
+})
+
+it('uses a retained article version when a pasted URL matches it', async () => {
+  const url = 'https://example.org/reading/essay'
+  await getStore().putKv('knowledge.v1', {
+    sources: [{ id: 'article', title: 'Retained article', currentVersionId: 'v1' }],
+    versions: [{ id: 'v1', sourceId: 'article', text: 'Quoted words.', contentHash: 'article', metadata: { format: 'article', canonicalUrl: url } }], passages: [],
+  })
+  await act(async () => root.render(<QuoteCapture selection="Quoted words." origin={{ kind: 'collection', id: 'quotes', title: 'Quotes' }} onClose={() => {}} />))
+  await press('Articles')
+  await type(host.querySelector<HTMLInputElement>('[aria-label="Paste an article link"]')!, url)
+  await press('Save quote')
+  expect((await snapshot()).quotes[0].history[0]).toMatchObject({ source: { sourceId: 'article', versionId: 'v1', url }, verification: { status: 'exact' } })
+  expect(await getStore().getKv('bookshelves.v1')).toBeUndefined()
+})
+
 it('keeps editions beyond the initial set accessible without typing and searchable by ISBN', async () => {
   const books = Array.from({ length: 12 }, (_, i) => createShelfBook({ title: 'Book ' + (i + 1), isbn: 'unique-' + (i + 1) }, i + 1))
   await getStore().putKv('bookshelves.v1', { ...emptyBookshelf(), revision: 1, books })

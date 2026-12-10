@@ -1,1 +1,1 @@
-export { mountCrmEditor, renderCrmText } from './richText.ts'
+export { mountCrmEditor, renderCrmText, resolveCrmNoteMentions } from './richText.ts'

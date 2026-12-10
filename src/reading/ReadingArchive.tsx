@@ -1,3 +1,5 @@
+import { PdfCover } from './PdfCover.tsx'
+import { isPdfVersion, pdfArticleVersion, pdfHref } from './pdfModel.ts'
 import { LIBRARY_DRAG, writeLibraryDrag, dropLibraryFile } from './fileDrag.ts'
 import { DeleteLibraryItem } from './DeleteLibraryItem.tsx'
 import { FolderIcon, FolderPageHeader } from './FolderPage.tsx'
@@ -71,6 +73,7 @@ function EditionCover({asset}: {asset:string}) {
 }
 function FileArtwork({entry, kind, list}: {entry: FileEntry; kind: string; list: boolean}) {
   if (entry.book?.coverAssetId) return <EditionCover asset={entry.book.coverAssetId}/>
+  if (!list && entry.version && isPdfVersion(entry.version) && !entry.writingId) return <PdfCover version={entry.version} />
   const Icon = kind === 'Book' ? BookOpen : kind === 'Article' ? Browser : kind === 'Note' || kind === 'Reading note' || kind === 'Draft' || kind === 'Obsidian note' ? NotePencil : FileText
   return <><span className="reading-cover-kind"><Icon size={list ? 21 : 16} aria-hidden="true"/>{!list && <span>{kind}</span>}</span>{!list && <div className="reading-cover-text" aria-hidden="true"><h3>{entry.title}</h3><p>{plainPreview(entry.text)}</p></div>}</>
 }
@@ -140,7 +143,7 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
       if (bySource.get(bookKey)?.libraryVisible === false) continue
       if (original) attached.add(original.id)
       result.push({
-        ...original, id: bookKey, book, title: book.title, kind: book.kind,
+        ...original, version: pdfArticleVersion(book, versions) ?? original?.version, id: bookKey, book, title: book.title, kind: book.kind,
         text: [book.authors.join(', '), book.subtitle, book.notes, book.isbn, original?.text].filter(Boolean).join('\n'),
         updatedAt: Math.max(book.updatedAt, original?.updatedAt ?? 0), item: bySource.get(bookKey) ?? original?.item,
         highlights: original?.highlights ?? 0, notes: (original?.notes ?? 0) + (bookNoteCounts.get(book.id) ?? 0),
@@ -259,7 +262,7 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
     {shown.length ? <div className={`reading-files reading-files--${view}`}>{shown.slice(0, limit).map((entry) => {
       const href = articleUrl(entry.version), kind = fileKind(entry)
       const status = entry.item?.status ?? entry.book?.status ?? 'unread', progress = Math.round((entry.item?.progress ?? 0) * 100)
-      const open = () => { if (entry.book) location.hash = bookHref(entry.book.id); else if (entry.edition && entry.writingId) location.hash = bookHref(entry.edition.id, entry.writingId); else if (entry.writingId && entry.source && writings.find(doc => doc.id === entry.writingId)?.basedOnSourceId) onOpenSource(entry.source.id, folder ?? undefined); else if (entry.writingId) location.hash = `#/write?doc=${encodeURIComponent(entry.writingId)}`; else if (entry.source) { if (folder) onOpenSource(entry.source.id, folder); else onOpenSource(entry.source.id) } else onOpenRecord(entry.recordId!) }
+      const open = () => { if (entry.book) { const pdf = pdfArticleVersion(entry.book, versions); location.hash = pdf ? pdfHref(pdf) : bookHref(entry.book.id) } else if (entry.edition && entry.writingId) location.hash = bookHref(entry.edition.id, entry.writingId); else if (entry.writingId && entry.source && writings.find(doc => doc.id === entry.writingId)?.basedOnSourceId) onOpenSource(entry.source.id, folder ?? undefined); else if (entry.writingId) location.hash = `#/write?doc=${encodeURIComponent(entry.writingId)}`; else if (entry.source) { if (folder) onOpenSource(entry.source.id, folder); else onOpenSource(entry.source.id) } else onOpenRecord(entry.recordId!) }
       const editableId = eligible(entry)
       const favorite = entry.item?.favorite ?? false
       const id = entry.book?.id ?? entry.writingId ?? entry.source?.id ?? entry.recordId!
