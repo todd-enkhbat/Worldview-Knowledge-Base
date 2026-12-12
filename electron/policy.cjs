@@ -2,7 +2,7 @@ const { createHash } = require('node:crypto')
 function cloudAiIsOff(value) { return !!value && value.configured === false && (value.provider === null || value.provider === 'none') }
 function sameWorkspace(path, fingerprint) { return typeof fingerprint === 'string' && createHash('sha256').update(path).digest('hex') === fingerprint }
 const workspacePages = new Set([
-  'today', 'todos', 'write', 'search', 'library', 'bookshelf', 'quotes', 'people', 'maps',
+  'today', 'inbox', 'todos', 'write', 'search', 'library', 'bookshelf', 'quotes', 'people', 'maps',
   'graph', 'topics', 'knowledge', 'review', 'sources', 'vocabulary', 'applications', 'explore',
 ])
 const pageAliases = new Map([['todo', 'todos'], ['writing', 'write'], ['ask', 'search'], ['archive', 'library'], ['world', 'explore']])

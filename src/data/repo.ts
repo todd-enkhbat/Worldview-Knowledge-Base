@@ -134,8 +134,8 @@ function emit(change: StoreChange, origin: 'local' | 'remote') {
       console.warn('[repo] listener failed', e)
     }
   }
-  const serviceCrmEdit = origin === 'remote' && change.type === 'kv' && change.keys.includes('crm.v1') && state?.raw.info.kind === 'sqlite' && useRepoStatus.getState().writer
-  if (serviceCrmEdit || origin === 'local' && change.type !== 'settings' && change.type !== 'wipe' && change.type !== 'import') {
+  const serviceEdit = origin === 'remote' && change.type === 'kv' && (change.keys.includes('crm.v1') || change.keys.includes('captureInbox.v1')) && state?.raw.info.kind === 'sqlite' && useRepoStatus.getState().writer
+  if (serviceEdit || origin === 'local' && change.type !== 'settings' && change.type !== 'wipe' && change.type !== 'import') {
     state?.autoBackup?.notifyChange()
   }
 }

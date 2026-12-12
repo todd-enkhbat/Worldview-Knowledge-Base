@@ -1,0 +1,19 @@
+[Unit]
+Description=Snapshot the encrypted Worldview relay
+Requires=worldview.service
+After=worldview.service
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+User=worldview
+StateDirectory=worldview
+StateDirectoryMode=0700
+WorkingDirectory=/opt/worldview
+EnvironmentFile=/etc/worldview/relay.env
+Environment=WORLDVIEW_RELAY_DIR=/var/lib/worldview
+ExecStart=/usr/bin/node server/everywhere/main.ts backup /var/lib/worldview/daily.sqlite
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes

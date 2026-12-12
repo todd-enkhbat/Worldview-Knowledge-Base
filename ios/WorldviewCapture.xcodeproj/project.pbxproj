@@ -1,0 +1,318 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		1714EF014A605997839C2F27 = {
+			isa = "PBXFileReference";
+			path = "Exchange.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		DCF2B3AFA081C174C9D7D256 = {
+			isa = "PBXGroup";
+			children = ( 1714EF014A605997839C2F27, );
+			path = "Shared";
+			sourceTree = "<group>";
+		};
+		8DAFA3D2AF25CB9FB843037C = {
+			isa = "PBXFileReference";
+			path = "App.entitlements";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.plist.entitlements";
+		};
+		7B594B6DB375E1BF3F23CDD6 = {
+			isa = "PBXFileReference";
+			path = "Info.plist";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.plist.xml";
+		};
+		CF1FE5AF450BAF7AE21DC86C = {
+			isa = "PBXFileReference";
+			path = "Info.plist";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.plist.xml";
+		};
+		B48C52B9A5B833E87B368974 = {
+			isa = "PBXFileReference";
+			path = "ReviewNote.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		3A2E0CEFA59C33E817B1B07B = {
+			isa = "PBXFileReference";
+			path = "WorldviewCapture.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		A7D8CE70846932FEE851CAD6 = {
+			isa = "PBXGroup";
+			children = ( 8DAFA3D2AF25CB9FB843037C, 7B594B6DB375E1BF3F23CDD6, B48C52B9A5B833E87B368974, 3A2E0CEFA59C33E817B1B07B, );
+			path = "App";
+			sourceTree = "<group>";
+		};
+		B7E0D4352D3AADBF4E764CA8 = {
+			isa = "PBXFileReference";
+			path = "Share.entitlements";
+			sourceTree = "<group>";
+			lastKnownFileType = "text.plist.entitlements";
+		};
+		3055A54FF1FA07BFAC97E137 = {
+			isa = "PBXFileReference";
+			path = "ShareViewController.swift";
+			sourceTree = "<group>";
+			lastKnownFileType = "sourcecode.swift";
+		};
+		809BCE58EBD03598FE81BEC4 = {
+			isa = "PBXGroup";
+			children = ( CF1FE5AF450BAF7AE21DC86C, B7E0D4352D3AADBF4E764CA8, 3055A54FF1FA07BFAC97E137, );
+			path = "Share";
+			sourceTree = "<group>";
+		};
+		AF13ADA60FE397AB448A425B = {
+			isa = "PBXFileReference";
+			path = "WorldviewShare.appex";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+		};
+		F83C4A51109695F0C6C91274 = {
+			isa = "PBXBuildFile";
+			fileRef = 3055A54FF1FA07BFAC97E137;
+		};
+		A56E0BFEA6C7FD8510E058A8 = {
+			isa = "PBXBuildFile";
+			fileRef = 1714EF014A605997839C2F27;
+		};
+		2DCD9509C4A2E3E8C4A0EFF1 = {
+			isa = "PBXSourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = ( F83C4A51109695F0C6C91274, A56E0BFEA6C7FD8510E058A8, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		67F775B0F54E8C7855E43FD1 = {
+			isa = "PBXFrameworksBuildPhase";
+			buildActionMask = 2147483647;
+			files = ( );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D6F3AF197F87A4EDE40ADBE6 = {
+			isa = "PBXResourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = ( );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1966FC5BF3CE05BDDAE5BD86 = {
+			isa = "XCBuildConfiguration";
+			name = "Debug";
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "com.worldview.Capture.Share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "Share/Info.plist";
+				CODE_SIGN_ENTITLEMENTS = "Share/Share.entitlements";
+				CODE_SIGN_STYLE = "Automatic";
+				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				SKIP_INSTALL = "YES";
+				APPLICATION_EXTENSION_API_ONLY = "YES";
+			};
+		};
+		21C0D48289DB975458F08F60 = {
+			isa = "XCBuildConfiguration";
+			name = "Release";
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "com.worldview.Capture.Share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "Share/Info.plist";
+				CODE_SIGN_ENTITLEMENTS = "Share/Share.entitlements";
+				CODE_SIGN_STYLE = "Automatic";
+				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				SKIP_INSTALL = "YES";
+				APPLICATION_EXTENSION_API_ONLY = "YES";
+			};
+		};
+		32AA72AB92B653EDD730BE89 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = ( 1966FC5BF3CE05BDDAE5BD86, 21C0D48289DB975458F08F60, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		09CA55CA52D207F2CC1D9339 = {
+			isa = "PBXNativeTarget";
+			name = "WorldviewShare";
+			buildConfigurationList = 32AA72AB92B653EDD730BE89;
+			buildPhases = ( 2DCD9509C4A2E3E8C4A0EFF1, 67F775B0F54E8C7855E43FD1, D6F3AF197F87A4EDE40ADBE6, );
+			buildRules = ( );
+			dependencies = ( );
+			productName = "WorldviewShare";
+			productReference = AF13ADA60FE397AB448A425B;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C2B6AF95E5FB6AF04547C8EA = {
+			isa = "PBXFileReference";
+			path = "WorldviewCapture.app";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+		};
+		A52933A9B93FAC8F9CEFE9B6 = {
+			isa = "PBXBuildFile";
+			fileRef = B48C52B9A5B833E87B368974;
+		};
+		E339E1B3A5342E0478F6D1B7 = {
+			isa = "PBXBuildFile";
+			fileRef = 3A2E0CEFA59C33E817B1B07B;
+		};
+		E4CCB8B9F6A09D1BBCE4BA0C = {
+			isa = "PBXBuildFile";
+			fileRef = 1714EF014A605997839C2F27;
+		};
+		6805EC6AFDAFDBE18E2FF355 = {
+			isa = "PBXSourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = ( A52933A9B93FAC8F9CEFE9B6, E339E1B3A5342E0478F6D1B7, E4CCB8B9F6A09D1BBCE4BA0C, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0F91A57B11B30F1A7980649D = {
+			isa = "PBXFrameworksBuildPhase";
+			buildActionMask = 2147483647;
+			files = ( );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2AC7AB26953A78AD46B49603 = {
+			isa = "PBXResourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = ( );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D1CEA344353E26BA6F1565ED = {
+			isa = "PBXContainerItemProxy";
+			containerPortal = F6F4DA8D93E88A08220E03B7;
+			proxyType = 1;
+			remoteGlobalIDString = 09CA55CA52D207F2CC1D9339;
+			remoteInfo = "WorldviewShare";
+		};
+		CE311ABE7BBCB35898A8AC0B = {
+			isa = "PBXTargetDependency";
+			target = 09CA55CA52D207F2CC1D9339;
+			targetProxy = D1CEA344353E26BA6F1565ED;
+		};
+		AB406F062FA85D9C4858527A = {
+			isa = "PBXBuildFile";
+			fileRef = AF13ADA60FE397AB448A425B;
+			settings = {
+				ATTRIBUTES = ( "RemoveHeadersOnCopy", );
+			};
+		};
+		AD02E14E2841DFBD22AB2CAA = {
+			isa = "PBXCopyFilesBuildPhase";
+			buildActionMask = 2147483647;
+			files = ( AB406F062FA85D9C4858527A, );
+			runOnlyForDeploymentPostprocessing = 0;
+			name = "Embed App Extensions";
+			dstPath = "";
+			dstSubfolderSpec = 13;
+		};
+		3A77CD648711364E9A877D62 = {
+			isa = "XCBuildConfiguration";
+			name = "Debug";
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "com.worldview.Capture";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "App/Info.plist";
+				CODE_SIGN_ENTITLEMENTS = "App/App.entitlements";
+				CODE_SIGN_STYLE = "Automatic";
+				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/Frameworks", );
+			};
+		};
+		066776A1C212750E8BE506A2 = {
+			isa = "XCBuildConfiguration";
+			name = "Release";
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "com.worldview.Capture";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				INFOPLIST_FILE = "App/Info.plist";
+				CODE_SIGN_ENTITLEMENTS = "App/App.entitlements";
+				CODE_SIGN_STYLE = "Automatic";
+				LD_RUNPATH_SEARCH_PATHS = ( "$(inherited)", "@executable_path/Frameworks", );
+			};
+		};
+		B5E4F9F7C53A9A6AF99DBCE3 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = ( 3A77CD648711364E9A877D62, 066776A1C212750E8BE506A2, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		FC4A695F02A8A53A129DCB9A = {
+			isa = "PBXNativeTarget";
+			name = "WorldviewCapture";
+			buildConfigurationList = B5E4F9F7C53A9A6AF99DBCE3;
+			buildPhases = ( 6805EC6AFDAFDBE18E2FF355, 0F91A57B11B30F1A7980649D, 2AC7AB26953A78AD46B49603, AD02E14E2841DFBD22AB2CAA, );
+			buildRules = ( );
+			dependencies = ( CE311ABE7BBCB35898A8AC0B, );
+			productName = "WorldviewCapture";
+			productReference = C2B6AF95E5FB6AF04547C8EA;
+			productType = "com.apple.product-type.application";
+		};
+		FE0A091FDBFB3E9C31B7A1BD = {
+			isa = "PBXGroup";
+			children = ( AF13ADA60FE397AB448A425B, C2B6AF95E5FB6AF04547C8EA, );
+			name = "Products";
+			sourceTree = "<group>";
+		};
+		E96857C58F716104CAEAD648 = {
+			isa = "PBXGroup";
+			children = ( DCF2B3AFA081C174C9D7D256, A7D8CE70846932FEE851CAD6, 809BCE58EBD03598FE81BEC4, FE0A091FDBFB3E9C31B7A1BD, );
+			sourceTree = "<group>";
+		};
+		BFD315016DE16320F7E2120C = {
+			isa = "XCBuildConfiguration";
+			name = "Debug";
+			buildSettings = {
+				SWIFT_VERSION = "5.0";
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				SDKROOT = "iphoneos";
+				TARGETED_DEVICE_FAMILY = "1";
+				CLANG_ENABLE_MODULES = "YES";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				DEBUG_INFORMATION_FORMAT = "dwarf";
+			};
+		};
+		1D8C0C6B1D22EA8C7669B263 = {
+			isa = "XCBuildConfiguration";
+			name = "Release";
+			buildSettings = {
+				SWIFT_VERSION = "5.0";
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				SDKROOT = "iphoneos";
+				TARGETED_DEVICE_FAMILY = "1";
+				CLANG_ENABLE_MODULES = "YES";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+		};
+		5D7731714D3E69D68AA8D7ED = {
+			isa = "XCConfigurationList";
+			buildConfigurations = ( BFD315016DE16320F7E2120C, 1D8C0C6B1D22EA8C7669B263, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		F6F4DA8D93E88A08220E03B7 = {
+			isa = "PBXProject";
+			buildConfigurationList = 5D7731714D3E69D68AA8D7ED;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "en";
+			hasScannedForEncodings = 0;
+			knownRegions = ( "en", "Base", );
+			mainGroup = E96857C58F716104CAEAD648;
+			productRefGroup = FE0A091FDBFB3E9C31B7A1BD;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = ( FC4A695F02A8A53A129DCB9A, 09CA55CA52D207F2CC1D9339, );
+		};
+	};
+	rootObject = F6F4DA8D93E88A08220E03B7;
+}

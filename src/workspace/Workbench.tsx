@@ -9,7 +9,7 @@ import '../study/enki-todos.css'
 import './workspace-spacing.css'
 import { StudyDesk } from '../study/StudyDesk.tsx'
 import { Activity, lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { Quotes, ArrowUpRight, CaretDown, FunnelSimple, Microphone, List, Moon, SidebarSimple, BookOpen, Books, CaretLeft, ChatCircle, Check, CheckSquare, ClockCounterClockwise, DownloadSimple, FileText, FolderOpen, GearSix, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, UploadSimple, Trash as TrashIcon, X, Briefcase, ClipboardText, Toolbox, Translate } from '@phosphor-icons/react'
+import { Tray, Quotes, ArrowUpRight, CaretDown, FunnelSimple, Microphone, List, Moon, SidebarSimple, BookOpen, Books, CaretLeft, ChatCircle, Check, CheckSquare, ClockCounterClockwise, DownloadSimple, FileText, FolderOpen, GearSix, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, UploadSimple, Trash as TrashIcon, X, Briefcase, ClipboardText, Toolbox, Translate } from '@phosphor-icons/react'
 import { useApp, useWorld } from '../app/store.ts'
 import { refreshCloudAiStatus, useChat } from '../ai/chat/session.ts'
 import { trapKeys } from '../hud/DurabilityKit.tsx'
@@ -60,6 +60,7 @@ import './workspace-polish.css'
 import './paneLayout.css'
 import './workspace-atmosphere.css'
 
+const CaptureInbox = lazy(() => import('../capture/CaptureInbox.tsx'))
 const StudyActivity = lazy(() => import('./StudyActivity.tsx'))
 const QuoteCollection = lazy(() => import('../quotes/QuoteCollection.tsx'))
 const Bookshelf = lazy(() => import('../bookshelf/Bookshelf.tsx'))
@@ -84,6 +85,7 @@ function openSettings() {
 
 const SECTIONS: { id: WorkspaceSection; label: string; icon: typeof Sun | string; description: string }[] = [
   { id: 'today', label: 'Today', icon: '☀️', description: 'Capture a thought. Pick up a thread.' },
+  { id: 'inbox', label: 'Inbox', icon: Tray, description: 'Review notes from your phone and Mac before filing.' },
   { id: 'todos', label: 'To-do', icon: '✅', description: 'Your tasks and lists, shared with the reader.' },
   { id: 'write', label: 'Writing studio', icon: '✍️', description: 'A page for your own words, in your own style.' },
   { id: 'search', label: 'Search & ask', icon: '🔎', description: 'Find the passage. Follow the evidence.' },
@@ -101,7 +103,7 @@ const SECTIONS: { id: WorkspaceSection; label: string; icon: typeof Sun | string
   { id: 'sources', label: 'Sources & activity', icon: Stack, description: 'Bring material in and see what happened to it.' },
 ]
 
-const dailySections: WorkspaceSection[] = ['today', 'todos', 'library', 'bookshelf', 'search', 'write', 'people']
+const dailySections: WorkspaceSection[] = ['today', 'inbox', 'todos', 'library', 'bookshelf', 'search', 'write', 'people']
 const sectionGroups: { label: string; icon: typeof Sun; ids: WorkspaceSection[] }[] = [
   { label: 'Knowledge', icon: Books, ids: ['topics', 'knowledge', 'graph', 'quotes', 'review'] },
   { label: 'Tools', icon: Toolbox, ids: ['applications', 'vocabulary', 'maps', 'sources'] },
@@ -310,6 +312,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
       {id === 'review' && reviewCount > 0 && <small aria-hidden="true"> {reviewCount}</small>}
     </a>
   }
+  const hasInbox = repoReady && !authUser && getStore().info.kind === 'sqlite' && ['localhost','127.0.0.1','[::1]'].includes(location.hostname)
   const active = SECTIONS.find((item) => item.id === section)!
   const panel = (id: WorkspaceSection, children: ReactNode, preserve = false) => preserve && visited.includes(id) || section === id ? <Activity key={`${id}:${worldGeneration}`} mode={section === id ? 'visible' : 'hidden'}><div id={`knowledge-section-${id}`} data-section={id} className={`knowledge-page ${id === 'library' ? 'is-reader' : ''}`} ref={(element) => { if (element) panelElements.current[id] = element; else delete panelElements.current[id] }} onScroll={(event) => { if (section === id) panelPositions.current[positionKey] = event.currentTarget.scrollTop }}>{children}</div></Activity> : null
   return <div data-theme={theme} data-active-section={section} data-people-rail-hidden={peopleRail.hidden || undefined} style={style} data-nav-side={layout.navigation.side} data-files-side={layout.files.side} data-writing-page={writingPage || undefined} className={`knowledge-workbench ${chat ? 'with-companion' : ''} ${collapsed && !compact ? 'is-nav-collapsed' : ''} ${navigationOpen ? 'is-nav-open' : ''}`}>
@@ -319,7 +322,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
       <div className="knowledge-brand-row"><a className="knowledge-brand" href="#/today" aria-label="Worldview home" onClick={() => setNavigationOpen(false)}><WorldviewMark /><span>Worldview</span></a><button type="button" className="knowledge-icon-button knowledge-close-navigation" aria-label="Close navigation" onClick={() => setNavigationOpen(false)}><X size={20} /></button></div>
       <button type="button" className="knowledge-capture-shortcut" aria-label="New thought" title="New thought (⌘/Ctrl+Shift+N)" onClick={event => focusCapture(event.currentTarget)}><Plus size={17} aria-hidden="true" /><span>New thought</span></button>
       <nav aria-label="Workspace sections">
-        <SidebarSections defaults={dailySections} collapsed={collapsed && !compact} renderLink={sectionLink} label={sidebarLabel} />
+        <SidebarSections key={hasInbox ? 'local' : 'portable'} defaults={hasInbox ? dailySections : dailySections.filter(id => id !== 'inbox')} collapsed={collapsed && !compact} renderLink={sectionLink} label={sidebarLabel} />
         <div className="knowledge-nav-secondary">{sectionGroups.map(group => <NavigationGroup key={group.label} group={group} section={section}>{group.ids.map(sectionLink)}</NavigationGroup>)}</div>
         <a className="knowledge-explore-link" href="#/explore" aria-label="Explore in 3D" title="Explore in 3D" onClick={() => setNavigationOpen(false)}><Planet size={18} aria-hidden="true" /><span>Explore in 3D</span></a>
       </nav>
@@ -355,6 +358,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
       <main id="knowledge-main" className="knowledge-main" tabIndex={-1}>
         {!ready ? <div className="knowledge-loading" role="status">{repoReady ? 'Set up your workspace to begin.' : 'Opening your saved record…'}</div> : <>
           {panel('today', <Today captureRef={capture} hash={hash} panelEditing={chat && panelIsLocal} resumeDraft={trigger => openPanel(true, trigger)} />, true)}
+          {panel('inbox', hasInbox ? <Suspense fallback={<div className="knowledge-empty" role="status">Loading Inbox…</div>}><CaptureInbox /></Suspense> : <p>Open the local Mac workspace to use Inbox.</p>, true)}
           {panel('todos', <section className="workspace-todos"><header className="workspace-todos-head"><h2>Your tasks</h2><p className="workspace-todos-intro">Your lists are shared with Enki and Reader.</p></header><EnkiTodos showHeading={false} /></section>)}
           {panel('write', <Suspense fallback={<div className="knowledge-empty" role="status">Opening your writing desk…</div>}><WritingStudio hash={hash} /></Suspense>, true)}
           {panel('search', <Search />, true)}

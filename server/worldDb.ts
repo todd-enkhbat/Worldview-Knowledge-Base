@@ -407,10 +407,14 @@ export class WorldDb {
     return legacy ? stateRevision(JSON.parse(String(legacy.value))) : 0
   }
 
-  commitKnowledge(delta: KnowledgeDelta, opts: KnowledgeCommitOptions): boolean {
+  commitKnowledge(delta: KnowledgeDelta, opts: KnowledgeCommitOptions, afterWrite?: () => void): boolean {
     try { validateKnowledgeCommit(delta, opts) } catch (error) { throw new StoreInputError(error instanceof Error ? error.message : 'Invalid knowledge command') }
     for (const node of opts.nodes ?? []) assertNode(node)
-    return this.tx(() => this.writeKnowledgeDelta(delta, opts))
+    return this.tx(() => {
+      if (!this.writeKnowledgeDelta(delta, opts)) return false
+      afterWrite?.()
+      return true
+    })
   }
 
   private writeKnowledgeDelta(delta: KnowledgeDelta, opts: KnowledgeCommitOptions): boolean {

@@ -1,3 +1,5 @@
+import {localCapture,localTools} from './everywhere/local.ts'
+import type {CaptureInbox} from './captureInbox.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -38,7 +40,7 @@ export function memoryOriginAllowed(req: IncomingMessage): boolean {
   try { const url = new URL(origin); return ['http:', 'https:'].includes(url.protocol) && url.host.toLowerCase() === req.headers.host.toLowerCase() } catch { return false }
 }
 
-export function createMemoryHttp(db: WorldDb, worldId: string, now: () => number = Date.now, options: { bus?: ChangeBus; directory?: string } = {}) {
+export function createMemoryHttp(db: WorldDb, worldId: string, now: () => number = Date.now, options: { inbox?: () => CaptureInbox | undefined; bus?: ChangeBus; directory?: string } = {}) {
   const reader = createMemoryReader(db)
   const editor = createAssistantEditor(db, { bus: options.bus, now })
   const crmAssistant = createCrmAssistant(db, now)
@@ -83,6 +85,10 @@ export function createMemoryHttp(db: WorldDb, worldId: string, now: () => number
     async operation(req: IncomingMessage, res: ServerResponse, client: MemoryClient, operation: string) {
       if (!memoryOriginAllowed(req)) return sendMemoryJson(res, 403, { error: 'Origin is not permitted.' })
       if (req.method !== 'POST') return sendMemoryJson(res, 405, { error: 'Use POST for a memory operation.' })
+      if (localTools.some(t=>t.name===operation) && client.allowInbox && worldId==='local') {
+        const input=await readMemoryBody(req,96*1024*1024)
+        return sendMemoryJson(res,200,localCapture(options.inbox?.(),reauthorize(req,client),operation,input))
+      }
       const writingOperation = assistantTools.some((tool) => tool.name === operation), crmOperation = crmAssistantTools.some(tool => tool.name === operation)
       if (!Object.values(memoryToolNames).includes(operation as MemoryOperation) && !writingOperation && !crmOperation) return sendMemoryJson(res, 404, { error: 'Unknown memory operation.' })
       const input = await readMemoryBody(req), active = reauthorize(req, client), result = crmOperation ? crmAssistant.operation(operation, input, active) : writingOperation ? editor.operation(operation as AssistantOperation, input, active) : reader(operation as MemoryOperation, input, active)
@@ -92,8 +98,12 @@ export function createMemoryHttp(db: WorldDb, worldId: string, now: () => number
       if (!memoryOriginAllowed(req)) return sendMemoryJson(res, 403, { error: 'Origin is not permitted.' })
       if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return sendMemoryJson(res, 405, { error: 'This stateless server does not offer an SSE stream.' }) }
       const server = new Server({ name: 'worldview-memory', version: '1.0.0' }, { capabilities: { tools: {} } })
-      server.setRequestHandler(ListToolsRequestSchema, async () => { const active = reauthorize(req, client); return { tools: [...tools, ...(canEdit(active) && worldId === 'local' ? assistantTools : []), ...(canUseCrm(active) && worldId === 'local' ? crmAssistantTools : [])] } })
+      server.setRequestHandler(ListToolsRequestSchema, async () => { const active = reauthorize(req, client); return { tools: [...tools, ...(active.allowInbox && worldId==='local' ? localTools : []), ...(canEdit(active) && worldId === 'local' ? assistantTools : []), ...(canUseCrm(active) && worldId === 'local' ? crmAssistantTools : [])] } })
       server.setRequestHandler(CallToolRequestSchema, async (request) => {
+        if (localTools.some(t=>t.name===request.params.name)) {
+          const result=localCapture(options.inbox?.(),reauthorize(req,client),request.params.name,request.params.arguments??{})
+          return {content:[{type:'text' as const,text:JSON.stringify(result)}],structuredContent:result}
+        }
         const operation = memoryToolNames[request.params.name as keyof typeof memoryToolNames], writingOperation = assistantTools.some((tool) => tool.name === request.params.name), crmOperation = crmAssistantTools.some(tool => tool.name === request.params.name)
         if (!operation && !writingOperation && !crmOperation) throw new Error('Unknown memory tool.')
         const active = reauthorize(req, client), result = crmOperation ? crmAssistant.operation(request.params.name, request.params.arguments, active) : writingOperation ? editor.operation(request.params.name as AssistantOperation, request.params.arguments, active) : reader(operation!, request.params.arguments, active)
@@ -102,7 +112,7 @@ export function createMemoryHttp(db: WorldDb, worldId: string, now: () => number
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
       res.once('close', () => { void transport.close(); void server.close() })
       await server.connect(transport)
-      const body = await readMemoryBody(req); reauthorize(req, client); await transport.handleRequest(req, res, body)
+      const body = await readMemoryBody(req,client.allowInbox?96*1024*1024:undefined); reauthorize(req, client); await transport.handleRequest(req, res, body)
     },
   }
 }

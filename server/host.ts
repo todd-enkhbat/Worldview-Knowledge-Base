@@ -1,3 +1,6 @@
+import {macBridge} from './everywhere/sync.ts'
+import {macMailbox} from './everywhere/mailbox.ts'
+import { CaptureInbox } from './captureInbox.ts'
 import { handleSubstack } from './connections/substack.ts'
 import { ApplicationDiscovery } from './applicationDiscovery.ts'
 import { studyHttp } from './studyHttp.ts'
@@ -12,7 +15,7 @@ import { FolderCapture, handleFolderRequest } from './folderCapture.ts'
 import { authenticateMemoryClient, memoryTokenWorld } from './memoryAccess.ts'
 import { createCrmHttp } from './crmHttp.ts'
 import { CrmConnections, handleCrmConnectionsRequest } from './crmConnections.ts'
-import { createMemoryHttp, memoryOriginAllowed, sendMemoryJson } from './memoryHttp.ts'
+import { createMemoryHttp, memoryOriginAllowed, sendMemoryJson, readMemoryBody } from './memoryHttp.ts'
 import { createQmdHttp } from './qmdHttp.ts'
 import { TelegramCapture, handleTelegramRequest, type TelegramOptions } from './telegramCapture.ts'
 import { transcribeLocalMedia, closeLocalTranscription } from './localTranscription.ts'
@@ -51,6 +54,7 @@ export interface HostOptions {
   chat?: (body: unknown, res: ServerResponse) => Promise<void>
   ai?: Pick<AiRuntime, 'status' | 'probe'>
   now?: () => number
+  captureEnv?: NodeJS.ProcessEnv
   telegram?: Pick<TelegramOptions, 'token' | 'allowedUserIds' | 'allowedChatIds' | 'autoPoll' | 'fetch'>
 }
 
@@ -128,7 +132,7 @@ export function createHost(opts: HostOptions): Host {
       const bus = new ChangeBus()
       const crmConnections = new CrmConnections({ db, blobDir: join(dir, 'blobs'), stageBatch: (batch) => db.crm.stageBatch(batch) })
       const crm = createCrmHttp(db, { calendar: crmConnections, store: db.crm, bus, now: opts.now, worldId: key, workspaceDirectory: dir, blobDir: join(dir, 'blobs') })
-      w = { db, bus, crm, discovery:new ApplicationDiscovery(), notebooks: new NotebookConnection(dir), crmConnections, drive: new GoogleDriveConnection({ db, blobDir: join(dir, 'blobs'), bus, now: opts.now }), articles: new ArticleCapture({ db, calendar: crmConnections, blobDir: join(dir, 'blobs'), bus, now: opts.now, saveContactPhoto: input => crm.photos!.saveCapturedProfile(input), saveFolkPhotos: input => crm.photos!.saveFolkPhotos(input), quickAddProfile: crm.quickAdd, saveProfileData: input => crm.capture!.stage(input, { authorize: input.current, captureMethod: 'browser-extension' }) }), handler: createApiHandler({ db, blobDir: join(dir, 'blobs'), refine: opts.refine, chat: opts.chat, bus, now: opts.now }), memory: createMemoryHttp(db, key, opts.now, { bus, directory: dir }), qmd: createQmdHttp({ db, directory: join(dir, 'qmd') }), telegram: new TelegramCapture({ db, blobDir: join(dir, 'blobs'), bus, now: opts.now, ...(key === 'local' ? opts.telegram : {}), transcribe: transcribeLocalMedia }) }
+      w = { db, bus, crm, discovery:new ApplicationDiscovery(), notebooks: new NotebookConnection(dir), crmConnections, drive: new GoogleDriveConnection({ db, blobDir: join(dir, 'blobs'), bus, now: opts.now }), articles: new ArticleCapture({ db, calendar: crmConnections, blobDir: join(dir, 'blobs'), bus, now: opts.now, saveContactPhoto: input => crm.photos!.saveCapturedProfile(input), saveFolkPhotos: input => crm.photos!.saveFolkPhotos(input), quickAddProfile: crm.quickAdd, saveProfileData: input => crm.capture!.stage(input, { authorize: input.current, captureMethod: 'browser-extension' }) }), handler: createApiHandler({ db, blobDir: join(dir, 'blobs'), refine: opts.refine, chat: opts.chat, bus, now: opts.now }), memory: createMemoryHttp(db, key, opts.now, { bus, directory: dir, inbox: () => inbox }), qmd: createQmdHttp({ db, directory: join(dir, 'qmd') }), telegram: new TelegramCapture({ db, blobDir: join(dir, 'blobs'), bus, now: opts.now, ...(key === 'local' ? opts.telegram : {}), transcribe: transcribeLocalMedia }) }
       worlds.set(key, w)
     }
     return w
@@ -137,10 +141,19 @@ export function createHost(opts: HostOptions): Host {
 
   // Persisted, explicitly registered folders resume with the local service even before
   // a browser opens. Hosted accounts never construct a filesystem capture service.
+  let remote: ReturnType<typeof macBridge>
+  let mailbox: ReturnType<typeof macMailbox>
+  let inbox: CaptureInbox | undefined
   let capture: FolderCapture | null = null
   let captureError: string | null = null
   if (!accounts) {
-    try { const local = worldFor(null); capture = new FolderCapture({ dataDir, db: local.db, bus: local.bus }) }
+    try {
+      const local = worldFor(null)
+      inbox = new CaptureInbox(local.db,join(dataDir,'blobs'),local.bus,opts.captureEnv)
+      inbox.start()
+      try { mailbox=macMailbox(inbox,local.drive,dataDir) } catch { console.warn('Check the Worldview private inbox configuration.') }
+      try { remote=macBridge(inbox,dataDir,opts.captureEnv) } catch { console.warn('Worldview Everywhere disabled. Check the relay URL and key.') }
+      capture = new FolderCapture({ dataDir, db: local.db, bus: local.bus }) }
     catch (error) { captureError = error instanceof Error ? error.message : String(error) }
   }
 
@@ -196,6 +209,19 @@ export function createHost(opts: HostOptions): Host {
         return handleArticleCaptureRequest(worldFor(null).articles, req, res)
       }
       if (seg[0] === 'models' && await handleWhisperModelRequest(req, res)) return
+      if (seg[0] === 'capture' && seg[1] === 'inbox') {
+        if (accounts || !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? '') || !memoryOriginAllowed(req) || !req.headers['x-wv-client']) return sendMemoryJson(res,403,{error:'Open the local Mac workspace to use Inbox.'})
+        if (!inbox) return sendMemoryJson(res,503,{error:'Inbox unavailable.'})
+        try {
+          if(seg[2]==='everywhere'){
+            if(method==='POST')await Promise.all([remote?.tick(),mailbox?.tick(true)])
+            return sendMemoryJson(res,200,{...(remote?.status()??{enabled:false}),mailbox:mailbox?.status()})
+          }
+          if (method === 'POST') await inbox.command(await readMemoryBody(req,96*1024*1024))
+          else if (method !== 'GET') return sendMemoryJson(res,405,{error:'Unsupported method.'})
+          return sendMemoryJson(res,200,inbox.view())
+        } catch (e) { return sendMemoryJson(res,409,{error:e instanceof Error ? e.message.slice(0,450) : 'Could not save capture.'}) }
+      }
       if (seg[0] === 'capture' && seg[1] !== 'telegram') {
         if (accounts) return sendJson(res, 403, { available: false, error: 'Local folder capture is disabled on account-hosted servers.' })
         if (seg[1] !== 'folders') return sendJson(res, 404, { available: false, error: 'Unknown capture route.' })
@@ -274,10 +300,13 @@ export function createHost(opts: HostOptions): Host {
     readerFrameAncestor,
     accounts,
     close() {
+      mailbox?.close()
+      remote?.close()
       capture?.close()
       for (const w of worlds.values()) {
         w.crm.companyJobs?.close()
         w.qmd.close()
+        inbox?.close()
         w.telegram.close()
         w.bus.close()
         w.db.close()

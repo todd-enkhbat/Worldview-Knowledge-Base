@@ -1,3 +1,5 @@
+import { INBOX_KEY, type Inbox } from '../capture/inbox.ts'
+
 import { cleanPdfFilename, detectPdfBibliography, placeholderPdfTitle } from './pdfBibliography.ts'
 import { create } from 'zustand'
 import { Immer, current, freeze, isDraft, type Draft } from 'immer'
@@ -714,6 +716,16 @@ export function syncKnowledgeNodes(nodes: readonly NodeRecord[]): Promise<void> 
       const ids = new Set(purged.map((s) => s.id))
       const nodeIds = new Set(purged.map((s) => s.nodeId!))
       for (const version of snapshot.versions) if (ids.has(version.sourceId)) purgeBlobs.add(version.originalBlobId)
+      const inbox = await getStore().getKv<Inbox>(INBOX_KEY)
+      if (inbox?.entries.some(entry => entry.sourceId && ids.has(entry.sourceId))) {
+        const entries = inbox.entries.filter(entry => {
+          if (!entry.sourceId || !ids.has(entry.sourceId)) return true
+          for (const file of entry.files) purgeBlobs.add(file.blobId)
+          return false
+        })
+        for (const entry of entries) for (const file of entry.files) purgeBlobs.delete(file.blobId)
+        purgeState.push({ key: INBOX_KEY, expectedRevision: inbox.revision, value: { ...inbox, revision: inbox.revision + 1, entries } })
+      }
       const voice = await getStore().getKv<VoiceSnapshot>('voiceInbox.v1')
       if (voice?.entries.some((entry) => entry.sourceId && ids.has(entry.sourceId) || purgeBlobs.has(entry.blobId))) {
         const entries = voice.entries.filter((entry) => { const remove = !!entry.sourceId && ids.has(entry.sourceId) || purgeBlobs.has(entry.blobId); if (remove) purgeBlobs.add(entry.blobId); return !remove })

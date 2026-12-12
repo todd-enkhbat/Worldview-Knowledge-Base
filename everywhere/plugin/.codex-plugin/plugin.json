@@ -1,0 +1,22 @@
+{
+  "name": "worldview",
+  "version": "1.0.2",
+  "description": "Capture notes for review and search your personal Worldview with evidence through a connected Worldview server or the private Google Drive handoff.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Worldview",
+    "shortDescription": "Capture and recall notes",
+    "category": "Productivity",
+    "brandColor": "#174C3E",
+    "defaultPrompt": [
+      "Save this as a private Worldview draft.",
+      "What did I last discuss with this person?",
+      "Find connections to this project in Worldview."
+    ],
+    "longDescription": "Turn a thought, photo or voice memo into a draft for review. Find sources, projects and contacts through a paired Worldview connection. Can also prepare a draft in chat before setup.",
+    "developerName": "Worldview",
+    "logo": "./assets/worldview.svg",
+    "composerIcon": "./assets/worldview.svg"
+  },
+  "apps": "./.app.json"
+}

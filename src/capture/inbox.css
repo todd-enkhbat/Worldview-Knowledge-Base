@@ -1,0 +1,164 @@
+.ci {
+  max-width: 740px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+  padding-bottom: 4rem;
+}
+.ci fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.ci .ci-shell,
+.ci-editor,
+.ci-composer,
+.ci-editor > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.ci .ci-shell {
+  gap: 22px;
+}
+.ci .ci-composer {
+  border: 1px solid var(--kb-line);
+  background: var(--kb-panel);
+  border-radius: 12px;
+  padding: 18px;
+  gap: 12px;
+}
+.ci :is(input:not([type]), textarea) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  resize: vertical;
+  font: 400 16px/1.55 var(--font-sans);
+  color: var(--kb-text);
+  border: 1px solid var(--kb-line);
+  background: var(--kb-panel);
+  border-radius: 7px;
+  padding: 12px;
+}
+.ci .ci-composer textarea,
+.ci .ci-composer input:not([type]) {
+  padding: 4px;
+  border: none;
+}
+.ci .ci-composer input:not([type]) {
+  font-size: 14px;
+  padding-block: 10px;
+  border-top: 1px solid var(--kb-line);
+  border-radius: 0;
+}
+.ci :is(input, textarea)::placeholder {
+  color: var(--kb-muted);
+  opacity: 1;
+}
+.ci .ci-actions,
+.ci-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ci .ci-row {
+  background: none;
+  border: none;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font-size: 16px;
+  border-bottom: 1px solid var(--kb-line);
+  padding: 14px 5px;
+}
+.ci-row:hover {
+  background: var(--kb-hover);
+}
+.ci-row span {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.ci .ci-meta,
+.ci small {
+  display: block;
+  color: var(--kb-muted);
+  font-size: 13px;
+}
+.ci .ci-editor > label {
+  gap: 6px;
+  font-size: 14px;
+}
+.ci .ci-option {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.ci .ci-remember {
+  padding: 0 0 14px 30px;
+  font-size: 14px;
+}
+.ci input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--kb-cyan);
+}
+.ci legend {
+  font-size: 17px;
+  font-weight: 550;
+}
+.ci :is(details, .ci-editor fieldset) {
+  border-top: 1px solid var(--kb-line);
+  padding: 14px 0;
+  font-size: 14px;
+}
+.ci summary {
+  cursor: pointer;
+  padding: 5px 0;
+}
+.ci summary svg {
+  display: inline;
+  vertical-align: middle;
+}
+.ci details p {
+  margin: 10px 0;
+}
+.ci .ci-raw {
+  white-space: pre-wrap;
+}
+.ci :is(img, audio) {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 12px 0;
+}
+.ci a:not(.knowledge-button) {
+  text-decoration: underline;
+  color: var(--kb-cyan);
+}
+.ci [role='alert'] {
+  color: var(--kb-danger);
+  padding: 10px 0;
+}
+.ci .knowledge-button {
+  min-height: 44px;
+  white-space: normal;
+}
+.ci .ci-editor .ci-actions {
+  justify-content: start;
+  padding: 12px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ci button {
+    transition:
+      background-color 140ms ease-out,
+      transform 120ms ease-out;
+  }
+  .ci button:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+}

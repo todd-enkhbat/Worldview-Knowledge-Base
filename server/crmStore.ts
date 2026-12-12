@@ -331,8 +331,16 @@ export class SqliteCrmStore {
     return value
   }
   command(input: CrmCommand, actor = 'local'): CrmCommandResult {
+    const result = this.world.tx(() => this.commandInTransaction(input, actor))
+    if (!result.replayed) this.options.bus?.publish({ v: 1, from: 'crm-service', change: { type: 'kv', keys: ['crm.v1'] } })
+    return result
+  }
+
+  /** The enclosing capture transaction publishes changes only after commit. */
+  commandInTransaction(input: CrmCommand, actor: string): CrmCommandResult {
+    if (!this.world.db.isTransaction) throw new Error('A CRM transaction is required.')
     check(typeof input.requestId === 'string' && input.requestId.length > 0 && input.requestId.length <= 200 && typeof input.operation === 'string', 'Provide a unique bounded CRM request identity.')
-    const fingerprint = hash(input), generation = this.world.getReplacementGeneration(), result = this.world.tx(() => {
+    const fingerprint = hash(input), generation = this.world.getReplacementGeneration()
       check(!this.world.getKv('importInProgress') && this.world.getSettings()?.firstRunComplete && generation === this.world.getReplacementGeneration(), 'Finish workspace setup or restore recovery before editing contacts.', 409)
       const receipt = this.world.db.prepare('SELECT fingerprint,body FROM crm_command_receipts WHERE id=?').get(input.requestId) as SqlRow | undefined
       if (receipt) { check(receipt.fingerprint === fingerprint, 'This CRM request identity was already used for different data.', 409); return { ...(JSON.parse(String(receipt.body)) as CrmCommandResult), replayed: true } }
@@ -554,8 +562,7 @@ export class SqliteCrmStore {
         const revision = this.revision() + 1; this.world.db.prepare("INSERT OR REPLACE INTO crm_state VALUES('head',?)").run(JSON.stringify({ schemaVersion: 1, revision }))
       }
       const receiptBody: CrmCommandResult = { ok: true, operation: input.operation, revision: this.revision(), ...output }; check(Buffer.byteLength(JSON.stringify(receiptBody)) <= 16 * 1024 * 1024, 'This CRM command result is too large. Use a smaller batch.'); this.world.db.prepare('INSERT INTO crm_command_receipts VALUES(?,?,?,?)').run(input.requestId, fingerprint, this.revision(), JSON.stringify(receiptBody)); return receiptBody
-    })
-    if (!result.replayed) this.options.bus?.publish({ v: 1, from: 'crm-service', change: { type: 'kv', keys: ['crm.v1'] } }); return result
+
   }
   private *linkedCompanyRows(ids: Set<string>) {
     const matches = (id: unknown) => typeof id === 'string' && ids.has(id)

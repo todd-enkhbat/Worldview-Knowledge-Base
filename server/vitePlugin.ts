@@ -28,6 +28,7 @@ export function hyperspaceEngine(opts: EnginePluginOptions = {}): Plugin {
     host ??= createHost({
       dataDir: resolve(root, opts.dataDir ?? 'data'),
       accounts: opts.accounts,
+      captureEnv: env,
       ai,
       refine: ai.refine,
       chat: ai.chat,

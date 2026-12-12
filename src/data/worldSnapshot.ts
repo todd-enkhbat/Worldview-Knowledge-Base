@@ -1,3 +1,4 @@
+import { INBOX_KEY, inboxSchema } from '../capture/inbox.ts'
 import { decodeReading } from '../reading/model.ts'
 import { decodeStudy, STUDY_KEY } from '../study/model.ts'
 import { decodeTodos, TODO_KEY } from './todos.ts'
@@ -8,7 +9,7 @@ import { crmAssetReferences } from '../crm/model.ts'
 import type { WorldSnapshot, WorldStore } from './WorldStore.ts'
 
 /** Device handles, credentials and recovery markers never enter a portable snapshot. */
-export const PORTABLE_WORLD_KEYS: readonly string[] = ['chat.v1', 'overlay.landauerPaid', 'ai.usage', 'knowledge.v1', 'knowledge.receipts.v1', 'workspace.v1', 'collections.v1', 'artifacts.v1', 'voiceInbox.v1', 'reading.v1', 'quotes.v1', 'writing.v1', 'writing.substack.v1', 'writingHistory.v1', 'bookshelves.v1', 'assistantEdits.v1', 'crm.v1', 'places.v1', 'places.calendar.v1', STUDY_KEY, TODO_KEY]
+export const PORTABLE_WORLD_KEYS: readonly string[] = ['chat.v1', 'overlay.landauerPaid', 'ai.usage', 'knowledge.v1', 'knowledge.receipts.v1', 'workspace.v1', 'collections.v1', 'artifacts.v1', 'voiceInbox.v1', INBOX_KEY, 'reading.v1', 'quotes.v1', 'writing.v1', 'writing.substack.v1', 'writingHistory.v1', 'bookshelves.v1', 'assistantEdits.v1', 'crm.v1', 'places.v1', 'places.calendar.v1', STUDY_KEY, TODO_KEY]
 
 export async function readWorldSnapshot(store: WorldStore, keys: readonly string[] = PORTABLE_WORLD_KEYS): Promise<WorldSnapshot> {
   if (keys.some((key) => !PORTABLE_WORLD_KEYS.includes(key))) throw new Error('Only portable world state can be included in a backup snapshot.')
@@ -97,10 +98,11 @@ export function writingOriginalReferences(kv: Record<string, unknown>): Set<stri
 }
 
 export function voiceOriginalReferences(kv: Record<string, unknown>): { id: string; bytes: number; hash: string }[] {
+  const files = kv[INBOX_KEY] === undefined ? [] : inboxSchema.parse(kv[INBOX_KEY]).entries.flatMap(item => item.files.map(file => ({ id: file.blobId, bytes: file.bytes, hash: file.hash })))
   const inbox = kv['voiceInbox.v1'] as { schemaVersion?: number; entries?: { blobId?: string; bytes?: number; hash?: string }[] } | undefined
-  if (!inbox || inbox.schemaVersion !== 1) return []
+  if (!inbox || inbox.schemaVersion !== 1) return files
   if (!Array.isArray(inbox.entries) || inbox.entries.some((entry) => !entry || typeof entry.hash !== 'string' || !/^[a-f0-9]{64}$/.test(entry.hash) || entry.blobId !== `voice-${entry.hash}` || !Number.isSafeInteger(entry.bytes) || entry.bytes! < 0)) throw new Error('The voice inbox contains invalid original references.')
-  return inbox.entries.map((entry) => ({ id: entry.blobId!, bytes: entry.bytes!, hash: entry.hash! }))
+  return files.concat(inbox.entries.map((entry) => ({ id: entry.blobId!, bytes: entry.bytes!, hash: entry.hash! })))
 }
 
 /** Assistant proposals also retain the exact cover shown during review. */

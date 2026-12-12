@@ -2,6 +2,8 @@ import Foundation
 import Vision
 import AppKit
 import PDFKit
+import CoreImage
+import ImageIO
 
 func recognize(_ image: NSImage) throws -> String {
     guard let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -69,10 +71,50 @@ func readPDF(_ url: URL) throws -> String {
     return pages.joined(separator: "\u{000C}") + "\u{000C}"
 }
 
+// Apply camera orientation before finding the page. Keep the original file untouched.
+func readPhoto(_ url: URL) throws -> String {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let photo = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 3200
+          ] as CFDictionary) else { throw CocoaError(.fileReadCorruptFile) }
+    var image = photo
+    let page = VNDetectRectanglesRequest()
+    page.maximumObservations = 1
+    page.minimumSize = 0.55
+    try VNImageRequestHandler(cgImage: photo).perform([page])
+    if let box = page.results?.first {
+        func point(_ p: CGPoint) -> CIVector {
+            CIVector(cgPoint: VNImagePointForNormalizedPoint(p, photo.width, photo.height))
+        }
+        let rectified = CIImage(cgImage: photo).applyingFilter("CIPerspectiveCorrection", parameters: [
+            "inputTopLeft": point(box.topLeft), "inputTopRight": point(box.topRight),
+            "inputBottomLeft": point(box.bottomLeft), "inputBottomRight": point(box.bottomRight)
+        ])
+        image = CIContext().createCGImage(rectified, from: rectified.extent) ?? photo
+    }
+    var best = "", score: Float = 0
+    for orientation in [CGImagePropertyOrientation.up, .right, .left, .down] {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
+        let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first }
+        let quality = lines.reduce(Float(0)) { $0 + Float($1.string.count) * $1.confidence }
+        if quality > score {
+            score = quality
+            best = lines.map { $0.string }.joined(separator: "\n")
+        }
+    }
+    return best
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 do {
     if args == ["--screen-lines"] {
         FileHandle.standardOutput.write(try readScreen())
+    } else if args.count == 2, args[0] == "--photo" {
+        print(try readPhoto(URL(fileURLWithPath: args[1])))
     } else if args.count == 2, args[0] == "--pdf" {
         let text = try readPDF(URL(fileURLWithPath: args[1]))
         FileHandle.standardOutput.write(Data(text.utf8))

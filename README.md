@@ -1,5 +1,9 @@
 # Worldview Knowledge Base
 
+[Worldview Everywhere](docs/WORLDVIEW-EVERYWHERE.md) connects supported agents to the approval Inbox. Use the private relay for iPhone capture and search while your Mac sleeps. Remote access is off by default.
+
+[Worldview Capture](docs/WORLDVIEW-CAPTURE.md) adds an approval inbox to the local workspace and a private iPhone companion with a Share Sheet extension. The iPhone project requires Xcode, signing and iCloud setup.
+
 The researched second-brain integration adds maintained knowledge pages, incremental corpus storage, scoped MCP memory, durable voice capture and portable vault output. See [integration and validation](docs/SECOND-BRAIN-INTEGRATION.md), [agent setup](docs/MEMORY-INTEGRATION.md), and [capture/export usage](docs/CAPTURE-PORTABILITY.md). The spatial world remains available through **Explore in 3D**. The [local workspace UX update](docs/LOCAL-WORKSPACE-UX.md) adds persistent navigation, quick commands, retained drafts, both themes and responsive controls.
 
 A personal knowledge workspace with retained sources, evidence-backed retrieval, and an explorable 3D world. XYZ represents space; the timeline represents history.

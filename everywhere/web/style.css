@@ -1,0 +1,396 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: light dark;
+  --page: #f8f7f2;
+  --ink: #212e29;
+  --soft: #596963;
+  --green: #174c3e;
+  --on: #fff;
+  --paper: #fffefa;
+  --line: #d9ded6;
+  --tint: #e6eee7;
+  --error: #933523;
+  --focus: #99631f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #141c19;
+    --ink: #f3f3e8;
+    --soft: #b5c6bf;
+    --green: #b9e3c9;
+    --on: #11281f;
+    --paper: #1e2924;
+    --line: #394c42;
+    --tint: #2a4237;
+    --error: #ffb7ae;
+    --focus: #f2ac56;
+  }
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font:
+    16px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+[hidden] {
+  display: none !important;
+}
+header,
+nav,
+.brand,
+.line,
+.toolbar,
+button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.line,
+header {
+  justify-content: space-between;
+}
+header {
+  max-width: 1140px;
+  margin: auto;
+  padding: 22px 5%;
+  border-bottom: 1px solid var(--line);
+}
+a {
+  color: var(--green);
+  text-underline-offset: 4px;
+}
+header a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.92rem;
+  color: var(--soft);
+  text-decoration: none;
+  font-weight: 550;
+}
+.brand {
+  font:
+    1.6rem Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+nav {
+  gap: 24px;
+}
+nav a[aria-current],
+header a:hover {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 7px;
+}
+main {
+  width: min(720px, 90%);
+  margin: clamp(28px, 6vh, 80px) auto;
+  padding-bottom: calc(60px + env(safe-area-inset-bottom));
+}
+section {
+  margin: 0 0 32px;
+}
+#unlock {
+  max-width: 420px;
+  margin: 14vh auto;
+}
+h1,
+h2 {
+  font:
+    normal clamp(2rem, 5vw, 3rem) / 1.12 Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  margin: 0 0 22px;
+}
+h2 {
+  font-size: 1.65rem;
+  margin: 22px 0 12px;
+}
+.line h1,
+.line h2 {
+  margin: 8px 0;
+}
+p {
+  color: var(--soft);
+}
+.small,
+small,
+.eyebrow {
+  font-size: 0.85rem;
+  color: var(--soft);
+}
+.eyebrow {
+  letter-spacing: 0.1em;
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.74rem;
+  color: var(--green);
+  margin-bottom: 12px;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  border-radius: 10px;
+}
+button,
+summary,
+a {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button,
+summary {
+  min-height: 44px;
+  font-weight: 550;
+  font-size: 0.94rem;
+}
+button {
+  justify-content: center;
+  background: var(--green);
+  color: var(--on);
+  border: none;
+  padding: 10px 18px;
+  flex-shrink: 0;
+  gap: 7px;
+}
+button.light {
+  background: transparent;
+  color: var(--green);
+  padding: 8px 10px;
+}
+svg {
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+button:active {
+  transform: scale(0.98);
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+input:not([type='checkbox']),
+textarea {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: 12px;
+}
+textarea {
+  resize: vertical;
+  display: block;
+}
+#compose textarea {
+  font:
+    1.26rem/1.5 Georgia,
+    serif;
+}
+#compose textarea,
+#compose input {
+  border: 0;
+  padding: 8px;
+}
+#compose input {
+  margin: 8px 0;
+}
+::placeholder {
+  opacity: 1;
+  color: var(--soft);
+}
+input[type='checkbox'] {
+  accent-color: var(--green);
+  width: 19px;
+  height: 19px;
+  vertical-align: middle;
+}
+label {
+  display: block;
+  font-weight: 550;
+  margin: 12px 0;
+}
+label input,
+label textarea {
+  margin: 5px 0;
+}
+label small {
+  display: block;
+  margin-left: 30px;
+  font-weight: 400;
+}
+fieldset,
+details,
+.paper {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+details {
+  padding: 12px 16px;
+}
+summary {
+  padding: 10px 0;
+}
+.paper {
+  box-shadow: 0 6px 24px #243e2810;
+}
+.toolbar {
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+#submit {
+  margin-left: auto;
+}
+.row {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  padding: 16px 4px;
+  font-weight: 500;
+  gap: 14px;
+}
+.row > span:first-child {
+  min-width: 0;
+}
+.row small {
+  display: block;
+  font-weight: 400;
+}
+.row strong {
+  display: block;
+  font-size: 1.04rem;
+}
+.row .arrow {
+  font-size: 1.4rem;
+  color: var(--soft);
+}
+#notice,
+.callout {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--green);
+}
+#notice.error,
+.error,
+#record.active {
+  color: var(--error);
+}
+#notice {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  box-shadow: 0 3px 8px #152e2112;
+}
+.pre {
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+img.original,
+audio {
+  max-width: 100%;
+  display: block;
+  margin: 10px auto;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+@media (hover: hover) {
+  button:hover {
+    filter: brightness(1.1);
+  }
+  button.light:hover,
+  .row:hover {
+    background: var(--tint);
+    filter: none;
+  }
+}
+@media (max-width: 680px) {
+  header {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 12px 5% 4px;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .paper {
+    padding: 12px;
+  }
+  #submit {
+    width: 100%;
+    margin: 4px 0 0;
+  }
+  .toolbar {
+    justify-content: space-around;
+    gap: 2px;
+  }
+  .toolbar .light {
+    padding: 6px 3px;
+    font-size: 0.88rem;
+  }
+  fieldset {
+    padding: 12px;
+  }
+  .line {
+    gap: 6px;
+  }
+  .actions button {
+    flex: 1;
+  }
+  #unlock {
+    margin-top: 8vh;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition:
+      background-color 0.15s,
+      transform 0.12s;
+  }
+  section {
+    animation: appear 0.16s ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0.3;
+      transform: translateY(3px);
+    }
+  }
+}

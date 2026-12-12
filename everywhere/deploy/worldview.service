@@ -1,0 +1,29 @@
+[Unit]
+Description=Worldview private relay
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=worldview
+StateDirectoryMode=0700
+WorkingDirectory=/opt/worldview
+EnvironmentFile=/etc/worldview/relay.env
+Environment=WORLDVIEW_RELAY_DIR=/var/lib/worldview
+ExecStart=/usr/bin/node server/everywhere/main.ts
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

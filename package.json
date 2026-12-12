@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev": "vite",
+    "everywhere": "node server/everywhere/main.ts",
+    "everywhere:package": "node scripts/worldview-plugin.ts && node scripts/worldview-relay.ts",
     "dev:preview": "HYPERSPACE_DATA_DIR=data/live-preview vite --host 127.0.0.1 --port 5174 --strictPort",
     "build": "node scripts/desktop/build-reader-todos.mjs && vite build",
     "serve": "vite build && vite preview",
@@ -49,6 +51,7 @@
     "fflate": "0.8.3",
     "idb": "8.0.4",
     "immer": "11.2.10",
+    "jose": "6.2.18",
     "leaflet": "1.9.4",
     "maath": "0.10.8",
     "openai": "7.62.0",

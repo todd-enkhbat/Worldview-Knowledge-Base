@@ -9,3 +9,9 @@
 .assistant-book-comparison th { font-weight:500; }.assistant-book-comparison thead th { color:var(--kb-muted); font-size:11px; }.assistant-book-comparison th:first-child { width:25%; }
 .assistant-book-comparison img { max-width:100%; width:90px; max-height:140px; object-fit:contain; }
 @media(max-width:600px) { .assistant-book-comparison table,.assistant-book-comparison tbody { display:block; }.assistant-book-comparison thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }.assistant-book-comparison tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); border-bottom:1px solid var(--kb-line); padding:12px 0; }.assistant-book-comparison th:first-child { grid-column:1/-1; width:auto; padding:0 0 8px; border:0; }.assistant-book-comparison td { padding:4px 10px 0 0; border:0; }.assistant-book-comparison td::before { content:attr(data-label); display:block; margin-bottom:5px; font-size:10px; color:var(--kb-muted); } }
+
+.knowledge-workbench .everywhere-status { margin-block: 24px }
+.knowledge-workbench .everywhere-status > div { flex-flow: row wrap; align-items: center; gap: 8px }
+.knowledge-workbench .everywhere-status > div a, .knowledge-workbench .everywhere-status > div button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 13px; color: var(--kb-text) }
+.knowledge-workbench .everywhere-status > div a { text-decoration: underline; text-underline-offset: 3px }
+.knowledge-workbench .everywhere-status > div button { border-radius: 8px; border: 1px solid var(--kb-line); padding: 0 12px }

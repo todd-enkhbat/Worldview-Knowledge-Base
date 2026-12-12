@@ -1,4 +1,5 @@
 import {docTarget,extractApplicationTab} from './applicationDoc.ts'
+import { privateInbox } from './driveInbox.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -86,6 +87,18 @@ export class GoogleDriveConnection {
     check(typeof token.access_token === 'string' && token.access_token.length <= 10000, 'Google did not issue a usable access token.', 502)
     if (typeof token.scope === 'string') check(token.scope.split(/\s+/).every((scope) => scope === GOOGLE_DRIVE_SCOPE), 'Google returned broader permissions than this bridge requested. Reconnect using a dedicated client.', 403)
     const next = { ...state, tokens: { access: token.access_token as string, refresh: state.tokens!.refresh, expiresAt: this.now() + Math.max(60, Math.min(86400, Number(token.expires_in) || 3600)) * 1000 } }; await this.persist(next); current(); return next.tokens.access
+  }
+  /** Match the selected-files account without exporting credentials to a relay or browser. */
+  async mailboxAccountHash() {
+    const current=this.scope()
+    const info=await (await this.provider('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')).json() as {user?:{emailAddress?:string}}
+    current()
+    if(!info.user?.emailAddress)throw new DriveError('The connected account could not be verified.')
+    return sha(info.user.emailAddress.trim().toLowerCase())
+  }
+  privateInbox(accountHash:string) {
+    const current=this.scope()
+    return privateInbox((url,init)=>this.provider(url,init,true,current),current,accountHash)
   }
   async applicationTab(link:string,account:string) {
     const current=this.scope(), target=docTarget(link)
