@@ -40,15 +40,25 @@ export interface ReadingSavedView {
   id: string; name: string; query: string; filter: string; folderId: string | null; topic: string
   view: 'grid' | 'list'; sort: 'modified' | 'opened' | 'title' | 'manual'; createdAt: number
 }
-export interface NoteMention { start:number; end:number; name:string; targetId?:string }
+export interface NoteMention { start:number; end:number; name:string; targetId?:string; crmId?:string }
 export interface ProfileAttachment { assetId:string; name:string; mime:string; bytes:number }
-export interface ReadingTopic { previousIds?:string[]; wikidataId?:string; publicDescription?:string; profileNotes?: {id:string; body:string; attachments?: ProfileAttachment[]; mentions?: NoteMention[]}[]; connections?: {id:string; targetId:string; body:string}[]; portrait?: string; portraitSource?: string; skipPortraitLookup?: boolean; thinker?: true; id: string; name: string; createdAt: number; aliases?: string[]; updatedAt?: number }
+export const eras = ['Ancient', 'Medieval', 'Early modern', 'Modern', 'Contemporary'] as const
+export type ProfileEra = typeof eras[number]
+export type ProfileFacts = {
+  /** null explicitly declines automatic pairing. */
+  crmId?: string | null
+  role?: string
+  era?: ProfileEra | 'Unknown'
+  life?: 'Living' | 'Deceased' | 'Unknown'
+}
+export interface ReadingTopic { profile?: ProfileFacts; previousIds?:string[]; wikidataId?:string; publicDescription?:string; profileNotes?: {id:string; body:string; attachments?: ProfileAttachment[]; mentions?: NoteMention[]}[]; connections?: {id:string; targetId:string; body:string}[]; portrait?: string; portraitSource?: string; portraitPage?: string; skipPortraitLookup?: boolean; thinker?: true; id: string; name: string; createdAt: number; aliases?: string[]; updatedAt?: number }
 export interface ReadingEndpoint { kind: 'source' | 'topic'; id: string }
 export type ReadingRelation = 'related' | 'supports' | 'contradicts' | 'builds-on'
 export interface ReadingConnection { id: string; from: ReadingEndpoint; to: ReadingEndpoint; relation: ReadingRelation; createdAt: number }
 export interface ReadingSnapshot {
   schemaVersion: 1; revision: number
   folders: ReadingFolder[]; items: ReadingItem[]; highlights: ReadingHighlight[]; notes: ReadingNote[]
+  profileTags?: { key:string; tags:string[] }[]
   topics: ReadingTopic[]; connections: ReadingConnection[]
   pdfHighlights?: ReadingPdfHighlight[]
   savedViews?: ReadingSavedView[]

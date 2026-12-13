@@ -38,6 +38,6 @@ export function projectDecisionsHref(pageId: string): string {
 
 export function workspacePositionKey(hash: string): string {
   const [path, query] = hash.split('?'), params = new URLSearchParams(query)
-  for (const key of ['doc', 'source', 'record', 'passage', 'book', 'topic', 'folder']) if (params.get(key)) return `${path}:${key}:${params.get(key)}`
+  for (const key of ['file', 'doc', 'source', 'record', 'passage', 'book', 'topic', 'folder']) if (params.get(key)) return `${path}:${key}:${params.get(key)}`
   return path || '#/today'
 }

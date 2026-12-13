@@ -106,7 +106,7 @@ describe('workspace navigation and local capture', () => {
     localStorage.setItem('worldview.sidebar-order.v1', JSON.stringify(['today', 'bookshelf', 'bookshelf', 'removed']))
     await render('today')
     const sections = () => Array.from(host.querySelectorAll('.knowledge-nav-primary a'), link => link.getAttribute('aria-label'))
-    expect(sections()).toEqual(['Today', 'Bookshelf', 'To-do', 'Library', 'Search', 'Writing', 'People'])
+    expect(sections()).toEqual(['Today', 'Bookshelf', 'To-do', 'Library', 'Search', 'Writing', 'People', 'Profiles', 'Maps'])
     expect(host.querySelector('[aria-label="Reorder sidebar sections"]')).toBeNull()
     const handle = byLabel('Reorder Bookshelf')
     act(() => handle.focus())

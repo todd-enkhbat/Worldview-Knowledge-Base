@@ -83,6 +83,31 @@ it('lists compatible group names and saved marks for a paired reader and denies 
   expect(() => service.profileGroups('company', origin, paired.token)).toThrow('revoked')
 })
 
+it('files an office biography from Reader with the correct person, role, organization and portrait', async () => {
+  const { JSDOM } = createRequire(import.meta.url)('jsdom')
+  const url = 'https://president.columbia.edu/content/about-president-jennifer-l-mnookin'
+  const page = new JSDOM(`<title>About President Jennifer L. Mnookin | Office of the President</title>
+    <main><h1>About President Jennifer L. Mnookin</h1><img alt="Blue suit" src="/jennifer-mnookin.jpg">
+    <p>Jennifer L. Mnookin became the 21<sup>st</sup> president of Columbia University.</p></main>`, { url })
+  const blobDir = await mkdtemp(join(tmpdir(), 'wv-reader-bio-'))
+  try {
+    const store = db.crm, capture = new CrmProfileCapture({ db, store, blobDir })
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6kcAAAAASUVORK5CYII=', 'base64')
+    const media = new CrmProfileMedia({ db, store, blobDir, fetch: async () => new Response(png), lookup: async () => ['93.184.216.34'] })
+    const service = new ArticleCapture({ db, blobDir, saveProfileData: data => capture.stage(data, { authorize: data.current }),
+      quickAddProfile: (draft, key, group, guard) => quickAddProfile({ capture, store, media }, draft, key, group, guard) })
+    const { token } = service.pair({ origin })
+    const data = extractProfile(page.window.document)
+    const result = await service.capture({ ...data, saveProfileData: true, quickAdd: true, sequence: 1 }, origin, token)
+    expect(result.quickAdd).toMatchObject({ status: 'saved', image: 'saved' })
+    expect(store.rows('people')).toMatchObject([{ fullName: 'Jennifer L. Mnookin', jobTitle: 'President' }])
+    expect(store.rows('companies')).toMatchObject([{ name: 'Columbia University' }])
+  } finally {
+    page.window.close()
+    await rm(blobDir, { recursive: true, force: true })
+  }
+})
+
 it('saves a profile, its portrait and group, then reuses the same contact on retry and recapture', async () => {
   const blobDir = await mkdtemp(join(tmpdir(), 'wv-reader-add-'))
   try {
@@ -145,4 +170,17 @@ it('recognizes an imported company link and attaches the capture to the original
       .toMatchObject({ status: 'saved', recordId: 'northwood' })
     expect(store.rows('companies')).toHaveLength(1)
   } finally { await rm(blobDir, { recursive: true, force: true }) }
+})
+
+it('searches paired CRM names across edits without exposing other record fields or stale workspaces', () => {
+  const service = new ArticleCapture({ db, blobDir: '/unused' }), paired = service.pair({ origin })
+  const workspaceToken = db.crm.workspaceFingerprint()
+  const search = (query: string, workspace = workspaceToken) => service.mentions({ workspaceToken: workspace, query, crmOnly: true }, origin, paired.token)
+  db.crm.command({ operation: 'create', requestId: 'new-company', collection: 'companies', record: { id: 'labs', name: 'Ada Labs' } })
+  expect(search('Ada')).toHaveLength(1)
+  db.crm.command({ operation: 'create', requestId: 'new-ada', collection: 'people', record: { id: 'ada', fullName: 'Ada', emails: ['private@example.org'] } })
+  expect(search('ada')).toEqual([{ label: 'Ada', kind: 'Person', href: '#/people?person=ada' }, { label: 'Ada Labs', kind: 'Company', href: '#/people?tab=companies&company=labs' }])
+  expect(() => search('Ada', 'old')).toThrow('current workspace')
+  service.revoke(paired.clientId)
+  expect(() => search('Ada')).toThrow('revoked')
 })

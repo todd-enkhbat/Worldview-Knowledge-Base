@@ -132,7 +132,7 @@ export function createCrmHttp(db: WorldDb, options: { calendar?: ReaderCalendar;
           } else throw new CrmError('Choose a supported event action.', 405)
           current(); return true
         }
-        if (req.method === 'GET' && parts[0] === 'mention-people' && parts.length === 1) { send(res, 200, store.mentionPeople()); return true }
+        if (req.method === 'GET' && parts[0] === 'mention-people' && parts.length === 1) { send(res, 200, store.mentionPeople(url.searchParams.get('profiles') === '1')); return true }
         if (req.method === 'GET' && parts[0] === 'company-suggestions' && parts.length === 1) { send(res, 200, await companySuggestions(store, url.searchParams.get('q') || '', url.searchParams.get('online') === 'true', options.profileMediaFetch)); return true }
         if (parts[0] === 'organization-enrichment' && parts.length === 1) {
           if (!companyJobs) throw new CrmError('Profile capture storage is unavailable in this workspace.', 503)

@@ -21,6 +21,11 @@ const suites = [
   'tests/workspace/workbench.test.tsx',
   'tests/writing/export.test.ts',
   'tests/writing/workflows.test.tsx',
+  'tests/writing/crmMentionSearch.test.ts',
+  'tests/writing/crmMentions.test.tsx',
+  'tests/world/graphLabels.test.ts',
+  'tests/reading/readerProfileData.test.ts',
+  'tests/reading/profileDataProtocol.test.ts',
 ]
 
 const work = await mkdtemp(join(tmpdir(), 'worldview-packaged-workflows-'))
@@ -40,7 +45,10 @@ try {
   }
   await writeFile(join(work, 'vite.config.ts'), `import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
-export default defineConfig({ plugins: [react()], cacheDir: '.vite', test: { testTimeout: 60000 } })
+// PDF.js worker, font and character-map URLs resolve outside the temporary project.
+export default defineConfig({ plugins: [react()], cacheDir: '.vite',
+  server: { fs: { allow: ['.', ${JSON.stringify(join(root, 'node_modules/pdfjs-dist'))}] } },
+  test: { testTimeout: 60000 } })
 `)
   console.log('Testing packaged Worldview ' + version)
   const result = spawnSync(node, [join(root, 'node_modules/vitest/vitest.mjs'), 'run', '--maxWorkers=3', ...suites], {

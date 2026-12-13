@@ -11,7 +11,7 @@ import {topicHref} from './topics.ts'
 import type {NoteMention,ReadingTopic} from './types.ts'
 
 type Draft = {attachments?:ProfileAttachment[];mentions?:NoteMention[];kind:'note'|'connection';owner:string;body:string;target:string;edit?:{id:string;original:string;originalAssets?:string[]}}
-export function ThinkerNotebook({name,topic}:{name:string;topic?:ReadingTopic}) {
+export function ThinkerNotebook({name,topic,showBacklinks=true}:{name:string;topic?:ReadingTopic;showBacklinks?:boolean}) {
   const [scope, setScope] = useState<HTMLElement | null>(null)
   const topics=useReading(s=>s.topics), writer=useRepoStatus(s=>s.writer), list=useId()
   const [draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -43,7 +43,7 @@ export function ThinkerNotebook({name,topic}:{name:string;topic?:ReadingTopic}) 
   }
   return <section ref={setScope} className="thinker-notebook" aria-label="Profile notebook">
     <MentionOptions scope={scope} />
-    {!!backlinks.length && <section aria-label="Mentioned in profile notes"><h3>Mentioned in profile notes</h3>{backlinks.map(({owner,note})=><article key={note.id} ref={note.id===focusNote?selectedNote:undefined} className={note.id===focusNote?'is-linked-note':undefined}><a href={topicHref(owner.id)+'&note='+encodeURIComponent(note.id)}>{owner.name}’s note</a><p><LinkedNote {...note} noteId={note.id}/></p></article>)}</section>}
+    {showBacklinks && !!backlinks.length && <section aria-label="Mentioned in profile notes"><h3>Mentioned in profile notes</h3>{backlinks.map(({owner,note})=><article key={note.id} ref={note.id===focusNote?selectedNote:undefined} className={note.id===focusNote?'is-linked-note':undefined}><a href={topicHref(owner.id)+'&note='+encodeURIComponent(note.id)}>{owner.name}’s note</a><p><LinkedNote {...note} noteId={note.id}/></p></article>)}</section>}
     <header><h3>My notes</h3><button disabled={!writer || !!draft} onClick={()=>start({kind:'note',owner:name,body:'',target:''})}>Add note</button></header>
     {topic?.profileNotes?.map(note=><article key={note.id} ref={note.id===focusNote?selectedNote:undefined} className={note.id===focusNote?'is-linked-note':undefined}><p><LinkedNote {...note} noteId={note.id}/></p>{note.attachments?.map(file=><ProfileFile key={file.assetId} file={file}/>)}<button disabled={!writer || !!draft} onClick={()=>start({kind:'note',owner:name,body:note.body,mentions:note.mentions,attachments:note.attachments,target:'',edit:{id:note.id,original:note.body,originalAssets:note.attachments?.map(a=>a.assetId) ?? []}})}>Edit note</button></article>)}
     {draft?.kind==='note' && editor()}

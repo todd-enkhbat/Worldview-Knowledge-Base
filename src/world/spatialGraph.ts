@@ -56,7 +56,7 @@ export function graphEdgeColor(edge: GraphEdge) {
 
 export function graph2dHref(key?: string) {
   if (!key) return '#/graph'
-  const param = key.startsWith('source:') ? 'source' : key.startsWith('writing:') ? 'writing' : 'topic'
+  const param = key.startsWith('book:') ? 'book' : key.startsWith('source:') ? 'source' : key.startsWith('writing:') ? 'writing' : 'topic'
   const id = key.startsWith('tag:') ? key : key.slice(param.length + 1)
   return '#/graph?' + new URLSearchParams({ [param]: id })
 }

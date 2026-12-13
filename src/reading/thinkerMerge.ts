@@ -14,7 +14,7 @@ function retainedEntries<T extends {id:string}>(entries:T[]):T[] {
 export function consolidateThinkers(snapshot: ReadingSnapshot): number {
   const groups: ReadingTopic[][] = []
   for (const topic of snapshot.topics.filter(topic => topic.thinker)) {
-    const group = groups.find(group => group.some(member => sameThinkerIdentity(member,topic)) && new Set([...group,topic].flatMap(t => t.wikidataId ? [t.wikidataId] : [])).size <= 1)
+    const group = groups.find(group => group.some(member => sameThinkerIdentity(member,topic)) && new Set([...group,topic].flatMap(t => t.profile?.crmId !== undefined ? [t.profile.crmId] : [])).size <= 1 && new Set([...group,topic].flatMap(t => t.wikidataId ? [t.wikidataId] : [])).size <= 1)
     if (group) group.push(topic); else groups.push([topic])
   }
   const redirects = new Map<string,string>()
@@ -30,7 +30,12 @@ export function consolidateThinkers(snapshot: ReadingSnapshot): number {
     if (target.previousIds.length > 1000) throw Error('Too many duplicate profile IDs to consolidate safely.')
     for (const topic of group) {
       if (topic.id !== target.id) redirects.set(topic.id,target.id)
-      if (!target.portrait && topic.portrait) { target.portrait=topic.portrait; target.portraitSource=topic.portraitSource; target.skipPortraitLookup=false }
+      if (!target.portrait && !target.skipPortraitLookup && topic.portrait) {
+        target.portrait = topic.portrait
+        target.portraitSource = topic.portraitSource
+        target.portraitPage = topic.portraitPage
+      }
+      if (topic.profile) target.profile = { ...topic.profile, ...target.profile }
       target.wikidataId ??= topic.wikidataId
       target.publicDescription ??= topic.publicDescription
     }

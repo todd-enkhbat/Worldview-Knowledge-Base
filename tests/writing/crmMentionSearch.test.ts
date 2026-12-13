@@ -12,3 +12,11 @@ it('tolerates a single spelling error and returns an empty result for an unsaved
   expect(searchMentionPeople(people, 'nobody in this CRM')).toEqual([])
   expect(searchMentionPeople(people.filter(person => person.id !== 'rohan'), 'rohan')).toEqual([])
 })
+
+it('keeps the best matches when broad searches exceed the menu size', () => {
+  const exact = person('key', 'Zeta')
+  const prefixes = Array.from({length:30}, (_,i) => person(String(i), 'Zeta Group ' + i, { company:true }))
+  const many = [...prefixes, exact, person('a', 'A Zeta')]
+  expect(searchMentionPeople(many, 'zeta', 2)).toEqual([exact, prefixes[0]])
+  expect(searchMentionPeople(many, '')).toHaveLength(8)
+})

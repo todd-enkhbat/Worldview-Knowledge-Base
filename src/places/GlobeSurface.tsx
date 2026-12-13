@@ -1,17 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
-import { geoCentroid, geoOrthographic, geoPath } from 'd3-geo'
-import { feature, mesh } from 'topojson-client'
-import type { Topology, GeometryCollection } from 'topojson-specification'
-import world from 'world-atlas/countries-110m.json'
+import { geoOrthographic, geoPath } from 'd3-geo'
+import { countries, land, borders } from './geography.ts'
 import { globeProjection, type GlobeView } from './globeProjection.ts'
-
-// Decode the bundled Natural Earth geometry once. Only visible paths are projected while rotating.
-const topology = world as unknown as Topology<{ countries: GeometryCollection<{name:string}>; land: GeometryCollection }>
-const land = feature(topology, topology.objects.land)
-const borders = mesh(topology, topology.objects.countries, (a, b) => a !== b)
-const countries = feature(topology, topology.objects.countries).features.map(country => ({
-  name: String(country.properties?.name ?? ''), center: geoCentroid(country),
-}))
 
 export function GlobeSurface({ view, radius, width, height, theme, markers }: {
   view: GlobeView; radius: number; width: number; height: number; theme: string; markers: {x:number; y:number}[]

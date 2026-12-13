@@ -31,7 +31,7 @@ export async function studyHttp(
     }
     if(action==='thinker-portrait') {
       const { discoverThinkerPortrait } = await import('./crmProfileDiscovery.ts')
-      return sendMemoryJson(res,200,await discoverThinkerPortrait(v.name))
+      return sendMemoryJson(res,200,await discoverThinkerPortrait(v.name,fetch,v.wikidataId))
     }
     if(action==='application-context') {
       const result = await applicationContext(v, db)

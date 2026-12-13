@@ -623,6 +623,18 @@ it.each([false, true])('copies a focused authored mailto before editor Enter nav
   }
 })
 
+it('indents and outdents a reading-note paragraph with Tab and Shift+Tab', async () => {
+  await render({ variant: 'notebook' })
+  const body = editor.view.dom
+  const pressTab = (shiftKey: boolean) => act(() => {
+    body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }))
+  })
+  pressTab(false)
+  expect(validateWritingContent(normalizedWritingJSON(editor.getJSON())).content?.[0].attrs?.indent).toBe(1)
+  pressTab(true)
+  expect(editor.state.doc.firstChild?.attrs.indent).toBeNull()
+})
+
 it.each(['document', 'source', 'notebook'] as const)('turns typed double hyphens into an em dash and keeps the triple-hyphen divider in %s', async variant => {
   await render({ variant, content: doc('A thought -') })
   const typeHyphen = () => {

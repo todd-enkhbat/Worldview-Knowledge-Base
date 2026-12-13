@@ -177,7 +177,70 @@ export function extractFolkPhotos(doc = document) {
 }
 
 /** Source-bound, non-AI profile extraction. Serialized only into a tab explicitly chosen by the user. */
-export function extractProfile(doc = document, reportError = false) {
+export function extractProfile(doc = document, reportError = false, biographyInput) {
+  // Chrome serializes this function by itself for executeScript. Keep the evidence
+  // check here so both the rendered page and the Mac's HTML importer use it.
+  function biography({ url: address, title, heading, paragraphs, images, article }) {
+    const page = new URL(address)
+    const key = value => value.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+    if (!heading || heading.length > 150 || !paragraphs.length ||
+        /\/(?:news(?:room)?|stories|press(?:-releases)?|events?|blog|articles?|posts?|announcements?|interviews?|videos?|publications?|20\d\d)(?:\/|$)/i.test(page.pathname)) return
+    const label = heading.replace(/^(?:about|meet|profile of|biography of|bio of)\s+/i,'')
+    const prefix = label.match(/^(?:interim |acting |vice |deputy |associate |assistant )?(?:president|provost|chancellor|dean|professor|prof\.?|dr\.?|director|chair|senator|governor|mayor|ambassador|justice|judge|reverend|sir|dame)\s+/i)?.[0] || ''
+    const name = label.slice(prefix.length).replace(/^(?:Dr|Prof)\.?\s+/i,'').replace(/,\s*(?:Ph\.?D\.?|M\.?D\.?|J\.?D\.?|MBA|Esq\.?)$/i,'').trim()
+    const parts = name.split(/\s+/)
+    if (parts.length < 2 || parts.length > 6 || name.length > 120 ||
+        !parts.every(part => /^(?:[\p{Lu}\p{Lt}][\p{L}\p{M}'’.-]*|van|von|der|de|del|da|la|di|al|bin|el)$/u.test(part)) ||
+        /\b(?:and|or|university|institute|college|foundation|department|news|office|team|school|press|staff|board|committee|research|project|program|about|our|the)\b/i.test(name)) return
+    const person = key(name), first = key(parts[0]), last = key(parts.at(-1))
+    if (!first || !last || first === last) return
+    let slug
+    try { slug = key(decodeURIComponent(page.pathname.split('/').filter(Boolean).at(-1) || '')) } catch { return }
+    const pathMatch = [key(heading),person,first+' '+last].includes(slug)
+    const directory = /\/(?:bios?|profiles?|faculty|people|staff|leaders?|leadership|team|authors?|speakers?|experts?|about|members?|directory|trustees|board|advisors?|fellows)\/[^/]+\/?$/i.test(page.pathname)
+    const about = heading !== label
+    const titled = title.split(/\s*(?:[|–—]|\s-\s)\s*/).some(part => [key(heading),person,key(label)].includes(key(part)))
+    const overview = /^(?:about(?: me)?|bio(?:graphy)?|profile)$/.test(slug)
+    if (!(pathMatch || titled && (directory || about || overview)) || (article && !(pathMatch && (directory || about)))) return
+
+    // The lead must actually introduce the same person, not merely mention them.
+    const lead = paragraphs.slice(0,3).find(p => {
+      const text = key(p).replace(/^(?:dr|professor|prof|president|dean|chancellor|director) /,'')
+      return p.length >= 24 && [person, first+' '+last, ...(directory && pathMatch && titled ? [first,last] : [])].some(subject =>
+        text.startsWith(subject+' ') && /^(?:is|was|has been|serves|served|works|leads|joined|became|founded|co founded|teaches|studies|specializes|researches|writes|heads|holds|directs|grew up|earned|received|graduated|began)\b/.test(text.slice(subject.length+1)))
+    })
+    if (!lead) return
+    const role = prefix.trim().replace(/^(?:dr|prof|sir|dame)\.?$/i,'')
+    const position = lead.match(/\b(?:became|is|serves as|has been)\s+(?:(?:the|an?)\s+)?(?:\d+(?:st|nd|rd|th)\s+)?((?:(?:acting|interim|executive|vice|associate|assistant|managing|chief|senior)\s+){0,2}(?:president|chancellor|professor|director|provost|dean|chair|founder|partner|scientist|researcher|fellow|CEO|CTO|editor))\s+(?:at|of|for)\s+(?:the\s+)?([^,;.()\n]{2,120})/i)
+    const organization = position?.[2].split(/\s+(?:on|in|since|from|where|and|with|until|after|before|as)\s+/i)[0].trim()
+    const current = organization && /^\p{Lu}/u.test(organization) && (!role || key(role) === key(position[1])) &&
+      (!/^became\b/i.test(position[0]) || !!role) &&
+      !/\b(?:former|until|stepped down|retired|resigned)\b/i.test(lead)
+    const headline = role || (position ? position[1][0].toUpperCase() + position[1].slice(1) : '')
+    const affiliations = current ? [{kind:'employment', organization, role:headline, current:true, excerpt:lead.slice(0,1000)}] : []
+    const photos = new Map()
+    for (const image of images) {
+      try {
+        if (!image.src) continue
+        const src = new URL(image.src, address)
+        if (src.protocol !== 'https:' || src.username || src.password || src.href.length > 2048) continue
+        const file = key(decodeURIComponent(src.pathname.split('/').at(-1) || ''))
+        const alt = key(image.alt || '')
+        if (/\b(?:logo|banner|icon|group|team|event|cover|signature|and|with colleagues)\b/.test(file+' '+alt)) continue
+        if ([person, first+' '+last].some(subject => [alt,file].some(value => (' '+value+' ').includes(' '+subject+' '))))
+          photos.set(src.href,{url:src.href,label:name,subjectName:name,isProfile:true})
+      } catch { /* Ignore malformed image sources. */ }
+    }
+    const bio = paragraphs.slice(paragraphs.indexOf(lead)).join('\n\n').slice(0,12000)
+    const escape = text => text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    const lines = [name,headline,bio].filter(Boolean)
+    return {
+      url:address, title:(title || name).slice(0,300), text:lines.join('\n'),
+      html:'<article><h1>'+escape(name)+'</h1>'+lines.slice(1).map(p=>'<p>'+escape(p)+'</p>').join('')+'</article>',
+      profile:{entityType:'person',name,headline,description:bio,affiliations,images:photos.size===1 ? [...photos.values()] : [],urls:[address],emails:[],phones:[],industry:'',location:''}
+    }
+  }
+  if (biographyInput) return biography(biographyInput)
   try {
   doc = doc || document
   const page = new URL(doc.location.href)
@@ -330,9 +393,9 @@ export function extractProfile(doc = document, reportError = false) {
   // Reader runs this extractor in isolation and can use the rendered faculty layout.
   function facultyDegree(raw) {
     const excerpt = raw.trim().replace(/\s+/g, ' ')
-    if (excerpt.length > 1000 || /\b(?:postdoc(?:toral)?|candidate|expected|in progress|fellowship)\b/i.test(excerpt) || !/^(?:Ph\.?D\b|Dr\.\s+[\p{L}.]+|D\.?Phil\b|[BM]\.?\s?(?:S(?:c)?|A|Eng|Tech)\b|Bachelor\b|Master\b|Doctorate\b|Diploma\b)/iu.test(excerpt)) return null
+    if (excerpt.length > 1000 || /\b(?:postdoc(?:toral)?|candidate|expected|in progress|fellowship)\b/i.test(excerpt) || !/^(?:Ph\.?D\b|Dr\.\s+[\p{L}.]+|[DM]\.?Phil\b|[BM]\.?\s?(?:S(?:c)?|A|Eng|Tech)\b|Bachelor\b|Master\b|Doctorate\b|Diploma\b)/iu.test(excerpt)) return null
     const item = excerpt.match(/^([^,;]{1,100}?)\s+((?:19|20)\d{2})\s+in\s+([^,;]{2,300}),\s*(.{2,300})$/i)
-    const csv = !item && excerpt.match(/^([^,;]{1,100}),\s*([^,;]{2,300}),\s*([^,;]{2,300}),\s*((?:19|20)\d{2})\.?$/)
+    const csv = !item && excerpt.match(/^([^,;]{1,100}),(?:\s*,)?\s*([^,;]{2,300}),\s*([^,;]{2,300}),\s*((?:19|20)\d{2})\.?$/)
     const parenthesized = excerpt.match(/^([^,;]{1,100}),\s*([^,;]{2,300}),\s*(.{2,300}?)\s+\(((?:19|20)\d{2})\)\.?$/)
     const columns = csv || parenthesized
     if (!item && !columns) return null
@@ -353,7 +416,13 @@ export function extractProfile(doc = document, reportError = false) {
     const profilePath = slug === titleKey.replace(/ /g, '')
     if (names.length === 1 && titleName.length <= 120 && titleKey.includes(' ') && surname && (profilePath || facultyDirectory && slug.includes(surname))) {
       const followsName = node => node && (names[0].compareDocumentPosition(node) & 4)
-      const educationBody = education.length === 1 && followsName(education[0]) ? education[0].nextElementSibling : null
+      // CMS rich-text fields wrap the section content. Stay inside the adjacent field.
+      const sectionStart = headings => {
+        if (headings.length !== 1 || !followsName(headings[0])) return null
+        const body = headings[0].nextElementSibling
+        return body?.matches('div') ? body.firstElementChild : body
+      }
+      const educationBody = sectionStart(education)
       const rows = []
       if (educationBody && shown(educationBody)) {
         if (educationBody.matches('ol,ul')) rows.push(...[...educationBody.children].filter(node => node.matches('li') && shown(node)).map(node => textOf(node)))
@@ -365,10 +434,8 @@ export function extractProfile(doc = document, reportError = false) {
       }
       const degrees = rows.map(facultyDegree).filter(Boolean).slice(0, 60)
       const bio = []
-      if (biography.length === 1 && followsName(biography[0])) {
-        for (let paragraph = biography[0].nextElementSibling; paragraph?.matches('p') && bio.length < 12; paragraph = paragraph.nextElementSibling) {
-          if (shown(paragraph)) bio.push(textOf(paragraph))
-        }
+      for (let paragraph = sectionStart(biography); paragraph?.matches('p') && bio.length < 12; paragraph = paragraph.nextElementSibling) {
+        if (shown(paragraph)) bio.push(textOf(paragraph))
       }
       // Scope sidebar evidence to the one card with a portrait named for this subject.
       const cards = [...main.querySelectorAll('aside section')].flatMap(card => {
@@ -488,7 +555,10 @@ export function extractProfile(doc = document, reportError = false) {
   // A lightweight personal site may keep its name in a masthead and its bio in main.
   let personalBio = ''
   const bioPath = /^\/(?:about(?:-me)?|bio(?:graphy)?|profile|people\/[^/]+|team\/[^/]+)?\/?$/i.test(page.pathname)
-  if (!linkedIn && !social && !matching.length && bioPath && meta('og:type').toLowerCase() !== 'article') {
+  const articlePage = !linkedIn && !social && (main.querySelector('[itemtype$="NewsArticle"],time[pubdate]') || meta('article:published_time') ||
+    [...doc.querySelectorAll('script[type="application/ld+json"]')].some(node => /"@type"\s*:\s*"(?:(?:https?:\/\/)?schema\.org\/)?(?:NewsArticle|BlogPosting|Article)"/i.test(node.textContent)))
+  const singleHeading = () => [...main.querySelectorAll('h1,[role="heading"][aria-level="1"]')].filter(shown).length === 1
+  if (!linkedIn && !social && !matching.length && bioPath && !articlePage && (!headingName || singleHeading()) && meta('og:type').toLowerCase() !== 'article') {
     const mastheads = [...doc.querySelectorAll('header h1,[role="banner"] h1')].filter(shown)
     const bioHeading = !headingName || /^(?:about(?: me)?|bio(?:graphy)?|profile)$/i.test(headingName)
     const identity = bioHeading && mastheads.length === 1 ? mastheads[0] : heading
@@ -507,6 +577,26 @@ export function extractProfile(doc = document, reportError = false) {
       }) || ''
       if (personalBio) { heading = identity; headingName = candidate }
     }
+  }
+  if (!faculty && !matching.length && !linkedIn && !social && headingName &&
+      !/(?:^|\.)(?:facebook|instagram|twitter|x)\.com$/i.test(page.hostname) &&
+      !articlePage && singleHeading()) {
+    const follows = node => (heading.compareDocumentPosition(node) & 4) && shown(node) && !node.closest('[aria-hidden="true"]')
+    const paragraphs = []
+    for (const node of main.querySelectorAll('p,h2,h3')) {
+      if (!follows(node)) continue
+      if (!node.matches('p')) {
+        if (paragraphs.length && !/^(?:bio|biography|about|overview)$/i.test(clean(textOf(node)))) break
+        continue
+      }
+      const text = clean(textOf(node)).replace(/\s+([.,;:!?])/g,'$1').replace(/(\d)\s+(st|nd|rd|th)\b/gi,'$1$2')
+      if (text) paragraphs.push(text)
+      if (paragraphs.length === 12) break
+    }
+    const images = [...main.querySelectorAll('img')].filter(node => shown(node) && !node.closest('[aria-hidden="true"]')).slice(0,24)
+      .map(node => ({src:node.currentSrc || node.getAttribute('data-src') || node.getAttribute('src'), alt:node.alt}))
+    const result = biography({url:page.href, title:clean(doc.title), heading:headingName, paragraphs, images, article:meta('og:type').toLowerCase()==='article'})
+    if (result && (!personalBio || result.profile.affiliations.length || result.profile.images.length)) return result
   }
   const namedPortrait = !!headingName && [...main.querySelectorAll('img[alt]')].some(image => shown(image) && nameKey(image.alt) === nameKey(headingName))
   const resume = labeledHeadings.includes('education') && labeledHeadings.some(label => ['experience', 'work experience', 'employment'].includes(label))

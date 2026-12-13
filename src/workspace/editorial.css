@@ -1,0 +1,122 @@
+/* Shared editorial typography loads independently of the writing studio. */
+@font-face {font-family:'Worldview Editorial';src:url('/fonts/writing/EBGaramond.ttf') format('truetype');font-weight:400 800;font-display:swap}
+@font-face {font-family:'Worldview Editorial';src:url('/fonts/writing/EBGaramond-Italic.ttf') format('truetype');font-weight:400 800;font-style:italic;font-display:swap}
+.knowledge-workbench[data-theme] {
+  --display:'Worldview Editorial',Georgia,serif;
+  --wv-contrast:#f1f0e9;--wv-contrast-ink:#171b1b;
+  --wv-mist:linear-gradient(104deg,#ff907e,#ffd78e 22%,#a4e3e1 46%,#64acfa 70%,#b8b5f3 87%,#ffe0cd);
+}
+.knowledge-workbench[data-theme=light] {--wv-contrast:#1c201e;--wv-contrast-ink:#fffefa;--kb-bg:#fbfbf8;--kb-nav:#f1f1ed}
+.knowledge-workbench[data-theme] .knowledge-nav .knowledge-brand>span {font:500 25px/1 var(--display);letter-spacing:-.055em}
+.knowledge-workbench[data-theme] .knowledge-nav .knowledge-capture-shortcut {
+  padding-inline:12px;background:var(--wv-contrast);color:var(--wv-contrast-ink);border:0;border-radius:28px;min-height:38px;
+}
+.knowledge-workbench[data-theme] .knowledge-nav .knowledge-capture-shortcut svg {color:inherit}
+.knowledge-workbench[data-theme] .knowledge-nav nav :is(a,summary) {border-radius:22px}
+.knowledge-workbench[data-theme] .knowledge-nav .wv-nav-indicator {background:var(--kb-panel);box-shadow:0 1px 3px #1b262214,inset 0 0 0 1px var(--kb-line)}
+.knowledge-workbench[data-theme] .knowledge-nav nav a[aria-current] {color:var(--kb-text)}
+.knowledge-workbench[data-theme] .knowledge-nav nav a[aria-current] svg {color:var(--wv-green)}
+.knowledge-workbench[data-theme] .knowledge-nav nav .knowledge-explore-link {
+  background:linear-gradient(110deg,#191c20 43%,#324861 84%,#4c516d);
+  color:white;min-height:40px;overflow:hidden;position:relative;
+}
+.knowledge-workbench[data-theme] .knowledge-nav .knowledge-explore-link:after {
+  content:'';position:absolute;right:-28px;top:-68px;width:80px;height:80px;border-radius:100%;background:var(--wv-mist);filter:blur(12px);pointer-events:none
+}
+.knowledge-workbench[data-theme] .knowledge-nav .knowledge-explore-link:hover {color:#cff4f2}
+.knowledge-workbench[data-theme] .knowledge-top {border-color:var(--kb-line)}
+.knowledge-workbench[data-theme] .knowledge-top-actions>button:not(.knowledge-icon-button) {border-radius:24px}
+.knowledge-workbench[data-theme] .knowledge-page :is(.knowledge-today-heading,.topic-home-heading,.writing-desk>header,.maintained-summary,.sources-hub-heading,.atlas-title,.workspace-todos-head) h2 {
+  font-family:var(--display);font-weight:400;letter-spacing:-.05em;line-height:1.04;font-size:clamp(36px,3.65vw,64px);text-wrap:balance;
+}
+.knowledge-workbench[data-theme] .knowledge-page .knowledge-today-heading h2 {font-size:clamp(34px,5.4cqi,52px)}
+.knowledge-workbench[data-theme] .knowledge-page .topic-home-heading {flex-wrap:wrap;gap:12px}
+.knowledge-workbench[data-theme] .knowledge-page .topic-home-heading>div:first-child {flex:1 1 220px}
+.knowledge-workbench[data-theme] :is(.topic-home-heading .knowledge-button,.folio-shortcut,.bookshelf-add,.bookshelf-kind,.bookshelf-kind button,.crm-heading-actions .crm-button,.crm-person-shortcuts a,.crm-person-shortcuts button) {
+  border-radius:24px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;gap:6px;
+}
+.knowledge-workbench[data-theme] .knowledge-page :is(.crm-people-heading,.crm-person-heading,.bookshelf-author-heading) h2:not([style*="font-family"]) {font:400 clamp(28px,2.4vw,44px)/1.04 var(--display);letter-spacing:-.045em}
+.knowledge-workbench[data-theme] .knowledge-page .crm-person-heading h2 {overflow-wrap:anywhere}
+.knowledge-workbench[data-theme] .crm-person-heading>div {min-width:0}
+.knowledge-workbench[data-theme] .crm-person-shortcuts {flex-wrap:wrap;row-gap:6px}
+.knowledge-workbench[data-theme] .crm-people-heading .crm-heading-actions {flex-wrap:wrap}
+.knowledge-workbench[data-theme] .crm-heading-actions .folio-shortcut,.knowledge-workbench[data-theme] .bookshelf-heading .folio-shortcut {
+  background:var(--wv-contrast);color:var(--wv-contrast-ink);border-color:transparent;flex:none;padding:8px 16px;text-decoration:none
+}
+.knowledge-workbench[data-theme] .bookshelf-heading {flex-wrap:wrap;gap:10px}
+.knowledge-workbench[data-theme] .bookshelf-heading .bookshelf-kind {padding:4px;gap:0;border:1px solid var(--kb-line);background:var(--kb-hover)}
+.knowledge-workbench[data-theme] .bookshelf-heading .bookshelf-kind button {background:none;padding:6px 14px;border:0;color:var(--kb-muted);font-weight:500;min-height:32px}
+.knowledge-workbench[data-theme] .bookshelf-heading .bookshelf-kind button[aria-pressed=true] {background:var(--kb-panel);color:var(--kb-text);box-shadow:0 1px 4px #10191818}
+@media (max-width:700px) {
+  .knowledge-workbench[data-theme] .knowledge-page .knowledge-today-heading h2 {font-size:clamp(30px,6cqi,38px)}
+  .knowledge-workbench[data-theme] .knowledge-nav .knowledge-explore-link:after {display:none}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .knowledge-workbench[data-theme] .knowledge-nav .knowledge-explore-link:after {transition:transform 380ms var(--wv-ease)}
+  .knowledge-workbench[data-theme] .knowledge-nav .knowledge-explore-link:hover:after {transform:translate(-16px,6px)}
+  .knowledge-workbench[data-theme] :is(.folio-shortcut,.crm-person-shortcuts a,.knowledge-nav .knowledge-capture-shortcut) {transition:scale 90ms var(--wv-ease),box-shadow 150ms var(--wv-ease)}
+  .knowledge-workbench[data-theme] :is(.folio-shortcut,.knowledge-nav .knowledge-capture-shortcut):hover {box-shadow:0 4px 10px #0d141823}
+  .knowledge-workbench[data-theme] :is(.folio-shortcut,.crm-person-shortcuts a,.knowledge-nav .knowledge-capture-shortcut):active {scale:.977}
+}
+.knowledge-workbench[data-theme] .knowledge-nav-primary-row:has(>a[aria-current=page]) {background:transparent;box-shadow:none}
+
+.knowledge-workbench[data-theme] .today-profiles {min-width:0;margin-top:28px}
+.today-profiles .knowledge-section-title {margin:0 0 12px}
+.today-profiles ul {display:flex;align-items:stretch;list-style:none;padding:4px 4px 12px;margin:0 -4px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;gap:16px}
+.today-profiles li {flex:0 0 clamp(206px,30%,260px);scroll-snap-align:start;min-width:0}
+.today-profiles a {display:flex;align-items:center;gap:10px;min-width:0;text-decoration:none;color:inherit}
+.today-profiles li>a>img,.today-profiles li>a .crm-avatar {width:56px;height:64px;border-radius:7px;flex:none;object-fit:cover;object-position:50% 30%;filter:grayscale(1)}
+.today-profiles .crm-avatar {display:grid;place-items:center;overflow:hidden;background:var(--crm-avatar-background);color:var(--crm-avatar-color)}
+.today-profiles .crm-avatar img {width:100%;height:100%;object-fit:cover}
+.today-profiles li span {min-width:0}
+.today-profiles li :is(strong,small) {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.today-profiles li strong {font:400 22px/1.18 var(--display);letter-spacing:-.035em}
+.today-profiles li small {color:var(--kb-muted);font-size:12px;margin-top:4px}
+.today-profiles li a:is(:hover,:focus-visible) :is(img,.crm-avatar) {filter:none}
+.today-profiles li a:is(:hover,:focus-visible) strong {color:var(--wv-green)}
+@media (prefers-reduced-motion:no-preference) {
+  .today-profiles li :is(img,.crm-avatar) {transition:filter 220ms var(--wv-ease)}
+}
+
+/* Keep frequent tools reachable even with a full primary list. */
+#workspace-navigation nav {gap:6px;margin-block:12px}
+#workspace-navigation .knowledge-nav-primary {gap:1px}
+#workspace-navigation .knowledge-nav-group[data-tools] .knowledge-nav-group-links {margin:2px 0 6px;border:0;padding:0;gap:2px}
+#workspace-navigation .knowledge-nav-group[data-tools] summary {font-weight:550}
+#workspace-navigation .knowledge-nav-group[data-tools] .knowledge-nav-group-links a {font-size:13px;line-height:1.25;padding-block:7px;min-height:34px}
+#workspace-navigation .knowledge-nav-group[data-tools] .knowledge-nav-group-links svg {color:var(--wv-green)}
+@media (max-height:940px) and (pointer:fine) {
+ #workspace-navigation {padding-block:14px}
+ #workspace-navigation nav :is(a,summary) {min-height:32px;padding-block:6px}
+ #workspace-navigation .knowledge-nav-primary-row {min-height:32px}
+ #workspace-navigation .knowledge-nav-bottom {gap:2px;padding-top:10px}
+ #workspace-navigation nav .knowledge-explore-link {min-height:38px}
+}
+
+.knowledge-top {container:wv-top / inline-size}
+.knowledge-top .wv-tool-switcher {display:flex;flex:none;margin-left:6px}
+.knowledge-top .wv-tool-switcher>button {display:flex;align-items:center;justify-content:center;gap:6px;min-height:34px;border-radius:18px;font-size:13px;padding:0 12px}
+.knowledge-top .wv-tool-switcher>button[aria-expanded=true] {background:var(--wv-soft);color:var(--wv-green)}
+#workspace-tools {position:fixed;top:52px;left:12px;width:min(314px,calc(100vw - 16px));max-height:calc(100dvh - 64px);overflow:auto;z-index:101;padding:6px;border-radius:18px;background:var(--kb-panel);color:var(--kb-text);border:1px solid var(--kb-line);box-shadow:0 12px 40px #101a2030,0 2px 6px #101a2018}
+#workspace-tools a {display:grid;grid-template-columns:26px 1fr auto;align-items:center;gap:8px;padding:12px;border-radius:12px;text-decoration:none;color:inherit}
+#workspace-tools a:is([aria-current],:hover,:focus-visible) {background:var(--kb-hover)}
+#workspace-tools a:focus-visible {outline-offset:-2px}
+#workspace-tools a svg {color:var(--wv-green)}
+#workspace-tools a span {display:grid;gap:3px;white-space:normal;text-align:left}
+#workspace-tools strong {font:600 14px/1.3 Inter,sans-serif;letter-spacing:-.018em}
+#workspace-tools small {font:400 12px/1.4 Inter,sans-serif;color:var(--kb-muted)}
+@container wv-top (max-width:940px) {
+  .knowledge-top .wv-tool-switcher {margin-left:0}
+  .knowledge-top .wv-tool-switcher>button {width:34px;padding:0}
+  .knowledge-top .wv-tool-switcher>button :is(span,svg:last-child) {display:none}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #workspace-tools {transform-origin:top left;animation:wv-tools-in 125ms var(--wv-ease)}
+  @keyframes wv-tools-in {from {opacity:.3;transform:translateY(-3px) scale(.98)}}
+}
+@container wv-top (max-width:650px) {
+  .knowledge-top .knowledge-top-actions :is(.knowledge-command-shortcut,.knowledge-quick-capture) :is(span,kbd) {display:none}
+  .knowledge-top .knowledge-top-actions :is(.knowledge-command-shortcut,.knowledge-quick-capture) {min-width:34px;width:34px;height:34px;padding:0;justify-content:center}
+  .knowledge-top .knowledge-top-location {min-width:0;gap:4px}
+  .knowledge-top .knowledge-top-location h1 {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+}

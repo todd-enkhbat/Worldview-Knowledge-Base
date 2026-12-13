@@ -1,14 +1,14 @@
-import { thinkerSuggestions } from '../reading/thinkerIdentity.ts'
-import { epicNames, thinkerPortrait } from '../reading/thinkerPortraits.ts'
+import { buildNameIndex, nameChoices, type Choice } from '../profiles/mentionIndex.ts'
+import { thinkerPortrait } from '../reading/thinkerPortraits.ts'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { CrmAvatar } from '../crm/CrmControls.tsx'
 import { crmGet } from '../crm/client.ts'
 import { subscribeRepo } from '../data/repo.ts'
-import { mentionName, searchMentionPeople, type MentionPerson } from './crmMentionSearch.ts'
+import { mentionName, type MentionPerson } from './crmMentionSearch.ts'
 import { useBookshelf } from '../bookshelf/store.ts'
-import { saveThinker, useReading } from '../reading/store.ts'
+import { saveNameFile, useReading } from '../reading/store.ts'
 import { mentionQuery } from './crmMentionModel.ts'
 
 type Query = NonNullable<ReturnType<typeof mentionQuery>>
@@ -18,29 +18,25 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
   const [thinkerError, setThinkerError] = useState('')
   const inserting = useRef(false)
   const topics = useReading(state => state.topics)
-  const thinkers = useMemo(() => {
-    const term = query?.query.trim() ?? ''
-    const names = new Set(['Adam Smith', 'Hannah Arendt', 'Karl Marx', ...epicNames, ...topics.filter(topic => topic.thinker).map(topic => topic.name), ...books.filter(book => !book.archivedAt).flatMap(book => book.authors)])
-    const hits = thinkerSuggestions(names, topics, term)
-    return hits.map(fullName => ({ id: fullName, fullName, firstName: '', lastName: '', jobTitle: epicNames.includes(fullName) ? 'Epic of Gilgamesh' : !names.has(fullName) ? 'Create profile' : 'Profile', emails: [], avatarAssetId: null }))
-  }, [books, topics, query?.query])
-  const contacts = useMemo(() => searchMentionPeople(index, query?.query ?? ''), [index, query?.query])
-  const people = query?.thinker ? thinkers : contacts
+  const roster = useMemo(() => buildNameIndex(topics, books, index), [topics, books, index])
+  const people = useMemo(() => query ? nameChoices(roster, query.query, query.thinker) : [], [roster, query])
   const live = useRef({ query, people, selected }), dismissed = useRef('')
   live.current = { query, people, selected }
-  async function insert(person: MentionPerson) {
+  async function insert(person: Choice) {
     const range = live.current.query, current = mentionQuery(editor)
-    if (!range || !current || current.from !== range.from || current.to !== range.to || current.query !== range.query || !live.current.people.some(row => row.id === person.id) || !editor.isEditable) return
-    if (current.thinker) {
+    if (!range || !current || current.from !== range.from || current.to !== range.to || current.query !== range.query || current.thinker !== range.thinker || !live.current.people.includes(person) || !editor.isEditable) return
+    const file = person.file
+    // Use the original CRM atom for a private contact without a knowledge file, even from @@.
+    if (!person.company && (current.thinker ? !file?.contact || file.topic || file.books.length : file && !file.contact)) {
       if (inserting.current) return
       inserting.current = true
       setThinkerError('')
       try {
-        const topic = await saveThinker(person.fullName)
+        const topic = file?.topic ?? await saveNameFile(file?.name ?? person.fullName)
         if (editor.isDestroyed || !editor.isEditable || JSON.stringify(mentionQuery(editor)) !== JSON.stringify(current)) return
         editor.chain().focus().insertContentAt({ from: current.from, to: current.to }, [{ type: 'writingTopicLink', attrs: { topicId: topic.id, label: topic.name, thinker: true, mentionId: crypto.randomUUID() } }, { type: 'text', text: ' ' }]).run()
         setQuery(null)
-      } catch { setThinkerError('Could not save this profile. Choose the name again to retry.') }
+      } catch (cause) { setThinkerError(cause instanceof Error ? cause.message : 'Could not save this profile. Choose the name again to retry.') }
       finally { inserting.current = false }
       return
     }
@@ -74,7 +70,7 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
     return () => { editor.off('transaction', refresh); editor.off('blur', blur); dom.removeEventListener('keydown', key, true); dom.removeAttribute('aria-controls'); dom.removeAttribute('aria-expanded'); dom.removeAttribute('aria-activedescendant') }
   }, [editor])
   useEffect(() => {
-    const changed = () => { setIndex([]); setReload(value => value + 1) }
+    const changed = () => { live.current.people = []; setIndex([]); setReload(value => value + 1) }
     window.addEventListener('worldview:crm-changed', changed)
     const stop = subscribeRepo(change => { if (change.type === 'wipe' || change.type === 'import' || change.type === 'kv' && change.keys.includes('crm.v1')) changed() })
     return () => { window.removeEventListener('worldview:crm-changed', changed); stop() }
@@ -90,7 +86,7 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
     }).catch(error => { if (alive && (!controller.signal.aborted || timedOut)) { setLoading(false); setMessage(timedOut ? 'Contact search took too long. Retry to reconnect.' : error instanceof Error ? error.message : 'CRM is unavailable.') } }).finally(() => clearTimeout(timeout))
     return () => { alive = false; clearTimeout(timeout); controller.abort() }
   }, [reload])
-  useEffect(() => { live.current.selected = 0; setSelected(0) }, [query?.query, query?.from, query?.thinker])
+  useEffect(() => { live.current.selected = 0; setSelected(0); setThinkerError('') }, [query?.query, query?.from, query?.thinker])
   useEffect(() => {
     const dom = editor.view.dom
     if (query) { dom.setAttribute('aria-controls', id); dom.setAttribute('aria-expanded', 'true'); if (selected < people.length) dom.setAttribute('aria-activedescendant', `${id}-${selected}`); else dom.removeAttribute('aria-activedescendant') }
@@ -110,12 +106,15 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
       window.removeEventListener('scroll', reposition, true)
     }
   }, [editor, query])
+  useEffect(() => {
+    if (query) document.getElementById(id + '-' + selected)?.scrollIntoView?.({ block: 'nearest' })
+  }, [query, selected, id])
   if (!query) return null
-  return createPortal(<div className="writing-crm-picker" style={{ top: position.top, left: position.left }} onMouseDown={event => event.preventDefault()}><header>{query.thinker ? 'Authors, thinkers & characters' : 'People & companies'} <small>↑ ↓ · Enter · Esc</small></header><div id={id} role="listbox" aria-label={query.thinker ? 'Mention an author, thinker or character' : 'Mention a person or company'}>{people.map((person, index) => <button type="button" role="option" aria-selected={selected === index} id={`${id}-${index}`} key={(('company' in person && person.company) ? 'company:' : 'person:')+person.id} onMouseEnter={() => { live.current.selected = index; setSelected(index) }} onClick={() => insert(person)}>{query.thinker ? <ThinkerIcon name={person.fullName} /> : <CrmAvatar name={mentionName(person)} assetId={person.avatarAssetId} size={32} />}<span><strong>{mentionName(person)}</strong><small>{person.jobTitle || person.emails[0] || 'CRM contact'}</small></span></button>)}</div>{!query.thinker && loading && !people.length && <p role="status">Opening your contacts…</p>}{!query.thinker && !loading && !message && !people.length && <p role="status">No person or company matches “{query.query.trim()}”. <a href="#/people">Open CRM to add them</a></p>}{query.thinker && thinkerError && <p role="alert">{thinkerError}</p>}{!query.thinker && message && <p role="alert">{message}<button type="button" onClick={() => setReload(value => value + 1)}>Retry search</button></p>}</div>, editor.view.dom.closest('dialog[open]') ?? document.body)
+  return createPortal(<div className="writing-crm-picker" style={{ top: position.top, left: position.left }} onMouseDown={event => event.preventDefault()}><header>{query.thinker ? 'Profiles & contacts' : 'People & companies'} <small>↑ ↓ · Enter · Esc</small></header><div id={id} role="listbox" aria-label={query.thinker ? 'Mention an author, thinker or character' : 'Mention a person or company'}>{people.map((person, index) => <button type="button" role="option" aria-selected={selected === index} id={`${id}-${index}`} key={(('company' in person && person.company) ? 'company:' : 'person:')+person.id} onMouseEnter={() => { live.current.selected = index; setSelected(index) }} onClick={() => insert(person)}>{(person.file?.topic?.portrait || (!person.avatarAssetId && (query.thinker || !person.file?.contact) && !person.company)) ? <ThinkerIcon name={person.file?.name ?? person.fullName} /> : <CrmAvatar name={mentionName(person)} assetId={person.avatarAssetId} size={32} />}<span><strong>{mentionName(person)}</strong><small>{person.jobTitle || person.emails[0] || 'CRM contact'}</small></span></button>)}</div>{!query.thinker && loading && !people.length && <p role="status">Opening your contacts…</p>}{!query.thinker && !loading && !message && !people.length && <p role="status">No person or company matches “{query.query.trim()}”. <a href="#/people">Open CRM to add them</a></p>}{thinkerError && <p role="alert">{thinkerError}</p>}{message && <p role="alert">{message}<button type="button" onClick={() => setReload(value => value + 1)}>Retry search</button></p>}</div>, editor.view.dom.closest('dialog[open]') ?? document.body)
 }
 
 function ThinkerIcon({name}: {name:string}) {
-  const custom = useReading(state => state.topics.find(topic => topic.thinker && topic.name===name)?.portrait)
-  const image = custom || thinkerPortrait(name)?.image
+  const topic = useReading(state => state.topics.find(topic => topic.thinker && topic.name===name))
+  const image = topic?.portrait || (!topic?.skipPortraitLookup && thinkerPortrait(name,topic?.wikidataId)?.image)
   return image ? <img width={32} height={32} style={{borderRadius:'50%',objectFit:'cover'}} alt="" src={image}/> : <span aria-hidden="true">✒</span>
 }

@@ -41,7 +41,7 @@ function CompanyHeader({ id, label }: { id: string; label: string }) {
 function ThinkerHeader({ id, label }: { id: string; label: string }) {
   const topic = useReading(state => state.topics.find(entry => entry.id === id || entry.previousIds?.includes(id)))
   const name = topic?.name || label
-  const image = topic?.portrait || thinkerPortrait(name)?.image
+  const image = topic?.portrait || (!topic?.skipPortraitLookup && thinkerPortrait(name,topic?.wikidataId)?.image)
   const [failed, setFailed] = useState<string>()
   return <div className="mention-identity">
     {image && image !== failed
@@ -151,6 +151,7 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
       {writingThinker && <ThinkerHeader key={writingThinker} id={writingThinker} label={label} />}
       {writingMaterial && <MaterialHeader id={writingMaterial} label={label}/>}
       <a href={writingMaterial && book?.sourceId ? '#/library?source='+encodeURIComponent(book.sourceId) : href}>{writingMaterial ? 'Open source' : writingThinker ? 'Open profile' : 'Open '+kind.toLowerCase()+' profile'}</a>
+      {(crmPerson || writingThinker) && <a href={'#/profiles?file='+encodeURIComponent(crmPerson ? 'crm:'+crmPerson : 'topic:'+writingThinker)}>Open name file</a>}
       {writingMaterial ? <a href={materialKind==='book' ? href : book?.sourceId ? '#/library?source='+encodeURIComponent(book.sourceId) : href}>Open notes</a> : <a href={passagesHref}>View mentioned passages</a>}
     </div>,
     anchor.closest('dialog[open]') ?? document.body,

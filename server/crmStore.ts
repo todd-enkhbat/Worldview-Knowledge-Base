@@ -123,7 +123,9 @@ export class SqliteCrmStore {
     const where = ['r.collection=?', query.archived ? 'r.archived=1' : 'r.archived=0'], params: SQLInputValue[] = [collection]
     if (query.q?.trim()) {
       const pattern = '%' + query.q.trim().normalize('NFKC').toLocaleLowerCase('en').replace(/[\\%_]/g, '\\$&') + '%'
-      where.push("(r.search LIKE ? ESCAPE '\\' OR (r.collection='people' AND EXISTS(SELECT 1 FROM json_each(r.body,'$.companyIds') cid JOIN crm_rows co ON co.id=cid.value AND co.collection='companies' AND co.archived=0 WHERE co.search LIKE ? ESCAPE '\\')))" ); params.push(pattern, pattern)
+      // Visit each person's few company IDs first, then seek by primary key.
+      // Without statistics SQLite can otherwise scan every company for each contact.
+      where.push("(r.search LIKE ? ESCAPE '\\' OR (r.collection='people' AND EXISTS(SELECT 1 FROM json_each(r.body,'$.companyIds') cid CROSS JOIN crm_rows co ON co.id=cid.value AND co.collection='companies' AND co.archived=0 WHERE co.search LIKE ? ESCAPE '\\')))" ); params.push(pattern, pattern)
     }
     if (query.status) { where.push("json_extract(r.body,'$.status')=?"); params.push(query.status) }
     if (query.groupId) {
@@ -267,13 +269,47 @@ export class SqliteCrmStore {
     const relatedPagination = pagination
     return { revision: this.revision(), collection, record, related: relatedRecords, relatedPagination, ...relatedRecords, ...(collection === 'people' ? { canonicalId: this.resolvePerson(id)?.id ?? id } : {}) }
   }
-  mentionPeople() {
+  // Keep only names and destinations hot between keystrokes, never full CRM records.
+  private mentionIndex?: { key: string; rows: { label: string; kind: string; href: string; name: string }[] }
+  readerMentions(query: string) {
+    const key = this.workspaceFingerprint() + ':' + this.revision()
+    const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim()
+    if (this.mentionIndex?.key !== key) {
+      const names = this.world.db.prepare(`SELECT collection,id,
+        CASE WHEN collection='people' THEN coalesce(nullif(trim(json_extract(body,'$.fullName')),''),
+          trim(coalesce(json_extract(body,'$.firstName'),'') || ' ' || coalesce(json_extract(body,'$.lastName'),'')))
+          ELSE json_extract(body,'$.name') END AS label
+        FROM crm_rows WHERE collection IN ('people','companies') AND archived=0
+        AND json_extract(body,'$.mergedIntoId') IS NULL ORDER BY ord,id`).all()
+      const rows = names.flatMap(row => {
+        const label = String(row.label || '').trim()
+        if (!label) return []
+        const person = row.collection === 'people'
+        const href = '#/people?' + (person ? 'person=' : 'tab=companies&company=') + encodeURIComponent(String(row.id))
+        return [{ label, kind: person ? 'Person' : 'Company', href, name: fold(label) }]
+      })
+      this.mentionIndex = { key, rows }
+    }
+    const q = fold(query)
+    if (!q) return []
+    const { rows } = this.mentionIndex
+    const buckets: (typeof rows)[] = [[], [], []]
+    for (const row of rows) {
+      const offset = row.name.indexOf(q)
+      if (offset < 0) continue
+      const bucket = buckets[row.name === q ? 0 : offset === 0 ? 1 : 2]
+      if (bucket.length < 12) bucket.push(row)
+    }
+    return buckets.flat().slice(0, 12).map(({ label, kind, href }) => ({ label, kind, href }))
+  }
+  mentionPeople(profileFields = false) {
     const companies = new Map((this.world.db.prepare("SELECT id,json_extract(body,'$.name') AS name FROM crm_rows WHERE collection='companies' AND archived=0").all() as SqlRow[]).map(row => [String(row.id), String(row.name)]))
     // Extract the search fields in SQLite; imported originals and source payloads never enter this response.
-    const people = this.world.db.prepare(`SELECT json_object('id',id,'fullName',json_extract(body,'$.fullName'),'firstName',json_extract(body,'$.firstName'),'lastName',json_extract(body,'$.lastName'),'emails',json_extract(body,'$.emails'),'jobTitle',json_extract(body,'$.jobTitle'),'avatarAssetId',json_extract(body,'$.avatarAssetId'),'companyIds',json_extract(body,'$.companyIds'),'organizationNames',json((SELECT json_group_array(json_extract(role.value,'$.organization')) FROM json_each(body,'$.affiliations') role))) AS body FROM crm_rows WHERE collection='people' AND archived=0 AND json_extract(body,'$.mergedIntoId') IS NULL`).all() as SqlRow[]
+    const extra = profileFields ? "'tags',json_extract(body,'$.tags'),'revision',json_extract(body,'$.revision')," : ''
+    const people = this.world.db.prepare(`SELECT json_object(${extra}'id',id,'fullName',json_extract(body,'$.fullName'),'firstName',json_extract(body,'$.firstName'),'lastName',json_extract(body,'$.lastName'),'emails',json_extract(body,'$.emails'),'jobTitle',json_extract(body,'$.jobTitle'),'avatarAssetId',json_extract(body,'$.avatarAssetId'),'companyIds',json_extract(body,'$.companyIds'),'organizationNames',json((SELECT json_group_array(json_extract(role.value,'$.organization')) FROM json_each(body,'$.affiliations') role))) AS body FROM crm_rows WHERE collection='people' AND archived=0 AND json_extract(body,'$.mergedIntoId') IS NULL`).all() as SqlRow[]
     return { revision: this.revision(), companies: [...companies].map(([id,name]) => ({id,name})), rows: people.map(row => {
       const person = readBody<CrmPerson & { organizationNames: string[] }>(row)!
-      return { id: person.id, fullName: person.fullName, firstName: person.firstName, lastName: person.lastName, emails: person.emails, jobTitle: person.jobTitle, avatarAssetId: person.avatarAssetId, companyNames: unique([...(person.companyIds ?? []).flatMap(id => companies.get(id) ?? []), ...(person.organizationNames ?? []).filter(Boolean)]) }
+      return { ...(profileFields && {tags:person.tags, revision:person.revision}), id: person.id, fullName: person.fullName, firstName: person.firstName, lastName: person.lastName, emails: person.emails, jobTitle: person.jobTitle, avatarAssetId: person.avatarAssetId, companyNames: unique([...(person.companyIds ?? []).flatMap(id => companies.get(id) ?? []), ...(person.organizationNames ?? []).filter(Boolean)]) }
     }) }
   }
   duplicates() {

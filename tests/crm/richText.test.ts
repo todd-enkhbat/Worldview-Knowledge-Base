@@ -87,6 +87,64 @@ it('keeps keyboard formatting and links available without a toolbar', () => {
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Link URL')
 })
 
+it('offers a shorter saved company name and saves the selected mention as a link', async () => {
+  const href = 'http://127.0.0.1:5173/#/people?tab=companies&company=earth-one'
+  const searchMentions = vi.fn(async (name: string) => name === 'Earth One' ? [{ label: 'Earth One', kind: 'Company', href }] : [])
+  instance = mountCrmEditor(host, { label: 'New note', searchMentions })
+  editor().commands.insertContent('@Earth One Gstaad')
+  await vi.waitFor(() => expect(host.querySelector('[role=option]')?.textContent).toBe('Earth One · Company'))
+  expect(searchMentions.mock.calls.map(([query]) => query)).toEqual(['Earth One Gstaad', 'Earth One'])
+  body().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  renderCrmText(host, instance.value)
+  expect(host.querySelector('a')?.href).toBe(href)
+})
+
+it('links unambiguous saved names even when the note is saved without picking a suggestion', async () => {
+  const { resolveCrmNoteMentions } = await import('../../src/crm/richText.ts')
+  const href = 'http://127.0.0.1:5173/#/people?tab=companies&company=earth-one'
+  const search = async (query: string) => query === 'Earth One' ? [{ label: 'Earth One', kind: 'Company', href }] : []
+  for (const text of ['Earth One', '@Earth One Gstaad', '@Earth One, Gstaad 2025']) {
+    renderCrmText(host, await resolveCrmNoteMentions(text, search))
+    expect(host.textContent).toBe(text)
+    expect(host.querySelector('a')?.href).toBe(href)
+  }
+  expect(await resolveCrmNoteMentions('Earth One is an interesting company', search)).toBe('Earth One is an interesting company')
+})
+
+it('narrows visible people immediately and cancels the pending lookup on selection', async () => {
+  vi.useFakeTimers()
+  try {
+    const href = 'http://127.0.0.1:5173/#/people?person=ada'
+    const searchMentions = vi.fn(async () => [
+      { label: 'Alan Turing', kind: 'Person', href: href + '2' },
+      { label: 'Ada Lovelace', kind: 'Person', href },
+    ])
+    instance = mountCrmEditor(host, { label: 'New note', searchMentions })
+    editor().commands.insertContent('@A')
+    await vi.advanceTimersByTimeAsync(80)
+    expect(host.querySelectorAll('[role=option]')).toHaveLength(2)
+    editor().commands.insertContent('d')
+    expect(host.querySelector('[role=option]')?.textContent).toBe('Ada Lovelace · Person')
+    body().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+    await vi.advanceTimersByTimeAsync(400)
+    expect(searchMentions).toHaveBeenCalledTimes(1)
+    expect(instance.value).toContain(href)
+    expect(host.querySelector('[role=option]')).toBeNull()
+  } finally { vi.useRealTimers() }
+})
+
+it('keeps a pasted name fragment inside the active mention', async () => {
+  const searchMentions = vi.fn(async () => [])
+  instance = mountCrmEditor(host, { label: 'New note', searchMentions })
+  editor().commands.insertContent('@Thom')
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', { value: { getData: () => 'as' } })
+  body().dispatchEvent(event)
+  expect(instance.value).toBe('@Thomas')
+  await vi.waitFor(() => expect(searchMentions).toHaveBeenCalledWith('Thomas', expect.any(AbortSignal)))
+})
+
+
 it.each(['Person', 'Company'])('saves an autocomplete selection as a CRM %s link', async kind => {
   const label = kind === 'Company' ? 'Infinity Constellation' : 'Charlie Songhurst'
   const href = 'http://127.0.0.1:5173/#/people?' + (kind === 'Company' ? 'tab=companies&company=1' : 'person=2')

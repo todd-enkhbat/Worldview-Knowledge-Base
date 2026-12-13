@@ -22,7 +22,7 @@ export function TaskInput({search,token,onText,value,onKeyDown,...props}:Omit<Co
     if (!query || !token) return
     const timer=setTimeout(()=>{void search({workspaceToken:token,query,topicsOnly}).then(rows=>{
       if(current){setResults(rows);setStatus(rows.length?'':'No matching records')}
-    }).catch(()=>{if(current)setStatus('Mention search unavailable')})},120)
+    }).catch(()=>{if(current)setStatus('Mention search unavailable')})},60)
     return ()=>{current=false;clearTimeout(timer)}
   },[query,topicsOnly,token,search])
   function choose(item:Mention, field:HTMLTextAreaElement) {

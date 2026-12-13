@@ -9087,7 +9087,7 @@ function te({ search: e, token: t, onText: n, value: r, onKeyDown: i, ...a }) {
 			}).catch(() => {
 				n && d("Mention search unavailable");
 			});
-		}, 120);
+		}, 60);
 		return () => {
 			n = !1, clearTimeout(r);
 		};
@@ -9161,7 +9161,7 @@ function ne(e) {
 	return n < e.length && t.push({ text: e.slice(n) }), t;
 }
 //#endregion
-//#region ../../node_modules/@phosphor-icons/react/dist/defs/Trash.es.js
+//#region node_modules/@phosphor-icons/react/dist/defs/Trash.es.js
 var S = /* @__PURE__ */ new Map([
 	["bold", /* @__PURE__ */ b.createElement(b.Fragment, null, /* @__PURE__ */ b.createElement("path", { d: "M216,48H180V36A28,28,0,0,0,152,8H104A28,28,0,0,0,76,36V48H40a12,12,0,0,0,0,24h4V208a20,20,0,0,0,20,20H192a20,20,0,0,0,20-20V72h4a12,12,0,0,0,0-24ZM100,36a4,4,0,0,1,4-4h48a4,4,0,0,1,4,4V48H100Zm88,168H68V72H188ZM116,104v64a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Zm48,0v64a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Z" }))],
 	["duotone", /* @__PURE__ */ b.createElement(b.Fragment, null, /* @__PURE__ */ b.createElement("path", {
@@ -9193,7 +9193,7 @@ var S = /* @__PURE__ */ new Map([
 });
 C.displayName = "IconBase";
 //#endregion
-//#region ../../node_modules/@phosphor-icons/react/dist/csr/Trash.es.js
+//#region node_modules/@phosphor-icons/react/dist/csr/Trash.es.js
 var w = b.forwardRef((e, t) => /* @__PURE__ */ b.createElement(C, {
 	ref: t,
 	...e,

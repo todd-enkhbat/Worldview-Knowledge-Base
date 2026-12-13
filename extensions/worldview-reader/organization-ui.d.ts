@@ -5,7 +5,7 @@ export interface ReaderRecord {
   [key: string]: unknown
 }
 export function mountOrganizationEditor(host: HTMLElement, options: {
-  searchMentions?: (query: string) => Promise<{label: string; href: string; kind: string}[]>
+  searchMentions?: (query: string, signal?: AbortSignal) => Promise<{label: string; href: string; kind: string}[]>
   actionHost?: HTMLElement | null
   request: (fields: Record<string, unknown>) => Promise<ReaderRecord>
   personLink: (id: string) => void

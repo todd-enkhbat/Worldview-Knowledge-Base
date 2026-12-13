@@ -37,6 +37,7 @@ export function resolveThinker(name: string, topics: readonly ReadingTopic[]): R
 /** Exact normalized aliases and public entity IDs are safe to consolidate automatically. */
 export function sameThinkerIdentity(a: ReadingTopic, b: ReadingTopic): boolean {
   if (!a.thinker || !b.thinker) return false
+  if (a.profile?.crmId !== undefined && b.profile?.crmId !== undefined && a.profile.crmId !== b.profile.crmId) return false
   if (a.wikidataId && b.wikidataId) return a.wikidataId === b.wikidataId
   return [a.name,...a.aliases ?? []].some(left => [b.name,...b.aliases ?? []].some(right => keys(left).some(key => keys(right).includes(key))))
 }

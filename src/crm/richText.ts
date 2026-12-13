@@ -112,7 +112,9 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
   let generation = 0, active = 0, timer: ReturnType<typeof setTimeout> | undefined
   let pendingSearch: AbortController | undefined
   let matches: { label: string; href: string; kind: string }[] = []
+  let currentRange: ReturnType<typeof trigger> = null
   const closeMentions = () => {
+    currentRange = null
     generation++; clearTimeout(timer); pendingSearch?.abort(); matches = []; menu.replaceChildren(); menu.hidden = true
     if (!editor.isDestroyed && mentionPreview.getState(editor.state)?.find().length) {
       editor.view.dispatch(editor.state.tr.setMeta(mentionPreview, DecorationSet.empty))
@@ -147,14 +149,48 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
       { type: 'text', text: ' ' },
     ]).run()
   }
-  function refreshMentions() {
-    closeMentions()
-    const range = trigger(), search = options.searchMentions, version = generation
-    if (!range || !search) return
-    menu.hidden = false
-    const query = range.query.trim()
-    menu.textContent = query ? 'Searching CRM…' : 'Type a person or company name…'
+  function showMatches(rows: typeof matches, range: NonNullable<typeof currentRange>, query: string) {
+    const highlighted = matches[active]?.href
+    matches = rows
+    active = Math.max(0, rows.findIndex(row => row.href === highlighted))
+    menu.replaceChildren(...rows.map((row, index) => {
+      const option = doc.createElement('button')
+      option.type = 'button'; option.setAttribute('role', 'option')
+      option.setAttribute('aria-selected', String(index === active))
+      option.textContent = row.label + ' · ' + row.kind
+      option.onmousedown = event => event.preventDefault()
+      option.onclick = () => { if (matches[index] === row) choose(index) }
+      return option
+    }))
+    if (rows.length) {
+      const hint = doc.createElement('small')
+      hint.textContent = 'Enter or Tab to link'
+      menu.append(hint)
+      if (rows.some(row => row.label.toLowerCase() === query.toLowerCase())) {
+        const decoration = Decoration.inline(range.from, range.to, { class: 'crm-mention-match' })
+        editor.view.dispatch(editor.state.tr.setMeta(mentionPreview, DecorationSet.create(editor.state.doc, [decoration])))
+      }
+    } else menu.textContent = 'No saved people or companies match.'
     positionMentions()
+  }
+  function refreshMentions() {
+    const range = trigger(), search = options.searchMentions
+    // TipTap emits both selectionUpdate and update for the same keystroke.
+    if (!range || !search) { if (currentRange) closeMentions(); return }
+    if (range.from === currentRange?.from && range.to === currentRange.to && range.query === currentRange.query) return
+    const query = range.query.trim()
+    // Only reuse visible matches while narrowing this mention. Never cache across editors or workspaces.
+    const immediate = currentRange?.from === range.from && query && query.startsWith(currentRange.query.trim())
+      ? matches.filter(row => row.label.toLowerCase().includes(query.toLowerCase())) : []
+    closeMentions()
+    currentRange = range
+    const version = generation
+    menu.hidden = false
+    if (immediate.length) showMatches(immediate, range, query)
+    else {
+      menu.textContent = query ? 'Searching CRM…' : 'Type a person or company name…'
+      positionMentions()
+    }
     if (!query) return
     const controller = new AbortController()
     pendingSearch = controller
@@ -167,30 +203,14 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
           rows = await search(shorterName, controller.signal)
           if (version !== generation) return
         }
-        matches = rows; active = 0
-        menu.replaceChildren(...rows.map((row, index) => {
-          const option = doc.createElement('button')
-          option.type = 'button'; option.setAttribute('role', 'option')
-          option.setAttribute('aria-selected', String(index === 0))
-          option.textContent = row.label + ' · ' + row.kind
-          option.onmousedown = event => event.preventDefault()
-          option.onclick = () => choose(index)
-          return option
-        }))
-        if (rows.length) {
-          const hint = doc.createElement('small')
-          hint.textContent = 'Enter or Tab to link'
-          menu.append(hint)
-          if (rows.some(row => row.label.toLowerCase() === query.toLowerCase())) {
-            const decoration = Decoration.inline(range.from, range.to, { class: 'crm-mention-match' })
-            editor.view.dispatch(editor.state.tr.setMeta(mentionPreview, DecorationSet.create(editor.state.doc, [decoration])))
-          }
-        } else menu.textContent = 'No saved people or companies match.'
-        positionMentions()
+        // Keep the button under the pointer if the lookup confirms the visible options.
+        if (immediate.length && rows.length === immediate.length && rows.every((row, i) =>
+          row.href === immediate[i].href && row.label === immediate[i].label && row.kind === immediate[i].kind)) return
+        showMatches(rows, range, query)
       } catch {
-        if (version === generation) { menu.textContent = 'CRM search unavailable'; positionMentions() }
+        if (version === generation) { matches = []; menu.textContent = 'CRM search unavailable'; positionMentions() }
       }
-    }, 350)
+    }, 65)
   }
   const openLink = () => { if (!editor.isEditable) return; bookmark = { from: editor.state.selection.from, to: editor.state.selection.to }; url.value = String(editor.getAttributes('link').href ?? ''); linkForm.hidden = false; url.focus() }
   const editor = new Editor({ element: body, extensions: [MentionPreview, StarterKit.configure({ link: { openOnClick: false, protocols: ['http', 'https'], isAllowedUri: href => !!safeHref(href) } })], content: crmRichContent(value), editable: !options.disabled,
@@ -203,6 +223,7 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             active = (active + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length
             Array.from(menu.querySelectorAll('[role=option]')).forEach((option, index) => option.setAttribute('aria-selected', String(index === active)))
+            menu.children[active]?.scrollIntoView?.({ block: 'nearest' })
             return true
           }
         }
@@ -211,7 +232,16 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
         return false
       },
       // Paste text/Markdown without importing tracking images or arbitrary HTML.
-      handlePaste: (view, event) => { if (!view.editable) return false; const text = event.clipboardData?.getData('text/plain'); if (text === undefined) return false; event.preventDefault(); editor.commands.insertContent(crmRichContent(text).content ?? []); return true },
+      handlePaste: (view, event) => {
+        if (!view.editable) return false
+        const text = event.clipboardData?.getData('text/plain')
+        if (text === undefined) return false
+        event.preventDefault()
+        // A pasted name fragment must stay in the paragraph containing the @.
+        if (trigger() && !/[\r\n]/.test(text)) view.dispatch(view.state.tr.insertText(text))
+        else editor.commands.insertContent(crmRichContent(text).content ?? [])
+        return true
+      },
     },
     onUpdate: () => { value = editor.isEmpty ? '' : crmRichMarkdown(editor.getJSON()).trimEnd(); options.onChange?.(value) },
   })

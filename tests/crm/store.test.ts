@@ -379,7 +379,10 @@ it('provides a compact mention search index with company context and excludes ar
   person('old'); person('duplicate')
   cmd('archive', { collection: 'people', id: 'old', expectedRecordRevision: 1 })
   cmd('merge', { survivorId: 'rohan', duplicateIds: ['duplicate'], expectedRevisions: { rohan: 1, duplicate: 1 } })
+  const tagged=store.mentionPeople(true).rows
+  expect(tagged[0]).toMatchObject({id:'rohan',tags:[],revision:expect.any(Number)})
   const rows = store.mentionPeople().rows
+  expect(rows[0]).not.toHaveProperty('tags')
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({ id: 'rohan', fullName: 'Rohan Anil', companyNames: ['Core Automation'] })
   expect(rows[0]).not.toHaveProperty('raw')

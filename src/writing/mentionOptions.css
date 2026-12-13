@@ -28,3 +28,7 @@
 .mention-identity .is-organization, .mention-identity .crm-org-mark { border-radius: 6px; }
 .mention-identity .crm-org-mark { width: 44px; height: 44px; flex: none; }
 .mention-identity .is-organization img, .mention-identity .crm-org-mark { object-fit: contain; }
+.mention-passage a {color:inherit;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 32%,transparent)}
+.mention-passage a:hover {text-decoration-color:currentColor}
+.mention-passage a strong {color:var(--kb-accent,currentColor)}
+.mention-passage small a {font-weight:500}

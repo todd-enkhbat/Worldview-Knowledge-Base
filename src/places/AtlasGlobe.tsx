@@ -1,3 +1,4 @@
+import { clusterMarkers, markerCount } from './markers.ts'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowCounterClockwise, Minus, Plus } from '@phosphor-icons/react'
 import { GlobeSurface } from './GlobeSurface.tsx'
@@ -25,7 +26,7 @@ export function AtlasGlobe({groups, active, select, focus, switcher, openMap}: {
     if (typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(goal); return }
     const from = current.current, delta = wrapLongitude(goal.lon - from.lon), started = performance.now()
     function step(now: number) {
-      const progress = Math.min(1,(now-started)/440), mix = 1 - (1-progress)**3
+      const progress = Math.min(1,(now-started)/300), mix = 1 - (1-progress)**3
       apply(normalizedView(from.lat+(goal.lat-from.lat)*mix,from.lon+delta*mix))
       frame.current = progress < 1 ? requestAnimationFrame(step) : null
     }
@@ -53,22 +54,10 @@ export function AtlasGlobe({groups, active, select, focus, switcher, openMap}: {
   const radius = Math.min(size.w*.43,size.h*.46)*zoom, cx=size.w/2, cy=size.h/2
   const project=useMemo(()=>globeProjection(view),[view])
   const ordered = useMemo(() => [...groups].sort((a,b)=>Number(b.id===active)-Number(a.id===active)), [groups,active])
-  const points=useMemo(()=>{
-    const list:{x:number;y:number;groups:AtlasGroup[];total:number}[]=[]
-    const buckets = new Map<string, typeof list>(), spacing = 24
-    for (const group of ordered) {
-      const pos=location(group); if(!pos)continue
-      const mark=project(pos.lat,pos.lon), x=cx+radius*mark.x, y=cy+radius*mark.y
-      if(mark.z<=.016 || x<8 || y<8 || x>size.w-8 || y>size.h-8)continue
-      const col=Math.floor(x/spacing),row=Math.floor(y/spacing)
-      let near: typeof list[number] | undefined
-      for(let dx=-1;dx<=1&&!near;dx++) for(let dy=-1;dy<=1&&!near;dy++) near=buckets.get((col+dx)+','+(row+dy))?.find(p=>Math.hypot(p.x-x,p.y-y)<spacing)
-      if(near){near.groups.push(group);near.total+=group.entries.length;continue}
-      const entry={x,y,groups:[group],total:group.entries.length},key=col+','+row
-      list.push(entry);const bucket=buckets.get(key)??[];bucket.push(entry);buckets.set(key,bucket)
-    }
-    return list
-  },[ordered,project,cx,cy,radius,size])
+  const points=useMemo(()=>clusterMarkers(ordered,(lat,lon)=>{
+    const mark=project(lat,lon), x=cx+radius*mark.x, y=cy+radius*mark.y
+    return mark.z<=.016 || x<8 || y<8 || x>size.w-8 || y>size.h-8 ? null : {x,y}
+  },38),[ordered,project,cx,cy,radius,size])
   const touches = useRef(new Map<number, {x:number; y:number}>())
   const pinch = useRef(0), dragged = useRef(false), zoomFrame = useRef(0), goalZoom = useRef(1)
   const adjust = useCallback((factor:number, animate = true) => {
@@ -164,7 +153,7 @@ export function AtlasGlobe({groups, active, select, focus, switcher, openMap}: {
       <GlobeSurface view={view} radius={radius} width={size.w} height={size.h} theme={theme} markers={points}/>
       {points.map((point,index)=>{const g=point.groups[0],cluster=point.groups.length>1,label=cluster?point.groups.length+' locations near '+g.title.replace(/^near\s+/i,''):g.title
         const showLabel=g.id===active || (!active && index===0 && point.x>54 && point.x<size.w-54)
-        return <button type="button" key={g.id} data-globe-marker={g.id} className="atlas-pin atlas-sphere-pin" style={{left:point.x,top:point.y}} data-selected={g.id===active} data-label-side={point.x>size.w*.65?'left':'right'} title={label} aria-label={label+', '+point.total+' records'} onClick={e=>{ if(e.detail===0)openRecords(point.groups) }}><i>{point.total>1?(point.total>=1000?Math.round(point.total/100)/10+'k':point.total):<span/>}</i>{showLabel && <small>{cluster && !/^near\s/i.test(g.title) ? 'Near '+g.title : g.title}</small>}</button>})}
+        return <button type="button" key={g.id} data-globe-marker={g.id} className="atlas-pin atlas-sphere-pin" style={{left:point.x,top:point.y}} data-selected={g.id===active} data-label-side={point.x>size.w*.65?'left':'right'} title={label} aria-label={label+', '+point.total+' records'} onClick={e=>{ if(e.detail===0)openRecords(point.groups) }}><i>{point.total>1?markerCount(point.total):<span/>}</i>{showLabel && <small>{cluster && !/^near\s/i.test(g.title) ? 'Near '+g.title : g.title}</small>}</button>})}
     </div>
     <footer><span id={title}>Drag to rotate · Click the globe to open the map</span><span>Natural Earth</span></footer>
   </section>

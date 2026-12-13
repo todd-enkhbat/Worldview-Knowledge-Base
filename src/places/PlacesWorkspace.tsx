@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowSquareOut, BookmarkSimple, CalendarBlank, Camera, CaretRight, Compass, Crosshair, GlobeHemisphereWest, MagnifyingGlass, MapPin, Path, PlugsConnected, Users, X } from '@phosphor-icons/react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowSquareOut, BookmarkSimple, CalendarBlank, Camera, CaretRight, Compass, Crosshair, GlobeHemisphereWest, MagnifyingGlass, MapPin, Path, ArrowLeft, ArrowUpRight, Plus, Users, X } from '@phosphor-icons/react'
 import { crmAll } from '../crm/client.ts'
 import { CrmAvatar } from '../crm/CrmControls.tsx'
 import { subscribeRepo } from '../data/repo.ts'
 import { AtlasMap } from './AtlasMap.tsx'
 import { MapSources } from './MapSources.tsx'
-import { contactPlaces, groupAtlasEntries, layerNames, locateEntry, photoVisit, photosDuringVisit, sourceNames, visitDuration, type AtlasEntry, type AtlasGroup } from './atlas.ts'
+import { contactPlaces, groupAtlasEntries, layerNames, locateEntry, locationIndex, photoVisit, photosDuringVisit, sourceNames, visitDuration, type AtlasEntry, type AtlasGroup } from './atlas.ts'
 import { initializePlaces, nativePhotoId, usePlaces } from './store.ts'
 import { useMapCalendars } from './useMapCalendars.ts'
+import { trapKeys } from '../hud/DurabilityKit.tsx'
 import './atlas.css'
 
 const icons = { saved:BookmarkSimple, event:CalendarBlank, photo:Camera, person:Users, visit:Path }
@@ -31,10 +32,17 @@ function PhotoDetail({photo, photos, visits, onClose, onPhoto}: {photo:AtlasEntr
   const dialog=useRef<HTMLDialogElement>(null)
   const [limit,setLimit]=useState(24)
   const context=useMemo(()=>photoVisit(photo,photos,visits),[photo,photos,visits])
-  useEffect(()=>{const el=dialog.current;el?.showModal();return()=>el?.close()},[])
+  useLayoutEffect(()=>{
+    const el=dialog.current, opener=document.activeElement
+    el?.showModal()
+    return ()=>{
+      el?.close()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({preventScroll:true})
+    }
+  },[])
   const others=context.photos.filter(p=>p.id!==photo.id)
   const span=visitDuration(context.photos.at(0)?.startedAt ?? null,context.photos.at(-1)?.startedAt ?? null)
-  return <dialog className="atlas-photo-detail" ref={dialog} aria-label="Photo details" onCancel={onClose}>
+  return <dialog className="atlas-photo-detail" ref={dialog} aria-label="Photo details" onCancel={e=>{e.preventDefault();onClose()}}>
     <header><h2>{photo.title}</h2><button type="button" aria-label="Close photo" onClick={onClose}><X/></button></header>
     <div className="atlas-photo-preview"><EntryPicture key={photo.id} entry={photo}/></div>
     <p><strong>{dateLabel(photo.startedAt) || 'Capture time unavailable'}</strong></p><p>{photo.address || photo.nearby || 'Recorded location'} · {photo.latitude?.toFixed(4)}°, {photo.longitude?.toFixed(4)}°</p>
@@ -69,26 +77,61 @@ function Records({group, photos,onPhoto}: {group:AtlasGroup; photos:AtlasEntry[]
     {limit<group.entries.length && <button type="button" onClick={()=>setLimit(limit+30)}>Show more records</button>}
   </div>
 }
-function PlaceDetails({groups,chosen,onChoose,photos,onPhoto,onLocate,close}: {
+function PlaceDetails({groups:nearby,chosen,onChoose,photos,onPhoto,onLocate,close}: {
   groups:AtlasGroup[]; chosen?:AtlasGroup; onChoose:(group:AtlasGroup|null)=>void; photos:AtlasEntry[];
   onPhoto:(photo:AtlasEntry)=>void; onLocate:(group:AtlasGroup)=>void; close:()=>void
 }) {
   const heading=useRef<HTMLHeadingElement>(null), [limit,setLimit]=useState(40)
-  useEffect(()=>{heading.current?.focus({preventScroll:true}); if(matchMedia('(max-width:780px)').matches) heading.current?.scrollIntoView({block:'nearest'})},[groups,chosen?.id])
+  const [locations,setLocations]=useState(false)
+  const regions=useMemo(()=>locationIndex(nearby),[nearby])
+  const [regionId,setRegionId]=useState('')
+  const region=regions.length===1 ? regions[0] : regions.find(item=>item.key===regionId)
+  const groups=region?.groups ?? nearby
+  const choosing=!region && !chosen
+  const aggregate=useMemo(()=>({
+    ...groups[0],id:'combined',title:region?.title ?? 'Nearby places',
+    entries:groups.flatMap(group=>group.entries).sort((a,b)=>(b.startedAt ?? '').localeCompare(a.startedAt ?? ''))
+  }),[groups,region])
+  const groupId=groups[0].id
+  const current=chosen ?? aggregate
   const counts=new Map<string,number>()
-  for(const entry of chosen?.entries ?? []) counts.set(entry.kind,(counts.get(entry.kind) ?? 0)+1)
+  for(const entry of current.entries) counts.set(entry.kind,(counts.get(entry.kind) ?? 0)+1)
   const labels:Record<string,[string,string]>={person:['person','people'],photo:['photo','photos'],event:['event','events'],visit:['visit','visits'],saved:['place','places']}
+  useEffect(()=>{
+    const el=heading.current
+    el?.focus({preventScroll:true})
+    if (el && el.getBoundingClientRect().top>innerHeight*.6) el.scrollIntoView({block:'start'})
+  },[chosen?.id,groupId,regionId])
   return <section className="atlas-place-detail" aria-label="Explore location">
-    <header><div><h3 ref={heading} tabIndex={-1}>{chosen?.title ?? 'Nearby locations'}</h3><p>{chosen ? [...counts].map(([kind,n])=>n.toLocaleString()+' '+labels[kind][n===1?0:1]).join(' · ') : groups.length.toLocaleString()+' locations'}</p></div><button aria-label="Close location" title="Back to location index" onClick={close}><X size={18}/></button></header>
-    <div className="atlas-panel-scroll" key={chosen?.id ?? 'locations'}>
-    {chosen ? <><div className="atlas-location-actions">
-      {groups.length>1 && <button onClick={()=>onChoose(null)}>All {groups.length} locations</button>}
-      {chosen.latitude!==null && <button onClick={()=>onLocate(chosen)}><Crosshair size={14}/>Zoom here</button>}
-      {chosen.entries.every(e=>e.approximate) && <small>City-level location</small>}</div>
-      <Records key={chosen.id} group={chosen} photos={photos} onPhoto={onPhoto}/></> :
-      <>{groups.slice(0,limit).map(g=><button key={g.id} className="atlas-place-row" onClick={()=>onChoose(g)}><MapPin/><span><strong>{g.title}</strong><small>{g.latitude?.toFixed(3)}°, {g.longitude?.toFixed(3)}°</small></span><em>{g.entries.length}</em><CaretRight/></button>)}
-      {groups.length>limit && <button className="atlas-more" onClick={()=>setLimit(limit+40)}>More locations</button>}</>}
-    </div></section>
+    <header><div><h3 ref={heading} tabIndex={-1}>{current.title}</h3>
+      <p>{[...counts].map(([kind,n])=>n.toLocaleString()+' '+labels[kind][n===1?0:1]).join(' · ')}</p></div>
+      <button aria-label="Close location" title="Back to places" onClick={close}><X size={18}/></button></header>
+    <div className="atlas-location-actions">
+      {!choosing && !chosen && regions.length>1 && <button onClick={()=>{setRegionId('');setLocations(false)}}><ArrowLeft size={14}/>{regions.length} places</button>}
+      {!choosing && groups.length>1 && (chosen ? <button onClick={()=>{setLocations(true);onChoose(null)}}><ArrowLeft size={14}/>Locations</button> :
+        <><button aria-pressed={!locations} onClick={()=>setLocations(false)}>Records</button>
+        <button aria-pressed={locations} onClick={()=>setLocations(true)}>{groups.length.toLocaleString()} locations</button></>)}
+      {!choosing && current.latitude!==null && <button onClick={()=>onLocate(current)}><Crosshair size={14}/>Zoom here</button>}
+      {chosen && chosen.entries.every(e=>e.approximate) && <small>City estimate</small>}
+    </div>
+    <div className="atlas-panel-scroll" key={chosen?.id ?? regionId+String(locations)}>
+      {choosing ? <>{regions.slice(0,limit).map(item=>
+        <button className="atlas-place-row" key={item.key} onClick={()=>{setRegionId(item.key);setLocations(false)}}>
+          <MapPin size={18} weight="duotone"/><span><strong>{item.title}</strong><small>{item.context}</small></span>
+          <em>{item.total.toLocaleString()}</em><CaretRight size={13}/>
+        </button>)}
+        {regions.length>limit && <button className="atlas-more" onClick={()=>setLimit(limit+40)}>More places</button>}</> :
+        !chosen && locations ? <>{groups.slice(0,limit).map(group=>{
+        const first=group.entries[0]
+        return <button key={group.id} className="atlas-place-row" onClick={()=>onChoose(group)}>
+          <MapPin/><span><strong>{first.address || first.title || group.title}</strong>
+          <small>{[first.startedAt?.slice(0,10),group.latitude?.toFixed(3)+'°, '+group.longitude?.toFixed(3)+'°'].filter(Boolean).join(' · ')}</small></span>
+          <em>{group.entries.length}</em><CaretRight/></button>
+      })}
+      {groups.length>limit && <button className="atlas-more" onClick={()=>setLimit(limit+40)}>More locations</button>}</> :
+        <Records key={current.id} group={current} photos={photos} onPhoto={onPhoto}/>}
+    </div>
+  </section>
 }
 export default function PlacesWorkspace() {
   const entries=usePlaces(s=>s.entries), placesError=usePlaces(s=>s.error), loaded=usePlaces(s=>s.loaded)
@@ -116,38 +159,109 @@ export default function PlacesWorkspace() {
   const chosen=groups.find(g=>g.id===selected)
   const count=groups.reduce((total,g)=>total+g.entries.length,0)
   const [expanded,setExpanded]=useState(false)
-  const invoker=useRef<HTMLElement|null>(null)
-  function resetResults() { setOpened([]); setSelected(''); setFocus(null); setLimit(30); if(results.current) results.current.scrollTop=0 }
-  const [opened,setOpened]=useState<AtlasGroup[]>([])
+  const [sort,setSort]=useState('count')
+  const regions=useMemo(()=>locationIndex(groups,sort),[groups,sort])
+  const [opened,setOpened]=useState<string[]>([])
+  const byId=useMemo(()=>new Map(groups.map(g=>[g.id,g])),[groups])
+  const locations=useMemo(()=>opened.flatMap(id=>byId.get(id) ?? []),[byId,opened])
+  const sources=useRef<HTMLDialogElement>(null)
+  const previous=useRef({offset:0,id:'',origin:null as HTMLElement|null})
   const openGroups=useCallback((items:AtlasGroup[])=>{
-    invoker.current=document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setOpened(items); setSelected(items.length===1 ? items[0].id : '')
+    if (!items.length) return
+    previous.current={offset:results.current?.scrollTop ?? 0,id:items[0].id,origin:document.activeElement as HTMLElement|null}
+    setOpened(items.map(g=>g.id));setSelected(items.length===1 ? items[0].id : '')
   },[])
+  function resetResults() {
+    setOpened([]);setSelected('');setFocus(null);setLimit(30)
+    if(results.current)results.current.scrollTop=0
+  }
+  function clear() {setQuery('');setLayer('');setAccount('');resetResults();search.current?.focus()}
   function closeLocation() {
     setOpened([]);setSelected('')
-    requestAnimationFrame(()=>{if(invoker.current?.isConnected)invoker.current.focus({preventScroll:true});else search.current?.focus({preventScroll:true})})
+    requestAnimationFrame(()=>{
+      const {offset,id,origin}=previous.current
+      if(results.current)results.current.scrollTop=offset
+      const target=origin?.isConnected ? origin : origin?.hasAttribute('data-region') ?
+        results.current?.querySelector<HTMLElement>('[data-region="'+CSS.escape(id)+'"]') :
+        document.querySelector<HTMLElement>('[data-marker-id="'+CSS.escape(id)+'"],[data-globe-marker="'+CSS.escape(id)+'"]')
+      const fallback=expanded?document.querySelector<HTMLElement>('.atlas-projections button'):search.current
+      const restore=target ?? fallback
+      restore?.focus({preventScroll:true})
+    })
   }
+  useEffect(()=>{
+    function shortcut(e:KeyboardEvent) {
+      if (e.key!=='/' || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented || document.querySelector('dialog[open]') ||
+        (e.target as Element)?.closest?.('input,textarea,select,[contenteditable]')) return
+      e.preventDefault();search.current?.select()
+    }
+    if(!expanded) window.addEventListener('keydown',shortcut)
+    return ()=>window.removeEventListener('keydown',shortcut)
+  },[expanded])
+  const loading=!loaded || peopleLoading
+  const filters=query || layer || account
+  const totals=useMemo(()=>{
+    const sums=new Map<string,number>()
+    for(const entry of rows)if(!account || entry.account===account)sums.set(entry.kind,(sums.get(entry.kind)??0)+1)
+    return sums
+  },[rows,account])
   return <div className="world-atlas">
-    <header className="atlas-title"><div><h2>Your atlas</h2><p>{!loaded || peopleLoading ? 'Finding your places…' : groups.length.toLocaleString()+(groups.length===1?' location · ':' locations · ')+count.toLocaleString()+(count===1?' record':' records')}</p></div>
-      <a className="atlas-source-jump" href="#atlas-source-panel" onClick={e=>{e.preventDefault();const el=document.getElementById('atlas-source-panel') as HTMLDetailsElement|null;if(el){el.open=!el.open; if(el.open){el.scrollIntoView({block:'nearest'});el.querySelector('summary')?.focus()}}}}><PlugsConnected size={16}/>Sources</a></header>
-    <div className="atlas-controls"><label className="atlas-search"><MagnifyingGlass size={17}/><input ref={search} type="search" aria-label="Search your atlas" placeholder="Search places, people, organizations or photos…" value={query} onChange={e=>{setQuery(e.target.value);resetResults()}}/>{query && <button type="button" aria-label="Clear atlas search" onClick={()=>{setQuery('');resetResults();search.current?.focus()}}><X size={14}/></button>}</label>
-      <a className="atlas-source-jump" href={'#/people?tab=people&network='+encodeURIComponent(query)}>People network</a>
-      {accounts.length>0 && <select aria-label="Filter by source account" value={account} onChange={e=>{setAccount(e.target.value);resetResults()}}><option value="">All accounts</option>{accounts.map(a=><option key={a}>{a}</option>)}</select>}
+    <header className="atlas-title">
+      <div><h2>Atlas</h2>
+        <p role="status">{loading?'Finding your places…':groups.length.toLocaleString()+(groups.length===1?' location':' locations')+' · '+count.toLocaleString()+(count===1?' record':' records')}</p></div>
+      <div className="atlas-controls">
+        <label className="atlas-search"><MagnifyingGlass size={17}/>
+          <input ref={search} type="search" aria-label="Search your atlas" placeholder="Search your atlas" value={query}
+            onKeyDown={e=>{if(e.key==='Enter' && regions.length && !e.nativeEvent.isComposing)openGroups(regions[0].groups)}}
+            onChange={e=>{setQuery(e.target.value);resetResults()}}/>
+          {query ? <button type="button" aria-label="Clear atlas search" onClick={()=>{setQuery('');resetResults();search.current?.focus()}}><X size={16}/></button>:<kbd>/</kbd>}
+        </label>
+        <button className="atlas-source-jump" aria-haspopup="dialog" onClick={()=>sources.current?.showModal()}><Plus size={17}/>Add & sync</button>
+      </div>
+    </header>
+    <div className="atlas-filter-bar">
+      <div className="atlas-layers" role="group" aria-label="Map layers">{['',...Object.keys(layerNames)].map(k=>{
+        const key=k as keyof typeof icons, Icon=icons[key] ?? GlobeHemisphereWest
+        return <button key={key} type="button" aria-pressed={layer===key} onClick={()=>{setLayer(key);resetResults()}}><Icon size={16}/>{layerNames[key] ?? 'All'}{key && <small>{(totals.get(key)??0).toLocaleString()}</small>}</button>
+      })}</div>
+      <div className="atlas-secondary">
+        {accounts.length>0 && <select aria-label="Filter by source account" value={account} onChange={e=>{setAccount(e.target.value);resetResults()}}><option value="">All accounts</option>{accounts.map(a=><option key={a}>{a}</option>)}</select>}
+        {filters && <button onClick={clear}>Clear <X size={13}/></button>}
+        <a href={'#/people?tab=people&network='+encodeURIComponent(query)}>People network <ArrowUpRight size={14}/></a>
+      </div>
     </div>
-    <div className="atlas-layers" role="group" aria-label="Map layers">{['',...Object.keys(layerNames)].map(k=>{
-      const key=k as keyof typeof icons, Icon=icons[key] ?? GlobeHemisphereWest
-      return <button key={key} type="button" aria-pressed={layer===key} onClick={()=>{setLayer(key);resetResults()}}><Icon size={14}/>{layerNames[key] ?? 'All'}</button>
-    })}</div>
-    <div className={'atlas-layout'+(expanded?' is-expanded':'')} onKeyDown={e=>{if(e.key==='Escape' && opened.length){ e.preventDefault();closeLocation() }}}><AtlasMap expanded={expanded} onExpand={setExpanded} groups={groups} active={selected} select={openGroups} focus={focus}/>
-      {opened.length ? <PlaceDetails groups={opened} chosen={chosen} onChoose={g=>setSelected(g?.id ?? '')} photos={photos} onPhoto={setOpenPhoto} onLocate={g=>setFocus({...g})} close={closeLocation}/> : <section className="atlas-index"><header><h3>Location index</h3><span>{groups.length.toLocaleString()}</span></header>
-        <div className="atlas-index-scroll" ref={results}>{groups.length ? <>{groups.slice(0,limit).map(g=><button type="button" className="atlas-place-row" key={g.id} onClick={()=>{openGroups([g]);setFocus(g)}}>
-          <MapPin size={16} weight={g.latitude===null?'light':'duotone'}/><span><strong>{g.title}</strong><small>{[...new Set(g.entries.map(e=>sourceNames[e.provider]))].join(' · ')}{g.latitude===null?' · Unmapped':''}</small></span><em>{g.entries.length}</em><CaretRight size={13}/></button>)}
-          {limit<groups.length && <button type="button" className="atlas-more" onClick={()=>setLimit(limit+50)}>Show more places</button>}</> :
-        <div className="atlas-empty"><Compass size={28}/><strong>{!loaded || peopleLoading?'Loading places…':query || layer || account?'No matching locations':'Your atlas starts here'}</strong><p>{query || layer || account?'Try another search or map layer.':'Connect a calendar or import saved places in Sources.'}</p></div>}</div></section>}
+    <div className={'atlas-layout'+(expanded?' is-expanded':'')} role={expanded?'dialog':undefined} aria-label={expanded?'Expanded atlas':undefined} aria-modal={expanded || undefined}
+      onKeyDown={e=>{
+        if(e.key==='Escape' && locations.length){e.preventDefault();closeLocation();return}
+        if(expanded && e.key==='Tab')trapKeys(e,e.currentTarget,null)
+      }}>
+      <AtlasMap expanded={expanded} onExpand={setExpanded} groups={groups} active={selected || locations[0]?.id || ''} select={openGroups} focus={focus}/>
+      {locations.length ? <PlaceDetails key={locations[0].id} groups={locations} chosen={chosen} onChoose={g=>setSelected(g?.id ?? '')} photos={photos} onPhoto={setOpenPhoto} onLocate={g=>setFocus({...g})} close={closeLocation}/> :
+        <section className="atlas-index">
+          <header><h3>Places <span>{regions.length.toLocaleString()}</span></h3>
+            <select aria-label="Sort places" value={sort} onChange={e=>{setSort(e.target.value);resetResults()}}>
+              <option value="count">Most records</option><option value="recent">Most recent</option><option value="name">Name A–Z</option>
+            </select>
+          </header>
+          <div className="atlas-index-scroll" ref={results}>{regions.length ? <>{regions.slice(0,limit).map(region=>{
+            const first=region.groups[0]
+            const summary=region.groups.length>1 ? region.groups.length.toLocaleString()+' locations' : sourceNames[first.entries[0].provider]
+            return <button type="button" className="atlas-place-row" data-region={first.id} key={region.key} onClick={()=>openGroups(region.groups)}>
+              <MapPin size={18} weight={first.latitude===null?'light':'duotone'}/>
+              <span><strong>{region.title}</strong><small>{[region.context,sort==='recent' && region.latest ? region.latest.slice(0,10):summary].filter(Boolean).join(' · ')}</small></span>
+              <em>{region.total.toLocaleString()}</em><CaretRight size={13}/></button>
+          })}{limit<regions.length && <button type="button" className="atlas-more" onClick={()=>setLimit(limit+50)}>Show more places</button>}</> :
+            <div className="atlas-empty"><Compass size={28}/><strong>{loading?'Loading places…':filters?'No matching locations':'Your atlas starts here'}</strong>
+              {!loading && <button className="atlas-source-jump" onClick={()=>{setExpanded(false);if(filters)clear();else sources.current?.showModal()}}>{filters?'Clear filters':'Add places'}</button>}
+            </div>}
+          </div>
+        </section>}
     </div>
-    {(peopleError || placesError) && <p role="status" className="atlas-error">{[placesError,peopleError].filter(Boolean).join(' · ')}</p>}
-
+    {(peopleError || placesError) && <p role="alert" className="atlas-error">{[placesError,peopleError].filter(Boolean).join(' · ')}</p>}
     {openPhoto && <PhotoDetail photo={openPhoto} photos={photos} visits={visits} onPhoto={setOpenPhoto} onClose={()=>setOpenPhoto(null)}/>}
-    <details id="atlas-source-panel" className="atlas-sources"><summary><PlugsConnected size={17}/>Map sources<CaretRight size={14}/></summary><MapSources calendars={calendars}/></details>
+    <dialog ref={sources} aria-labelledby="atlas-sources-title" className="atlas-sources">
+      <header><h2 id="atlas-sources-title">Add & sync places</h2><button aria-label="Close sources" onClick={()=>sources.current?.close()}><X size={18}/></button></header>
+      <MapSources calendars={calendars}/>
+    </dialog>
   </div>
 }

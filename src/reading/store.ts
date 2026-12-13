@@ -1,3 +1,4 @@
+import { changeTags } from '../profiles/tags.ts'
 import { consolidateThinkers } from './thinkerMerge.ts'
 import { resolveThinker, thinkerAliases, thinkerNamesMatch } from './thinkerIdentity.ts'
 import { canMoveFolder, folderTrail } from './hierarchy.ts'
@@ -22,14 +23,14 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 const scope = (): Scope | null => isRepoReady() ? { store: getStore(), generation, replacement: getWorldGeneration() } : null
 const current = (value: Scope) => isRepoReady() && getStore() === value.store && boundStore === value.store && generation === value.generation && getWorldGeneration() === value.replacement
 const changed = () => new Error('The active workspace changed. Open this reading item again before saving.')
-function publish(snapshot: ReadingSnapshot) { useReading.setState({ ...snapshot, loaded: true, error: null }) }
+function publish(snapshot: ReadingSnapshot) { useReading.setState({ profileTags:undefined, ...snapshot, loaded: true, error: null }) }
 
 export function resetReading(): void {
   generation++
   queue = Promise.resolve()
   for (const stop of cleanup.splice(0)) stop()
   boundStore = null
-  useReading.setState({ ...emptyReading(), loaded: false, busy: false, error: null })
+  useReading.setState({ profileTags:undefined, ...emptyReading(), loaded: false, busy: false, error: null })
 }
 export async function refreshReading(): Promise<void> {
   if (!isRepoReady()) return
@@ -47,7 +48,7 @@ export async function initializeReading(): Promise<void> {
     resetReading(); boundStore = store
     cleanup.push(subscribeRepo((change) => {
       if (boundStore !== store || !isRepoReady() || getStore() !== store) return
-      if (change.type === 'wipe' || change.type === 'import') { generation++; queue = Promise.resolve(); useReading.setState({ ...emptyReading(), loaded: false, busy: false, error: null }) }
+      if (change.type === 'wipe' || change.type === 'import') { generation++; queue = Promise.resolve(); useReading.setState({ profileTags:undefined, ...emptyReading(), loaded: false, busy: false, error: null }) }
       if (change.type === 'wipe' || change.type === 'import' || change.type === 'kv' && change.keys.includes(READING_KV)) void refreshReading().catch(() => {})
     }))
     cleanup.push(useRepoStatus.subscribe((status) => { if (!status.ready && boundStore === store) resetReading() }))
@@ -198,6 +199,9 @@ export function addReadingNote(sourceId: string, text: string) {
 export function updateReadingNote(id: string, text: string) { return mutate((snapshot) => { const note = snapshot.notes.find((entry) => entry.id === id); if (!note) throw new Error('This reading note is no longer available.'); note.text = noteText(text); note.updatedAt = Date.now(); return note }) }
 export function removeReadingNote(id: string): Promise<void> { return mutate((snapshot) => { snapshot.notes = snapshot.notes.filter((entry) => entry.id !== id) }) }
 const topicTerms = (topic: ReadingTopic) => [topic.name, ...(topic.aliases ?? [])].map(normalized)
+export function updateProfileTags(key:string, aliases:string[], add:string[], remove?:string) {
+  return mutate(snapshot=>changeTags(snapshot,key,aliases,add,remove), false)
+}
 export function mergeDuplicateThinkers() { return mutate(snapshot => consolidateThinkers(snapshot), false) }
 function resolveReadingTopic(snapshot: ReadingSnapshot, name: string): ReadingTopic {
   const clean = readingName(name), existing = resolveThinker(clean, snapshot.topics) ?? snapshot.topics.find(topic => topicTerms(topic).includes(normalized(clean)))
@@ -206,15 +210,100 @@ function resolveReadingTopic(snapshot: ReadingSnapshot, name: string): ReadingTo
   snapshot.topics.push(topic)
   return topic
 }
+/** Save a name file locally. Never resolve a selected contact by a fuzzy name or send it for enrichment. */
+export function saveNameFile(name: string, topicId?: string, patch: import('./types.ts').ProfileFacts = {}) {
+  return mutate(snapshot => {
+    const clean = readingName(name)
+    const existing = snapshot.topics.find(t => topicId ? t.id === topicId || t.previousIds?.includes(topicId) : topicTerms(t).includes(normalized(clean)))
+    if (topicId && !existing) throw Error('This profile changed. Reopen it before saving.')
+    if (existing && !existing.thinker) throw Error('Open this concept in Profiles and choose “Mark as person” first.')
+    if (!topicId && existing && Object.keys(patch).length) throw Error('Open the existing name file to edit or link it.')
+    if (patch.crmId && snapshot.topics.some(t => t !== existing && t.profile?.crmId === patch.crmId)) throw Error('That contact already has a name file. Unlink it there first.')
+    const topic: ReadingTopic = existing ?? { id: crypto.randomUUID(), name: clean, createdAt: Date.now(), thinker: true }
+    if (!existing) snapshot.topics.push(topic)
+    if (Object.keys(patch).length) {
+      topic.profile = { ...topic.profile, ...patch }
+      if (patch.crmId) topic.skipPortraitLookup = true
+      topic.updatedAt = Date.now()
+    }
+    return topic
+  }, false)
+}
+
+/** Keep the original topic ID, aliases, source links and writing anchors when classifying a person. */
+export function markTopicAsPerson(id: string) {
+  return mutate(snapshot => {
+    const topic = topicOf(snapshot, id)
+    if (topic.thinker) return topic
+    if (resolveThinker(topic.name, snapshot.topics)) throw Error('A similar person already exists. Check their name file before changing this concept.')
+    topic.thinker = true
+    topic.skipPortraitLookup = true
+    topic.updatedAt = Date.now()
+    return topic
+  }, false)
+}
+
+interface PublicThinker {
+  wikidataId: string
+  description?: string
+  aliases?: string[]
+  canonicalName?: string
+  portrait?: string
+  source?: string
+}
+
+// Startup publishes several snapshots in succession. A new scan can reuse the
+// outstanding request, but only the current workspace may apply its result.
+const pendingPortraits = new Map<string, Promise<PublicThinker | undefined>>()
+export function lookupThinker(name: string, wikidataId?: string): Promise<PublicThinker | undefined> {
+  const body = JSON.stringify({name,wikidataId})
+  const key = generation + ':' + body
+  const pending = pendingPortraits.get(key)
+  if (pending) return pending
+  const request = fetch('/api/study/thinker-portrait', {
+    method:'POST', headers:{'content-type':'application/json','x-wv-client':'reading'},
+    body, signal:AbortSignal.timeout(12000)
+  }).then(async response => {
+    if (!response.ok) throw Error('Portrait lookup unavailable.')
+    const result = await response.json()
+    if (!result || !/^Q\d+$/.test(result.wikidataId) || (wikidataId && result.wikidataId !== wikidataId)) return
+    return {...result, aliases:Array.isArray(result.aliases) ? result.aliases.slice(0,40) : []} as PublicThinker
+  }).finally(() => pendingPortraits.delete(key))
+  pendingPortraits.set(key,request)
+  return request
+}
+
+function setPortrait(topic: ReadingTopic, portrait?: string, source?: string) {
+  delete topic.portraitSource
+  delete topic.portraitPage
+  topic.skipPortraitLookup = !portrait
+  if (portrait) topic.portrait = portrait
+  else delete topic.portrait
+  if (portrait && source) {
+    if (source.startsWith('https://commons.wikimedia.org/wiki/File:')) topic.portraitSource = source
+    else topic.portraitPage = source
+  }
+}
+
+function applyPublicThinker(topic: ReadingTopic, match: PublicThinker) {
+  // A delayed lookup must respect edits, hidden portraits and explicit CRM links.
+  if (topic.profile?.crmId || topic.skipPortraitLookup || topic.portrait ||
+      (topic.wikidataId && topic.wikidataId !== match.wikidataId)) return
+  topic.wikidataId = match.wikidataId
+  if (match.description) topic.publicDescription = match.description.slice(0,500)
+  const aliases = [...topic.aliases ?? [],...match.aliases ?? [],match.canonicalName]
+  topic.aliases = [...new Set(aliases)].filter((alias): alias is string =>
+    typeof alias === 'string' && alias !== topic.name && !!alias.trim() && alias.length <= 160).slice(0,50)
+  if (match.portrait && match.source) setPortrait(topic,match.portrait,match.source)
+}
+
 export async function saveThinker(name: string) {
   const clean = readingName(name)
   const requestedStore = getStore(), requestedReplacement = getWorldGeneration()
-  let identity: {wikidataId:string; aliases:string[]; canonicalName?:string} | undefined
+  let identity: PublicThinker | undefined
   if (!resolveThinker(clean, useReading.getState().topics) && !thinkerAliases(clean).length) {
     try {
-      const response = await fetch('/api/study/thinker-portrait', {method:'POST',headers:{'content-type':'application/json','x-wv-client':'reading'},body:JSON.stringify({name:clean}),signal:AbortSignal.timeout(12000)})
-      const result = response.ok ? await response.json() : null
-      if (result && /^Q\d+$/.test(result.wikidataId)) identity = {wikidataId:result.wikidataId,aliases:Array.isArray(result.aliases) ? result.aliases.filter((alias:unknown):alias is string => typeof alias === 'string' && alias.length <= 160).slice(0,40) : [],canonicalName:typeof result.canonicalName === 'string' && result.canonicalName.length <= 160 ? result.canonicalName : undefined}
+      identity = await lookupThinker(clean)
     } catch { /* Manual creation remains available when public enrichment is offline. */ }
   }
   if (!isRepoReady() || getStore() !== requestedStore || getWorldGeneration() !== requestedReplacement) throw changed()
@@ -224,10 +313,7 @@ export async function saveThinker(name: string) {
     const existing = publicMatches[0] ?? resolveThinker(clean, snapshot.topics)
     if (!existing && snapshot.topics.filter(topic => topic.thinker && [topic.name,...topic.aliases ?? []].some(alias => thinkerNamesMatch(clean,alias))).length > 1) throw Error('This name matches multiple profiles. Choose the full name of the person you mean.')
     const topic = existing ?? resolveReadingTopic(snapshot, clean)
-    if (identity) {
-      topic.wikidataId = identity.wikidataId
-      topic.aliases = [...new Set([...(topic.aliases ?? []), ...identity.aliases, ...(identity.canonicalName ? [identity.canonicalName] : [])])].filter(alias => alias !== topic.name).slice(0,49)
-    }
+    if (identity) applyPublicThinker(topic,identity)
     topic.thinker = true
     topic.aliases = [...new Set([...(topic.aliases ?? []), ...thinkerAliases(name), name.trim()])].filter(alias => alias !== topic.name).slice(0, 50)
     return topic
@@ -242,6 +328,7 @@ export function saveProfileEntry(name: string, input: { body: string; attachment
     const trimOffset = input.body.length - input.body.trimStart().length
     const mentions = (input.mentions ?? []).map(mention => {
       if (input.body.slice(mention.start,mention.end) !== mention.name) throw Error('A mention changed. Select the name again.')
+      if (mention.crmId) return { name:mention.name, start:mention.start-trimOffset, end:mention.end-trimOffset, crmId:mention.crmId, targetId:'crm:'+mention.crmId }
       const target = snapshot.topics.find(t => t.id === mention.targetId) ?? resolveReadingTopic(snapshot,mention.name)
       target.thinker = true
       return {...mention,targetId:target.id,start:mention.start-trimOffset,end:mention.end-trimOffset}
@@ -270,23 +357,22 @@ export function saveProfileEntry(name: string, input: { body: string; attachment
   })
 }
 
-export function saveThinkerPortrait(name: string, portrait?: string, source?: string, publicProfile?: {wikidataId:string;description:string;aliases?:string[];canonicalName?:string}) {
+export function restoreOfflinePortrait(id:string) {
+  return mutate(snapshot=>{
+    const topic=topicOf(snapshot,id)
+    delete topic.portrait
+    delete topic.portraitSource
+    delete topic.portraitPage
+    delete topic.skipPortraitLookup
+  },false)
+}
+export function saveThinkerPortrait(name: string, portrait?: string, source?: string, publicProfile?: PublicThinker) {
   return mutate(snapshot => {
     const topic = resolveReadingTopic(snapshot, name)
     topic.thinker = true
-    if (publicProfile) {
-      topic.wikidataId = publicProfile.wikidataId
-      topic.publicDescription = publicProfile.description
-      topic.aliases = [...new Set([...(topic.aliases ?? []), ...(publicProfile.aliases ?? []), ...(publicProfile.canonicalName ? [publicProfile.canonicalName] : [])])].filter(alias => alias !== topic.name && alias.trim() && alias.length <= 160).slice(0,50)
-      if (!portrait) return
-    }
-    if (source && (topic.portrait || topic.skipPortraitLookup)) return
-    topic.skipPortraitLookup = !portrait
-    if (source) topic.portraitSource = source
-    else delete topic.portraitSource
-    if (portrait) topic.portrait = portrait
-    else delete topic.portrait
-  })
+    if (publicProfile) applyPublicThinker(topic,{...publicProfile,portrait,source})
+    else if (!source || !(topic.portrait || topic.skipPortraitLookup || topic.profile?.crmId)) setPortrait(topic,portrait,source)
+  },false)
 }
 export function createTopic(name: string) {
   return mutate(snapshot => resolveReadingTopic(snapshot, name))

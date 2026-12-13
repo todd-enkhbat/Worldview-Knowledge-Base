@@ -4,6 +4,7 @@ import { CrmError } from './crmStore.ts'
 import { organizationHomepageHost, type CatalogCompanyWebsite } from './crmProfileUrls.ts'
 
 import { isProfileMediaLabel } from './crmOrganizations.ts'
+import { extractProfile, type BiographyInput } from '../extensions/worldview-reader/extract.js'
 
 export type ExtractedCrmProfile = Omit<CrmProfileCaptureInput, 'requestId'>
 const MAX_BYTES = 512 * 1024
@@ -18,7 +19,7 @@ function bounded(value: string, label: string) { if (!value.trim() || Buffer.byt
 const decode = (value: string) => value.replace(/&#(?:x([a-f0-9]+)|(\d+));|&(amp|quot|apos|lt|gt|nbsp|ndash|mdash|middot|hellip);/gi, (match, hex, number, name: string) => { if (hex || number) { const code = Number.parseInt(hex || number, hex ? 16 : 10); return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match } return ({ amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', ndash: '–', mdash: '—', middot: '·', hellip: '…' } as Record<string, string>)[name.toLowerCase()] || match })
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const tags = new Set(['article', 'main', 'section', 'div', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'code', 'strong', 'b', 'em', 'i', 'u', 's', 'br', 'hr', 'a', 'span', 'table', 'thead', 'tbody', 'tr', 'th', 'td'])
-function readableHtml(source: string, url: string) {
+function readableHtml(source: string, url: string, images: BiographyInput['images']) {
   let html = source.replace(/<!--[\s\S]*?-->/g, '')
   for (const tag of ['script', 'style', 'noscript', 'iframe', 'object', 'svg', 'math', 'form', 'textarea', 'select', 'button', 'nav', 'aside', 'footer', 'template']) html = html.replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}\\s*>`, 'gi'), '')
   html = html.replace(/<(?:input|embed|link|meta)\b[^>]*\/?\s*>/gi, '')
@@ -31,6 +32,11 @@ function readableHtml(source: string, url: string) {
     if (match[1]) { const index = stack.map(frame => frame.tag).lastIndexOf(tag), frame = stack[index]; if (index >= 0) stack.splice(index); return frame && !frame.hidden && tags.has(tag) ? `</${tag}>` : '' }
     const hidden = stack.some(frame => frame.hidden) || /(?:^|\s)hidden(?:\s|=|$)|aria-hidden\s*=\s*["']?true\b|(?:display\s*:\s*none|visibility\s*:\s*hidden)|\b(?:visually-hidden|sr-only)\b/i.test(match[3])
     if (!['br', 'hr', 'img', 'wbr', 'area', 'base', 'col', 'source', 'track', 'param'].includes(tag) && !/\/\s*$/.test(match[3])) stack.push({ tag, hidden })
+    if (!hidden && tag === 'img' && images.length < 24) {
+      const attrs = tagAttributes(token)
+      const src = publicUrl(attrs['data-src'] || attrs.src, url)
+      if (src) images.push({src, alt:attrs.alt || ''})
+    }
     if (hidden || !tags.has(tag)) return ''
     const href = tag === 'a' ? match[3].match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i) : null, target = href ? publicUrl(decode(href[1] ?? href[2] ?? href[3]), url) : ''
     return `<${tag}${target ? ` href="${escape(target)}" rel="noreferrer noopener"` : ''}>`
@@ -167,10 +173,11 @@ function facultyEducationPage(source: string, html: string, url: string, title: 
   return { url, title, profile, text: [name, 'Education', ...lines].join('\n'), html: '<article><h1>' + escape(name) + '</h1><h2>Education</h2><ul>' + lines.map(line => '<li>' + escape(line) + '</li>').join('') + '</ul></article>' }
 }
 
-/** Parse declared primary entities only. Does not execute HTML, fetch links, or inspect Article.author. */
+/** Use visible primary subjects only. Never execute page scripts or infer a profile from Article.author. */
 export function profileFromHtml(source: string, inputUrl: string, expectedCompanyName?: string, catalog?: CatalogCompanyWebsite): ExtractedCrmProfile {
   const url = sourceUrl(inputUrl); bounded(source, 'The source HTML')
-  const html = readableHtml(source, url), text = readableText(html), h1 = clean(readableText(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || ''), 400)
+  const images: BiographyInput['images'] = []
+  const html = readableHtml(source, url, images), text = readableText(html), h1 = clean(readableText(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || ''), 400)
   const page = new URL(url), pageTitle = clean(decode(source.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || ''), 300)
   const facultyDirectory = /(?:\.edu(?:\.[a-z]{2})?|\.ac\.[a-z]{2})$/i.test(page.hostname) &&
     /\/(?:people(?:_individual)?|faculty(?:-directory)?|directory|academic-staff|profiles)\/[^/]+/i.test(page.pathname)
@@ -192,6 +199,25 @@ export function profileFromHtml(source: string, inputUrl: string, expectedCompan
   if (faculty) return faculty
   const identities = new Set(entities.map(entity => `${entity.kind}:${nameKey(entity.schema.name)}`))
   if (!identities.size && text) {
+    if (h1 && !expectedCompanyName && html.split(/<h1>/i).length === 2 &&
+        !/(?:^|\.)(?:linkedin|facebook|instagram|twitter|x)\.com$/i.test(page.hostname) &&
+        !scripts.some(script => /"@type"\s*:\s*"(?:(?:https?:\/\/)?schema\.org\/)?(?:NewsArticle|BlogPosting|Article)"/i.test(script[2])) &&
+        !/article:published_time|\bitemtype=["'][^"']*NewsArticle/i.test(source)) {
+      const paragraphs: string[] = []
+      for (const node of html.slice(html.indexOf('</h1>')+5).matchAll(/<(p|h2|h3)>([\s\S]*?)<\/\1>/gi)) {
+        const value = clean(readableText(node[2]),12000)
+        if (node[1] !== 'p') {
+          if (paragraphs.length && !/^(?:bio|biography|about|overview)$/i.test(value)) break
+        } else if (value) paragraphs.push(value)
+        if (paragraphs.length === 12) break
+      }
+      const article = [...source.matchAll(/<meta\b[^>]*>/gi)].some(([tag]) => {
+        const attrs = tagAttributes(tag)
+        return (attrs.property || attrs.name) === 'og:type' && attrs.content?.toLowerCase() === 'article'
+      })
+      const bio = extractProfile(null, false, {url,title:pageTitle,heading:h1,images,paragraphs,article})
+      if (bio) return bio
+    }
     const profile = companyHomepage(source, url, expectedCompanyName, catalog)
     if (profile) { bounded(text, 'The readable profile'); bounded(html, 'The readable snapshot'); return { url, title: profile.name, text, html, profile } }
   }

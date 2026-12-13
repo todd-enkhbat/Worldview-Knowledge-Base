@@ -35,6 +35,7 @@ const workspaceOrigin = () => 'http://127.0.0.1:' + workspacePort
 let paired = false, following = false, followingFolk = false
 const submitting = new Set()
 let sourceProfileName = '', preview = null, previewStarted = false, toolsInitialized = false
+let previewFailure = ''
 let groups = [], selectedGroupId = '', visibleGroups = [], activeIndex = -1
 let people = [], pageUrl = '', selectedPerson = '', rosterStarted = false, rosterBusy = false
 let organizationKey = '', closeOrganization
@@ -177,6 +178,7 @@ function isProfilePage() {
 async function loadPreview(person) {
   if (previewStarted && !person || !canCapture() || folkAppPage || !/^https?:\/\//.test(tab?.url || '')) return
   previewStarted = true
+  previewFailure = ''
   try {
     const result = await send('reader-profile-preview', person ? {selectedUrl:person.url,sourceUrl:pageUrl} : {})
     if (!result?.preview || !Array.isArray(result.groups)) throw Error('Reader could not load this profile.')
@@ -223,6 +225,7 @@ async function loadPreview(person) {
   } catch (error) {
     if (person) throw error
     previewStarted = false
+    previewFailure = error.message
     if (isProfilePage()) element('error').textContent = error.message
   }
 }
@@ -278,14 +281,19 @@ function showOrganizationEditor(refresh = false) {
         if (!response.ok) throw Error('CRM search unavailable')
         return response.json()
       }
-      // Resolve exact companies through the existing CRM-only route before searching the full workspace.
-      const companyResult = await fetchMatches('organization', { ...identity, action: 'company-suggestions', query }).catch(() => null)
+      // The paired search already includes companies. Avoid scanning the whole
+      // organization directory before every person lookup.
       cancelled?.throwIfAborted()
-      const exact = companyResult?.suggestions?.filter(row => row.source === 'CRM' && row.id && row.name.toLowerCase() === query.toLowerCase()) ?? []
-      if (exact.length) return exact.map(row => ({ label: row.name, kind: 'Company', href: origin + '/#/people?tab=companies&company=' + encodeURIComponent(row.id) }))
-      const rows = await fetchMatches('todos-mentions', { workspaceToken: recordFingerprint, query, topicsOnly: false, crmOnly: true })
-      if (!Array.isArray(rows)) throw Error('CRM search unavailable')
-      return rows.filter(row => row.kind === 'Company' || row.kind === 'Person').map(row => ({ ...row, href: origin + '/' + row.href }))
+      const rows = await fetchMatches('todos-mentions', { workspaceToken: identity.workspace, query, topicsOnly: false, crmOnly: true }).catch(() => null)
+      cancelled?.throwIfAborted()
+      const matches = Array.isArray(rows) ? rows.filter(row => row.kind === 'Company' || row.kind === 'Person') : []
+      if (matches.length || (cancelled && Array.isArray(rows))) return matches.map(row => ({ ...row, href: origin + '/' + row.href }))
+      // Preserve exact company resolution on save and compatibility with older services.
+      const companies = await fetchMatches('organization', { ...identity, action: 'company-suggestions', query })
+      const exact = companies.suggestions.filter(row => row.source === 'CRM' && row.id && row.name.toLowerCase() === query.toLowerCase())
+        .map(row => ({ label: row.name, kind: 'Company', href: origin + '/#/people?tab=companies&company=' + encodeURIComponent(row.id) }))
+      if (!exact.length && !Array.isArray(rows)) throw Error('CRM search unavailable')
+      return exact
     },
     personLink(id) {
       void openWorldview(workspaceOrigin() + '/#/people?person=' + encodeURIComponent(id))
@@ -535,7 +543,16 @@ async function refresh() {
   await loadPreview()
   await loadRoster()
   drawRoster()
-  element('no-profile').hidden = !paired || !!preview || !!people.length || folkAppPage
+  element('no-profile').hidden = !canCapture() || !!preview || !!people.length || folkAppPage
+  if (!element('no-profile').hidden) {
+    const unsupported = !/^https?:\/\//.test(tab?.url || '')
+    const unmatched = /No single named|could not identify|could not load this profile/i.test(previewFailure)
+    element('profile-result').textContent = unsupported ? 'Open a web page' : unmatched ? 'Couldn’t match a profile' : 'Couldn’t read this page'
+    element('profile-hint').textContent = unsupported ? 'Open Reader from a biography or company website.' :
+      unmatched ? 'If the page is still loading, check again when the name and bio are visible.' :
+      previewFailure || 'Return to the original tab and try again.'
+    element('rescan-profile').hidden = unsupported
+  }
   element('capture-tools').hidden = !paired || folkAppPage || (!preview && !/linkedin\.com\/(in|company|school)\//i.test(tab?.url || ''))
   element('reader-tools').hidden = !paired || folkAppPage && !following
   element('stop').hidden = !following
@@ -544,7 +561,7 @@ async function refresh() {
   if (preview && !following) element('state').textContent = 'Connected'
   if (!toolsInitialized) {
     element('capture-tools').open = false
-    element('more-tools').open = !preview && !people.length
+    element('more-tools').open = false
     toolsInitialized = true
   }
   if (!element('delivery-tools').hidden) element('more-tools').open = true
@@ -622,6 +639,19 @@ function focusProfileAction() {
   const first = existing ? (element('open-desktop-record').hidden ? element('open-record') : element('open-desktop-record')) : element('quick-add')
   first.focus()
 }
+element('rescan-profile').addEventListener('click', async () => {
+  const button = element('rescan-profile')
+  button.disabled = true
+  button.textContent = 'Checking…'
+  element('error').textContent = ''
+  previewStarted = rosterStarted = false
+  try {
+    await refresh()
+    if (preview) focusProfileAction()
+    else if (people.length) element('visible-rows').querySelector('button')?.focus()
+  } catch (error) { element('error').textContent = error.message }
+  finally { button.disabled = false; button.textContent = 'Check again' }
+})
 element('browse-people').addEventListener('click', () => void openWorldview(workspaceOrigin() + '/#/people').catch(error => { element('error').textContent = error.message }))
 element('connect').addEventListener('click', async () => { element('connect').disabled = true; element('error').textContent = ''; try { const status = await send('reader-status'); const result = status.pendingConnection ? { openUrl: workspaceOrigin() + '/#/sources?connection=browser' } : await send('reader-connect', { port: element('workspace-port').value }); if (result.openUrl) await chrome.tabs.create({ url: result.openUrl }); await refresh() } catch (error) { element('error').textContent = error instanceof Error ? error.message : 'Open Worldview locally, then try connecting again.' } finally { element('connect').disabled = false } })
 for (const [id, type, message] of [['profile-data','reader-profile-data',''],['folk-photos','reader-folk-photos',''],['folk-follow','reader-folk-follow',''],['folk-search-diagnostic','reader-folk-search-diagnostic',''],['folk-search-photos','reader-folk-search-photos',''],['folk-search-follow','reader-folk-search-follow',''],['profile','reader-profile',''],['follow','reader-follow','Article saved. Reading progress is followed only in this chosen tab.'],['highlight','reader-highlight','Selected passage and comment saved.'],['stop','reader-stop','Following stopped for this tab.'],['pair','reader-pair','Pairing saved on this browser.'],['retry','reader-retry','All pending captures delivered.'],['discard','reader-discard','Pending captures discarded.'],['disconnect','reader-disconnect','Browser disconnected. Revoke its token in Worldview too.']]) {
@@ -699,7 +729,7 @@ if (readerWindow) {
   chrome.tabs.onActivated?.addListener(active => { if (active.windowId === tab?.windowId) void checkSource() })
 }
 
-try { await refresh() } catch { element('error').textContent = 'The reader could not initialize. Reload this unpacked extension.' }
+try { await refresh() } catch (error) { element('error').textContent = error instanceof Error ? error.message : 'The reader could not initialize.' }
 
 element('mode-person').onclick = async () => {
   showTool('person')

@@ -341,6 +341,34 @@ it('captures a faculty bio on an academic content page with paragraph-formatted 
   expect(() => capture(html, 'https://religion.example.edu/content/news')).toThrow('No single named')
 })
 
+it('recognizes a faculty profile with wrapped rich-text sections and a separate portrait sidebar', () => {
+  const url = 'https://religion.columbia.edu/content/thomas-yarnall'
+  const html = `<title>Thomas Yarnall | Department of Religion</title><main>
+    <article><h1><span>Thomas Yarnall</span></h1>
+      <section><h2><div>Education</div></h2><div><p>Ph.D., Religion, Columbia University, 2003<br>
+        M.Phil., Religion, Columbia University, 1998<br>M.A.,&nbsp;, Religion, Columbia University, 1995<br>
+        B.A., Religion, Amherst College, 1983</p></div></section>
+      <section><h2><div>Biography</div></h2><div><p><strong>Dr. Tom Yarnall</strong> is an Associate Research Scholar.</p><p>He edits scholarly translations.</p></div>
+        <p>Department news</p></section>
+    </article><aside><section><img alt="photo of Thomas Yarnall" src="/portrait.jpg">
+      <div class="field--name-field-cu-title-department">Associate Research Scholar, Department of Religion</div>
+    </section><section>Office Hours</section></aside></main>`
+  const result = capture(html, url)
+  expect(result.profile).toMatchObject({
+    entityType: 'person', name: 'Thomas Yarnall', headline: 'Associate Research Scholar, Department of Religion',
+    description: 'Dr. Tom Yarnall is an Associate Research Scholar.\n\nHe edits scholarly translations.',
+    images: [{ isProfile: true, subjectName: 'Thomas Yarnall' }],
+    affiliations: [
+      { degree: 'Ph.D.', endDate: '2003' },
+      { degree: 'M.Phil.', field: 'Religion', organization: 'Columbia University', endDate: '1998' },
+      { degree: 'M.A.', field: 'Religion', organization: 'Columbia University', endDate: '1995' },
+      { degree: 'B.A.', organization: 'Amherst College', endDate: '1983' },
+    ],
+  })
+  expect(result.text).not.toMatch(/Department news|Office Hours/)
+  expect(() => capture(html.replace('Biography</div></h2><div>', 'Biography</div></h2><div hidden>'), url)).toThrow('No single named')
+})
+
 function applicationWorker(){
   const f=worker(), documentId='top-doc'
   f.local.values.pairing={token,port:5173}
@@ -388,4 +416,57 @@ it('stops the selected application observer on a same-path query change or tab c
   expect(await f.send(another,f.sender)).toMatchObject({ok:false,stopped:true})
   expect(f.tracking()).toBeUndefined()
   expect(f.fetcher).not.toHaveBeenCalled()
+})
+
+it('finds a titled office biography and the name in its portrait filename in Reader and URL collection', () => {
+  const url = 'https://president.columbia.edu/content/about-president-jennifer-l-mnookin'
+  const html = `<title>About President Jennifer L. Mnookin | Office of the President</title>
+    <main><h1><span>About President Jennifer L. Mnookin</span></h1>
+      <img src="/banner.jpg" alt="Columbia University">
+      <img alt="A woman wearing a blue suit" src="/people/jennifer-mnookin-columbia-bio.jpg.webp">
+      <p><strong>Jennifer L. Mnookin</strong> became the 21<sup>st</sup>&nbsp;president of Columbia University on July 1, 2026.</p>
+      <p>Her work spans several fields.</p><h2>Announcements</h2><p>Other news</p></main>`
+  for (const result of [capture(html,url),profileFromHtml(html,url)]) {
+    expect(result.profile).toMatchObject({entityType:'person',name:'Jennifer L. Mnookin',headline:'President',
+      affiliations:[{organization:'Columbia University',role:'President',current:true}],
+      images:[{subjectName:'Jennifer L. Mnookin',isProfile:true,url:'https://president.columbia.edu/people/jennifer-mnookin-columbia-bio.jpg.webp'}]})
+    expect(result.text).not.toMatch(/Other news|Announcements|21 st/)
+  }
+})
+
+it('handles ordinary leadership and speaker pages without requiring an education section or visible portrait', () => {
+  for(const path of ['leadership/ren-park','speakers/ren-park','about/ren-park','bios/ren-park']) {
+    const url = 'https://institute.example/'+path
+    const html = '<title>Ren Park | Institute</title><main><h1>Dr. Ren Park</h1><p>Ren Park serves as director of Green Science.</p><img src="/alex-smith.jpg" alt="Alex Smith"></main>'
+    for(const result of [capture(html,url),profileFromHtml(html,url)]) {
+      expect(result.profile).toMatchObject({name:'Ren Park',images:[],headline:'Director'})
+    }
+  }
+})
+
+it('recognizes a plain directory biography even when the image has only a filename', () => {
+  const html = '<title>Ren Park | Archive</title><main><h1>Ren Park</h1><img alt="Portrait" src="/ren-park.jpg"><p>Ren Park is the executive director of Green Science.</p></main>'
+  for (const page of ['people/ren-park', 'team/ren-park', 'biography']) {
+    const url = 'https://archive.example/' + page
+    for (const result of [capture(html, url), profileFromHtml(html, url)]) {
+      expect(result.profile).toMatchObject({
+        name: 'Ren Park', images: [{url: 'https://archive.example/ren-park.jpg'}],
+        affiliations: [{organization: 'Green Science', current: true}],
+      })
+    }
+  }
+})
+
+it('declines articles, rosters, hidden text and biographical paragraphs about a different person', () => {
+  for (const [path,extra,lead] of [
+    ['news/ren-park','','Ren Park'], ['speakers/ren-park','<h1>Jo Lee</h1>','Ren Park'],
+    ['people/ren-park','<meta property="article:published_time" content="2026-01-01">','Ren Park'],
+    ['people/ren-park','<p hidden>Ren Park is a principal at the institute.</p>','Jo Lee'],
+    ['people/ren-park','<script type="application/ld+json">{"@type":"NewsArticle"}</script>','Ren Park'],
+  ]) {
+    const url='https://institute.example/'+path
+    const html='<title>Ren Park</title><main><h1>Ren Park</h1>'+extra+'<p>'+lead+' is a scientist at the institute.</p></main>'
+    expect(()=>capture(html,url)).toThrow()
+    expect(()=>profileFromHtml(html,url)).toThrow()
+  }
 })

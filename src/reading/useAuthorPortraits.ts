@@ -1,14 +1,15 @@
 import { sameThinkerIdentity } from './thinkerIdentity.ts'
 import {useWriting} from '../writing/store.ts'
-import {useEffect,useMemo} from 'react'
+import {useEffect,useMemo,useRef} from 'react'
 import {useBookshelf} from '../bookshelf/store.ts'
 import {useKnowledge} from '../knowledge/index.ts'
 import {getStore,getWorldGeneration,isRepoReady} from '../data/repo.ts'
 import {parseVaultMetadata} from '../knowledge/vault.ts'
-import {mergeDuplicateThinkers,saveThinker,saveThinkerPortrait,useReading} from './store.ts'
+import {lookupThinker,mergeDuplicateThinkers,saveThinker,saveThinkerPortrait,useReading} from './store.ts'
 import {philosophyEntries,thinkerPortrait} from './thinkerPortraits.ts'
 
 export function useAuthorPortraits(enabled:boolean) {
+  const saving = useRef(new Set<string>())
   const books=useBookshelf(s=>s.books), topics=useReading(s=>s.topics), loaded=useReading(s=>s.loaded)
   const sources=useKnowledge(s=>s.sources), versions=useKnowledge(s=>s.versions)
   const writings=useWriting(s=>s.docs)
@@ -33,9 +34,13 @@ export function useAuthorPortraits(enabled:boolean) {
       }
       for(const link of note.links) if(thinkerPortrait(link.target) || /^\p{Lu}[\p{L}.'’-]+(?: (?:de|van|von|du|da|del|la|di|der|\p{Lu}[\p{L}.'’-]+)){1,6}$/u.test(link.target)) all.add(link.target)
     }
-    const skip=new Set(topics.filter(t=>t.portrait || t.skipPortraitLookup).flatMap(t=>[t.name,...t.aliases??[]]).map(n=>n.toLowerCase()))
+    const skip=new Set(topics.filter(t=>t.portrait || t.skipPortraitLookup || t.profile?.crmId).flatMap(t=>[t.name,...t.aliases??[]]).map(n=>n.toLowerCase()))
     const known=new Set(topics.filter(t=>t.thinker).flatMap(t=>[t.name,...t.aliases??[]]).map(n=>n.toLowerCase()))
-    return {create:[...all].filter(n=>n.trim() && n.length<=160 && !known.has(n.toLowerCase()) && (explicit.has(n) || thinkerPortrait(n) || philosophyEntries.has(n.toLowerCase()))),lookup:[...all].filter(n=>n.trim() && n.length<=200 && !skip.has(n.toLowerCase()) && !thinkerPortrait(n))}
+    const ids = new Map(topics.filter(t=>t.thinker && t.wikidataId).map(t=>[t.name,t.wikidataId]))
+    const lookup = [...all].filter(n=>n.trim() && n.length<=200 && !skip.has(n.toLowerCase()) && !thinkerPortrait(n,ids.get(n)))
+      .map(name=>({name,wikidataId:ids.get(name)}))
+      .sort((a,b)=>Number(!!b.wikidataId)-Number(!!a.wikidataId))
+    return {create:[...all].filter(n=>n.trim() && n.length<=160 && !known.has(n.toLowerCase()) && (explicit.has(n) || thinkerPortrait(n) || philosophyEntries.has(n.toLowerCase()))),lookup}
   },[books,topics,sources,versions,writings])
   useEffect(()=>{
     if(!enabled || !loaded || !isRepoReady()) return
@@ -50,17 +55,24 @@ export function useAuthorPortraits(enabled:boolean) {
         if(controller.signal.aborted) return
         await saveThinker(name)
       }
-      for(const name of names.lookup) {
+      for(const {name,wikidataId} of names.lookup) {
         if(controller.signal.aborted) return
-        const cacheKey='author-portrait-retry:'+name.normalize('NFKC').toLowerCase()
-        if(Number(sessionStorage.getItem(cacheKey))>Date.now()) continue
+        const cacheKey='author-portrait-retry:v2:'+(wikidataId ?? name.normalize('NFKC').toLowerCase())
+        if(saving.current.has(cacheKey) || Number(sessionStorage.getItem(cacheKey))>Date.now()) continue
         try {
-          const response=await fetch('/api/study/thinker-portrait',{method:'POST',headers:{'content-type':'application/json','x-wv-client':'reading'},body:JSON.stringify({name}),signal:controller.signal})
-          if(!response.ok) throw Error()
-          const match=await response.json()
+          const match = await lookupThinker(name,wikidataId)
           if(controller.signal.aborted || !isRepoReady() || store!==getStore() || generation!==getWorldGeneration()) return
-          if(!match?.portrait) sessionStorage.setItem(cacheKey,String(Date.now()+86400000))
-          if(match) await saveThinkerPortrait(name,match.portrait,match.source,match.wikidataId ? match : undefined)
+          if (!match?.portrait) {
+            const retryAt = String(Date.now()+86400000)
+            sessionStorage.setItem(cacheKey,retryAt)
+            if (match) sessionStorage.setItem('author-portrait-retry:v2:'+match.wikidataId,retryAt)
+          }
+          if (match && (!wikidataId || match.portrait)) {
+            // The store refreshes before committing. Ignore that still-blank snapshot.
+            saving.current.add(cacheKey)
+            try { await saveThinkerPortrait(name,match.portrait,match.source,match) }
+            finally { saving.current.delete(cacheKey) }
+          }
         } catch {
           // Navigation can interrupt an in-flight lookup. The next scan retries it.
           if(controller.signal.aborted) return
@@ -73,5 +85,5 @@ export function useAuthorPortraits(enabled:boolean) {
     const timer=window.setInterval(retry,300000)
     window.addEventListener('online',retry)
     return ()=>{controller.abort();window.clearInterval(timer);window.removeEventListener('online',retry)}
-  },[enabled,loaded,names])
+  },[enabled,loaded,names,topics])
 }

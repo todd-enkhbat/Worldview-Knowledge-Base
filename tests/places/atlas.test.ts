@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { groupAtlasEntries, locateEntry, photosDuringVisit, visitDuration } from '../../src/places/atlas.ts'
+import { clusterMarkers, markerCount } from '../../src/places/markers.ts'
+import { locationIndex, groupAtlasEntries, locateEntry, photosDuringVisit, visitDuration } from '../../src/places/atlas.ts'
 import { createPlace } from '../../src/places/imports.ts'
 
 it('finds a geotagged photo by its subject, album and nearby city without moving its actual pin', () => {
@@ -39,4 +40,27 @@ it('leaves undated photographs outside a timed visit',async()=>{
   const photo=createPlace({file:'Photos'},{identity:'p',kind:'photo',provider:'apple-photos',title:'Undated',point:[42,-70]})
   const visit={...photo,kind:'visit' as const,startedAt:'2026-01-01',endedAt:'2026-01-02'}
   expect(photoVisit(photo,[],[visit])).toEqual({visit:null,photos:[photo]})
+})
+
+it('summarizes nearby coordinates by city while keeping every record and exact location',()=>{
+  const photos=[40.750,40.752,40.752].map((lat,i)=>locateEntry(createPlace({file:'Camera'},
+    {identity:String(i),kind:'photo',provider:'apple-photos',title:'Walk '+i,point:[lat,-73.99]})))
+  const groups=groupAtlasEntries(photos,'','','')
+  expect(groups).toHaveLength(2)
+  const regions=locationIndex(groups)
+  expect(regions).toHaveLength(1)
+  expect(regions[0]).toMatchObject({title:'New York',total:3,groups})
+  expect(regions[0].groups.map(group=>group.latitude)).toEqual([40.752,40.750])
+})
+
+it('clusters across bucket boundaries in screen space without losing counts or capping at 99',()=>{
+  const entries=[43,44,95].map((longitude,i)=>locateEntry(createPlace({file:'Camera'},
+    {identity:String(i),kind:'photo',provider:'apple-photos',title:'Walk '+i,point:[1,longitude]})))
+  const groups=groupAtlasEntries(entries,'','','')
+  const pins=clusterMarkers(groups,(y,x)=>({x,y}),44)
+  expect(pins).toHaveLength(2)
+  expect(pins[0].total).toBe(2)
+  expect(pins[1].x-pins[0].x).toBeGreaterThanOrEqual(44)
+  expect(markerCount(578)).toBe('578')
+  expect(markerCount(1230)).toBe('1.2k')
 })

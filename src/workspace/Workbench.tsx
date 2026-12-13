@@ -9,7 +9,7 @@ import '../study/enki-todos.css'
 import './workspace-spacing.css'
 import { StudyDesk } from '../study/StudyDesk.tsx'
 import { Activity, lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { Tray, Quotes, ArrowUpRight, CaretDown, FunnelSimple, Microphone, List, Moon, SidebarSimple, BookOpen, Books, CaretLeft, ChatCircle, Check, CheckSquare, ClockCounterClockwise, DownloadSimple, FileText, FolderOpen, GearSix, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, UploadSimple, Trash as TrashIcon, X, Briefcase, ClipboardText, Toolbox, Translate } from '@phosphor-icons/react'
+import { IdentificationCard, Tray, Users, Quotes, ArrowUpRight, CaretDown, FunnelSimple, Microphone, List, Moon, SidebarSimple, BookOpen, Books, CaretLeft, ChatCircle, Check, CheckSquare, ClockCounterClockwise, DownloadSimple, FileText, FolderOpen, GearSix, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, UploadSimple, Trash as TrashIcon, X, Briefcase, ClipboardText, Toolbox, Translate } from '@phosphor-icons/react'
 import { useApp, useWorld } from '../app/store.ts'
 import { refreshCloudAiStatus, useChat } from '../ai/chat/session.ts'
 import { trapKeys } from '../hud/DurabilityKit.tsx'
@@ -17,6 +17,7 @@ import { CommandMenu, openCommandMenu } from './CommandMenu.tsx'
 import { useAppearance, useCompactViewport } from './appearance.ts'
 import { useAuth } from '../data/auth.ts'
 import { getStore, getWorldGeneration, isRepoReady, subscribeRepo, useRepoStatus } from '../data/repo.ts'
+import { INBOX_KEY } from '../capture/inbox.ts'
 import { FirstRun } from '../hud/FirstRun.tsx'
 import { Settings } from '../hud/Settings.tsx'
 import { NodeEditor } from '../hud/NodeEditor.tsx'
@@ -32,6 +33,7 @@ import { cancelKnowledgeJob, captureThought, getSourceOriginal, importKnowledgeF
 import { exploreWorkspaceRecord, openWorkspaceRecord, rememberReaderPosition, rememberWorkspaceSection, selectWorkspaceRecord, setWorkspaceQuery, setWorkspaceSources, useWorkspace, workspaceHomeHash, workspaceScopeForAccount, type WorkspaceSection } from './state.ts'
 import { flushWorkspacePersistence, initializeWorkspacePersistence, useWorkspacePersistence } from './persistence.ts'
 import { libraryDestination, passageHref, searchReturnHref, workspacePositionKey } from './routes.ts'
+import { TodayProfiles } from '../profiles/TodayProfiles.tsx'
 import { TodayContinue } from './TodayContinue.tsx'
 import { SharedCapture } from './SharedCapture.tsx'
 import type { RetrievalEngine, SourceKind } from '../knowledge/types.ts'
@@ -59,10 +61,18 @@ import './workbench.css'
 import './workspace-polish.css'
 import './paneLayout.css'
 import './workspace-atmosphere.css'
+import { Horizon } from './Horizon.tsx'
+import { Loading } from '../ui/Loading.tsx'
+import { Motion } from '../ui/Motion.tsx'
+import * as m from 'motion/react-m'
+import { graphReturn } from '../world/graphReturn.ts'
+import './experience.css'
+import './editorial.css'
 
 const CaptureInbox = lazy(() => import('../capture/CaptureInbox.tsx'))
 const StudyActivity = lazy(() => import('./StudyActivity.tsx'))
 const QuoteCollection = lazy(() => import('../quotes/QuoteCollection.tsx'))
+const Profiles = lazy(() => import('../profiles/Profiles.tsx'))
 const Bookshelf = lazy(() => import('../bookshelf/Bookshelf.tsx'))
 const SourceEditor = lazy(() => import('../reading/SourceEditor.tsx'))
 const WritingStudio = lazy(() => import('../writing/WritingStudio.tsx'))
@@ -83,16 +93,17 @@ function openSettings() {
   useApp.getState().togglePanel('settings', true)
 }
 
-const SECTIONS: { id: WorkspaceSection; label: string; icon: typeof Sun | string; description: string }[] = [
-  { id: 'today', label: 'Today', icon: '☀️', description: 'Capture a thought. Pick up a thread.' },
-  { id: 'inbox', label: 'Inbox', icon: Tray, description: 'Review notes from your phone and Mac before filing.' },
-  { id: 'todos', label: 'To-do', icon: '✅', description: 'Your tasks and lists, shared with the reader.' },
-  { id: 'write', label: 'Writing studio', icon: '✍️', description: 'A page for your own words, in your own style.' },
-  { id: 'search', label: 'Search & ask', icon: '🔎', description: 'Find the passage. Follow the evidence.' },
-  { id: 'library', label: 'Library', icon: '🗂️', description: 'Your original words and sources, in context.' },
-  { id: 'bookshelf', label: 'Bookshelf', icon: '📚', description: 'Books, articles, recommendations, and your reading life.' },
+const SECTIONS: { id: WorkspaceSection; label: string; icon: typeof Sun; description: string }[] = [
+  { id: 'today', label: 'Today', icon: Sun, description: 'Capture a thought. Pick up a thread.' },
+  { id: 'inbox', label: 'Inbox', icon: Tray, description: 'Review captures from ChatGPT, your phone and your Mac.' },
+  { id: 'todos', label: 'To-do', icon: CheckSquare, description: 'Your tasks and lists, shared with the reader.' },
+  { id: 'write', label: 'Writing studio', icon: PencilSimple, description: 'A page for your own words, in your own style.' },
+  { id: 'search', label: 'Search & ask', icon: MagnifyingGlass, description: 'Find the passage. Follow the evidence.' },
+  { id: 'library', label: 'Library', icon: FolderOpen, description: 'Your original words and sources, in context.' },
+  { id: 'bookshelf', label: 'Bookshelf', icon: Books, description: 'Books, articles, recommendations, and your reading life.' },
   { id: 'quotes', label: 'Quotes', icon: Quotes, description: 'Passages you kept and where to find them.' },
-  { id: 'people', label: 'People', icon: '👥', description: 'People, conversations and the context that connects them.' },
+  { id: 'profiles', label: 'Profiles', icon: IdentificationCard, description: 'Name files, published works, mentions and ideas.' },
+  { id: 'people', label: 'People', icon: Users, description: 'People, conversations and the context that connects them.' },
   { id: 'maps', label: 'Maps', icon: MapTrifold, description: 'Browse places, visits, photos and people by location.' },
   { id: 'graph', label: 'Knowledge graph', icon: TreeStructure, description: 'Follow a connection. Build your own understanding.' },
   { id: 'topics', label: 'Projects & topics', icon: FolderOpen, description: 'Resume an investigation and follow the subjects that connect your record.' },
@@ -103,10 +114,10 @@ const SECTIONS: { id: WorkspaceSection; label: string; icon: typeof Sun | string
   { id: 'sources', label: 'Sources & activity', icon: Stack, description: 'Bring material in and see what happened to it.' },
 ]
 
-const dailySections: WorkspaceSection[] = ['today', 'inbox', 'todos', 'library', 'bookshelf', 'search', 'write', 'people']
+const dailySections: WorkspaceSection[] = ['today', 'inbox', 'todos', 'library', 'bookshelf', 'search', 'write', 'people', 'profiles', 'maps']
 const sectionGroups: { label: string; icon: typeof Sun; ids: WorkspaceSection[] }[] = [
   { label: 'Knowledge', icon: Books, ids: ['topics', 'knowledge', 'graph', 'quotes', 'review'] },
-  { label: 'Tools', icon: Toolbox, ids: ['applications', 'vocabulary', 'maps', 'sources'] },
+  { label: 'Tools', icon: Toolbox, ids: ['applications', 'vocabulary', 'sources'] },
 ]
 
 function NavigationGroup({ group, section, children }: {
@@ -116,11 +127,19 @@ function NavigationGroup({ group, section, children }: {
 }) {
   const disclosure = useRef<HTMLDetailsElement>(null)
   const active = group.ids.includes(section)
+  const tools = group.label==='Tools'
+  useLayoutEffect(()=>{
+    if (!tools || !disclosure.current) return
+    try { disclosure.current.open = localStorage.getItem('worldview.tools.open')!=='no' }
+    catch { disclosure.current.open = true }
+  },[tools])
   useLayoutEffect(() => {
     if (active && disclosure.current) disclosure.current.open = true
   }, [active, section])
   const Icon = group.icon
-  return <details ref={disclosure} className="knowledge-nav-group" data-active={active || undefined}>
+  return <details ref={disclosure} className="knowledge-nav-group" data-tools={tools || undefined} onToggle={e=>{
+    if (tools) try { localStorage.setItem('worldview.tools.open',e.currentTarget.open?'yes':'no') } catch { /* Optional preference */ }
+  }} data-active={active || undefined}>
     <summary aria-label={group.label} title={group.label}>
       <Icon className="knowledge-rail-icon" size={18} aria-hidden="true" />
       <span>{group.label}</span>
@@ -128,6 +147,53 @@ function NavigationGroup({ group, section, children }: {
     </summary>
     <div className="knowledge-nav-group-links">{children}</div>
   </details>
+}
+
+function ToolSwitcher({section}:{section:WorkspaceSection}) {
+  const list=useRef<HTMLDivElement>(null), trigger=useRef<HTMLButtonElement>(null)
+  const [visible,setVisible]=useState(false)
+  useEffect(()=>{
+    if (!visible) return
+    function position() {
+      const menu=list.current, rect=trigger.current?.getBoundingClientRect()
+      if(!menu || !rect)return
+      menu.style.left=Math.max(8,Math.min(innerWidth-menu.offsetWidth-8,rect.left))+'px'
+      menu.style.top=rect.bottom+6+'px'
+    }
+    position()
+    const menu=list.current
+    menu?.querySelector('a')?.focus()
+    function clickAway(e:PointerEvent) {
+      if(e.target instanceof Node && !menu?.contains(e.target) && !trigger.current?.contains(e.target))setVisible(false)
+    }
+    window.addEventListener('resize',position)
+    document.addEventListener('pointerdown',clickAway)
+    return ()=>{window.removeEventListener('resize',position);document.removeEventListener('pointerdown',clickAway)}
+  },[visible])
+  useEffect(()=>setVisible(false),[section])
+  return <div className="wv-tool-switcher" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setVisible(false)}}
+    onKeyDown={e=>{
+      if(e.key==='Escape' && visible){e.preventDefault();e.stopPropagation();setVisible(false);trigger.current?.focus()}
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+        e.preventDefault()
+        if(!visible){setVisible(true);return}
+        const links=Array.from(list.current?.querySelectorAll('a') ?? [])
+        const index=links.findIndex(link=>link===e.target)
+        links[(index+(e.key==='ArrowDown'?1:-1)+links.length)%links.length]?.focus()
+      }
+    }}>
+    <button className="knowledge-button" ref={trigger} aria-label="Open tools" title="Tools" type="button" aria-expanded={visible} aria-controls="workspace-tools" onClick={()=>setVisible(!visible)}>
+      <Toolbox size={17}/><span>Tools</span><CaretDown size={12}/>
+    </button>
+    {visible && <div ref={list} id="workspace-tools" role="navigation" aria-label="Tools">
+      {['maps','applications','vocabulary','sources'].map(id=>{
+        const {icon:Icon,label,description}=SECTIONS.find(item=>item.id===id)!
+        return <a href={'#/'+id} key={id} onClick={()=>setVisible(false)} aria-current={section===id?'page':undefined}>
+          <Icon size={21} weight="duotone"/><span><strong>{label}</strong><small>{description}</small></span><ArrowUpRight size={15}/>
+        </a>
+      })}
+    </div>}
+  </div>
 }
 
 function openSource(source: Source) {
@@ -138,6 +204,38 @@ function openSource(source: Source) {
 function openPassage(hit: SearchHit, fromSearch = false) {
   useWorkspace.setState({ selectedRecordId: hit.nodeId ?? null, selectedSourceId: hit.sourceId, selectedPassageId: hit.id })
   location.hash = passageHref(hit.id, fromSearch)
+}
+
+// The navigation only needs a count. Keep note contents in the Inbox.
+function useInboxCount(enabled: boolean, generation: number) {
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    if (!enabled) return
+    let active: AbortController | undefined
+    async function refresh() {
+      active?.abort()
+      active = new AbortController()
+      const { signal } = active
+      try {
+        const response = await fetch('/api/capture/inbox/count', { headers: { 'x-wv-client': 'capture-inbox' }, signal })
+        const data = response.ok ? await response.json() : null
+        if (!signal.aborted) setCount(Number.isSafeInteger(data?.pending) ? data.pending : 0)
+      } catch {
+        if (!signal.aborted) setCount(0)
+      }
+    }
+    void refresh()
+    const stop = subscribeRepo(change => {
+      if (change.type === 'kv' && change.keys.includes(INBOX_KEY)) void refresh()
+    })
+    window.addEventListener('focus', refresh)
+    return () => {
+      active?.abort()
+      stop()
+      window.removeEventListener('focus', refresh)
+    }
+  }, [enabled, generation])
+  return enabled ? count : 0
 }
 
 export default function Workbench({ section, hash }: { section: WorkspaceSection; hash: string }) {
@@ -306,16 +404,21 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
     const item = SECTIONS.find((item) => item.id === id)!
     const { icon: Icon } = item
     const label = sidebarLabel(id)
-    return <a key={id} href={`#/${id}`} title={collapsed && !compact ? label : undefined} onClick={() => setNavigationOpen(false)} aria-label={id === 'review' && reviewCount > 0 ? `${label} ${reviewCount} pending` : label} aria-current={section === id ? 'page' : undefined}>
-      {typeof Icon === 'string' ? <span className="knowledge-rail-icon knowledge-nav-emoji" aria-hidden="true">{Icon}</span> : <Icon className="knowledge-rail-icon" size={18} aria-hidden="true" />}
+    const count = id === 'inbox' ? inboxCount : id === 'review' ? reviewCount : 0
+    const accessibleLabel = count ? `${label} ${count} pending` : label
+    return <a key={id} href={`#/${id}`} title={collapsed && !compact ? accessibleLabel : undefined} onClick={() => setNavigationOpen(false)} aria-label={accessibleLabel} aria-current={section === id ? 'page' : undefined}>
+      {section === id && <m.i layoutId="wv-current-section" className="wv-nav-indicator" aria-hidden="true" />}
+      <Icon className="knowledge-rail-icon" size={18} weight={section === id ? 'fill' : 'regular'} aria-hidden="true" />
       <span>{label}</span>
-      {id === 'review' && reviewCount > 0 && <small aria-hidden="true"> {reviewCount}</small>}
+      {count > 0 && <small aria-hidden="true"> {count}</small>}
     </a>
   }
   const hasInbox = repoReady && !authUser && getStore().info.kind === 'sqlite' && ['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+  const inboxCount = useInboxCount(hasInbox, worldGeneration)
+  const graph = graphReturn(authUser)
   const active = SECTIONS.find((item) => item.id === section)!
   const panel = (id: WorkspaceSection, children: ReactNode, preserve = false) => preserve && visited.includes(id) || section === id ? <Activity key={`${id}:${worldGeneration}`} mode={section === id ? 'visible' : 'hidden'}><div id={`knowledge-section-${id}`} data-section={id} className={`knowledge-page ${id === 'library' ? 'is-reader' : ''}`} ref={(element) => { if (element) panelElements.current[id] = element; else delete panelElements.current[id] }} onScroll={(event) => { if (section === id) panelPositions.current[positionKey] = event.currentTarget.scrollTop }}>{children}</div></Activity> : null
-  return <div data-theme={theme} data-active-section={section} data-people-rail-hidden={peopleRail.hidden || undefined} style={style} data-nav-side={layout.navigation.side} data-files-side={layout.files.side} data-writing-page={writingPage || undefined} className={`knowledge-workbench ${chat ? 'with-companion' : ''} ${collapsed && !compact ? 'is-nav-collapsed' : ''} ${navigationOpen ? 'is-nav-open' : ''}`}>
+  return <Motion><div data-theme={theme} data-active-section={section} data-people-rail-hidden={peopleRail.hidden || undefined} style={style} data-nav-side={layout.navigation.side} data-files-side={layout.files.side} data-writing-page={writingPage || undefined} className={`knowledge-workbench ${chat ? 'with-companion' : ''} ${collapsed && !compact ? 'is-nav-collapsed' : ''} ${navigationOpen ? 'is-nav-open' : ''}`}>
     <a className="knowledge-skip" href="#knowledge-main" onClick={(event) => { event.preventDefault(); document.getElementById('knowledge-main')?.focus() }}>Skip to workspace</a>
     {compact && navigationOpen && <button className="knowledge-nav-scrim" type="button" aria-hidden="true" tabIndex={-1} onClick={() => setNavigationOpen(false)} />}
     <aside id="workspace-navigation" ref={navigation} className="knowledge-nav" aria-label="Workspace navigation" role={compact && navigationOpen && !chat ? 'dialog' : undefined} aria-modal={compact && navigationOpen && !chat ? true : undefined} inert={compact && (!navigationOpen || chat) ? true : undefined} onKeyDown={(event) => { if (compact && navigationOpen) trapKeys(event, navigation.current, () => setNavigationOpen(false)) }}>
@@ -338,7 +441,9 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
       <header className="knowledge-top">
         <div className="knowledge-top-location">
           <button type="button" className="knowledge-icon-button" aria-label={compact ? 'Open navigation' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-controls="workspace-navigation" aria-expanded={compact ? navigationOpen : !collapsed} onClick={toggleNavigation}>{compact ? <List size={21} aria-hidden="true" /> : <SidebarSimple size={20} aria-hidden="true" />}</button>
+          {graph?.destination === hash && <a href={graph.hash} className="wv-graph-return" aria-label="Return to graph"><CaretLeft size={14} /><Planet size={17}/><span>Graph</span></a>}
           <h1>{active.label}</h1>
+          <ToolSwitcher section={section}/>
         </div>
         <div className="knowledge-top-actions">
           <button type="button" className="knowledge-button knowledge-command-shortcut" aria-label={IS_MAC ? 'Search and commands ⌘K' : 'Search and commands Ctrl+K'} aria-haspopup="dialog" aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'} title={IS_MAC ? 'Search and commands (⌘K)' : 'Search and commands (Ctrl+K)'} onClick={openCommandMenu}>
@@ -356,22 +461,23 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
       </header>
       <div className="knowledge-banners"><Banners hideBackupReminder={section !== 'sources'} />{(notice || error || contextError) && <div className={`knowledge-notice ${error || contextError ? 'is-error' : ''}`} role={error || contextError ? 'alert' : 'status'}><span>{error || contextError || notice}</span>{notice && !error && !contextError && <button type="button" aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={16} /></button>}</div>}</div>
       <main id="knowledge-main" className="knowledge-main" tabIndex={-1}>
-        {!ready ? <div className="knowledge-loading" role="status">{repoReady ? 'Set up your workspace to begin.' : 'Opening your saved record…'}</div> : <>
-          {panel('today', <Today captureRef={capture} hash={hash} panelEditing={chat && panelIsLocal} resumeDraft={trigger => openPanel(true, trigger)} />, true)}
-          {panel('inbox', hasInbox ? <Suspense fallback={<div className="knowledge-empty" role="status">Loading Inbox…</div>}><CaptureInbox /></Suspense> : <p>Open the local Mac workspace to use Inbox.</p>, true)}
+        {!ready ? repoReady ? <div className="knowledge-loading" role="status">Set up your workspace to begin.</div> : <Loading label="Opening your saved record…" /> : <>
+          {panel('today', <Today dark={theme === 'dark'} captureRef={capture} hash={hash} panelEditing={chat && panelIsLocal} resumeDraft={trigger => openPanel(true, trigger)} />, true)}
           {panel('todos', <section className="workspace-todos"><header className="workspace-todos-head"><h2>Your tasks</h2><p className="workspace-todos-intro">Your lists are shared with Enki and Reader.</p></header><EnkiTodos showHeading={false} /></section>)}
-          {panel('write', <Suspense fallback={<div className="knowledge-empty" role="status">Opening your writing desk…</div>}><WritingStudio hash={hash} /></Suspense>, true)}
+          {panel('write', <Suspense fallback={<Loading label="Opening your writing desk…" shape="page" />}><WritingStudio hash={hash} /></Suspense>, true)}
           {panel('search', <Search />, true)}
           {panel('library', <Library hash={hash} filesOpen={filesOpen} onNavigate={() => setMobileFiles(false)} divider={<PaneDivider pane="files" layout={layout} change={change} />} />, true)}
-          {panel('quotes', <Suspense fallback={<p role="status">Loading quotes…</p>}><QuoteCollection /></Suspense>)}
-          {panel('bookshelf', <Suspense fallback={<div className="knowledge-empty" role="status">Opening your bookshelf…</div>}><Bookshelf hash={hash} /></Suspense>, true)}
-          {panel('maps', <Suspense fallback={<div className="knowledge-empty" role="status">Opening Maps…</div>}><PlacesWorkspace /></Suspense>)}
-          {panel('people', <Suspense fallback={<div className="knowledge-empty" role="status">Opening your people workspace…</div>}><PeopleWorkspace hash={hash} /></Suspense>, true)}
+          {panel('quotes', <Suspense fallback={<Loading label="Loading quotes…" shape="rows" />}><QuoteCollection /></Suspense>)}
+          {panel('bookshelf', <Suspense fallback={<Loading label="Opening your bookshelf…" shape="shelf" />}><Bookshelf hash={hash} /></Suspense>, true)}
+          {panel('maps', <Suspense fallback={<Loading label="Opening Maps…" shape="canvas" />}><PlacesWorkspace /></Suspense>)}
+          {panel('profiles', <Suspense fallback={<Loading label="Opening profiles…" shape="shelf" />}><Profiles hash={hash} /></Suspense>, true)}
+          {panel('people', <Suspense fallback={<Loading label="Opening your people workspace…" shape="rows" />}><PeopleWorkspace hash={hash} /></Suspense>, true)}
           {panel('graph', <KnowledgeGraph initialSourceId={new URLSearchParams(hash.split('?')[1] ?? '').get('source') ?? undefined} initialTopicId={new URLSearchParams(hash.split('?')[1] ?? '').get('topic') ?? undefined} />, true)}
           {panel('topics', new URLSearchParams(hash.split('?')[1] ?? '').get('view') === 'projects' ? <Topics /> : <TopicHome hash={hash} />)}
           {panel('knowledge', <KnowledgePages hash={hash} />)}
           {panel('vocabulary',<StudyDesk mode="word"/>)}
           {panel('applications',<StudyDesk mode="application" adapt={async(text,title,id)=>{const {createWritingDocument}=await import('../writing/store.ts');const doc=await createWritingDocument({title:title.slice(0,300),applicationId:id,content:{type:'doc',content:text.split('\n').map(line=>({type:'paragraph',content:line?[{type:'text',text:line}]:[]}))}});location.hash='#/write?doc='+doc.id}}/>)}
+          {panel('inbox', hasInbox ? <Suspense fallback={<Loading label="Loading Inbox…" shape="rows" />}><CaptureInbox /></Suspense> : <p>Open the local Mac workspace to use Inbox.</p>, true)}
           {panel('review', <Review />)}
           {panel('sources', <Sources key={authUser ?? 'local'} hash={hash} />)}
         </>}
@@ -379,10 +485,10 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
     </div>
     {chat && <aside ref={quickCapture} className="knowledge-companion" aria-label={panelIsLocal ? "Quick capture" : "Companion"} role={compact ? 'dialog' : undefined} aria-modal={compact ? true : undefined} onClick={(event) => { if (compact && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && event.target instanceof Element && event.target.closest('a[href^="#/"]')) useApp.getState().togglePanel('chat', false) }} onKeyDown={(event) => { if (compact) trapKeys(event, quickCapture.current, dismissCapture) }}><Chat key={worldGeneration} embedded localOnly={localPanel} onDismiss={dismissCapture} /></aside>}
     <CommandMenu /><FirstRun /><Settings /><NodeEditor /><Trash /><UndoToast />
-  </div>
+  </div></Motion>
 }
 
-function Today({ captureRef, hash, panelEditing, resumeDraft }: { panelEditing: boolean; resumeDraft: (trigger: HTMLElement) => void; captureRef: RefObject<HTMLTextAreaElement | null>; hash: string }) {
+function Today({ dark, captureRef, hash, panelEditing, resumeDraft }: { dark: boolean; panelEditing: boolean; resumeDraft: (trigger: HTMLElement) => void; captureRef: RefObject<HTMLTextAreaElement | null>; hash: string }) {
   const shareId = new URLSearchParams(hash.split('?')[1]).get('share')
   const draft = useWorkspace((s) => s.draft)
   const otherDraft = useWorkspace(s => Boolean(s.quickCaptureDraft))
@@ -429,7 +535,7 @@ function Today({ captureRef, hash, panelEditing, resumeDraft }: { panelEditing: 
   }
   return <div className="knowledge-today">
     <section className="knowledge-capture" hidden={panelEditing}>
-      <header className="knowledge-today-heading"><div>
+      <header className="knowledge-today-heading"><Horizon dark={dark} saved={saved} /><div>
         <h2>What’s on your mind?</h2>
         <time>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</time>
       </div></header>
@@ -468,6 +574,7 @@ function Today({ captureRef, hash, panelEditing, resumeDraft }: { panelEditing: 
     </section>
     {shareId && <SharedCapture key={shareId} id={shareId} />}
     <TodayContinue />
+    <TodayProfiles />
     <section className="knowledge-section knowledge-recent-section"><div className="knowledge-section-title"><h2>Recent captures</h2><a href="#/library">Open library <ArrowUpRight size={13} /></a></div>{recent.length ? <div className="knowledge-record-list">{recent.map((node) => <button type="button" key={node.id} onClick={() => openWorkspaceRecord(node.id)}><span className="knowledge-record-glyph"><FileText size={18} /></span><span><strong>{node.title}</strong><small>{node.contentMd.replace(/[#*_`]/g, '').slice(0, 135) || node.archetype}</small></span><time>{localDate(node.updatedAt)}</time><ArrowUpRight className="knowledge-record-arrow" size={16} /></button>)}</div> : <Empty icon={<BookOpen size={27} />} title="No captures yet" text="Save a thought or import a file to find it here." />}</section>
     <div className="knowledge-today-bottom"><a href="#/explore"><Planet size={16} />Explore your world <ArrowUpRight size={13} /></a></div>
   </div>
@@ -516,6 +623,13 @@ function SourceScope() {
   return <div className="knowledge-scope"><button className="knowledge-button" aria-expanded={open} onClick={() => setOpen(!open)}><Stack size={17} />{ids.length ? `${ids.length} selected ${ids.length === 1 ? 'source' : 'sources'}` : 'All sources'}</button>{open && <fieldset className="knowledge-scope-options"><legend>Search source scope</legend><label>Find sources<input value={filter} onChange={(e) => { setFilter(e.target.value); setVisible(100) }} /></label><button className="knowledge-text-button" onClick={() => setWorkspaceSources([])}>Use all sources</button>{available.length ? available.slice(0, visible).map((source) => <label key={source.id}><input type="checkbox" checked={ids.includes(source.id)} onChange={(e) => setWorkspaceSources(e.target.checked ? [...ids, source.id] : ids.filter((id) => id !== source.id))} /><span>{source.title}</span></label>) : <p>No matching sources.</p>}{available.length > visible && <button type="button" className="knowledge-text-button" onClick={() => setVisible((n) => n + 100)}>Show more sources</button>}</fieldset>}</div>
 }
 
+function highlight(text: string, query: string) {
+  const terms = [...new Set(query.trim().split(/\s+/))].filter(Boolean).slice(0, 12)
+  if (!terms.length) return text
+  const escaped = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return text.split(new RegExp('(' + escaped.join('|') + ')', 'iu')).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part)
+}
+
 function Search() {
   const cloudEnabled = useChat((state) => state.cloudAi === 'enabled')
   const trace = useRetrievalTrace((s) => s.run)
@@ -540,12 +654,12 @@ function Search() {
     setBusy(true); setError('')
     const timer = window.setTimeout(() => {
       void searchKnowledge(query, { engine, sourceIds: scope.length ? scope : undefined, role: role === 'all' ? undefined : role, kinds: sourceKind === 'all' ? undefined : [sourceKind as SourceKind], authoredAfter: authoredAfter ? new Date(`${authoredAfter}T00:00:00Z`).getTime() : undefined, authoredBefore: authoredBefore ? new Date(`${authoredBefore}T23:59:59.999Z`).getTime() : undefined, limit: 50 }).then((results) => { if (current) setHits(results) }).catch((e) => { if (current) { setHits([]); setError(message(e)) } }).finally(() => { if (current) setBusy(false) })
-    }, 140)
+    }, 65)
     return () => { current = false; clearTimeout(timer) }
   }, [query, scope, role, sourceKind, authoredAfter, authoredBefore, revision, engine])
   const eligible = new Set(sources.filter((s) => !s.excluded && !s.deleted).map((s) => s.id))
   const displayedHits = hits.filter((hit) => eligible.has(hit.sourceId))
-  return <div className="knowledge-search-view"><form className="knowledge-search-form" onSubmit={(e) => { e.preventDefault(); input.current?.blur() }}><MagnifyingGlass size={23} /><label className="knowledge-sr-only" htmlFor="knowledge-search">Search your record</label><input id="knowledge-search" ref={input} value={query} placeholder="Find an idea, an exact phrase, or a past decision…" onChange={(e) => setWorkspaceQuery(e.target.value)} autoComplete="off" />{query && <button type="button" aria-label="Clear search" onClick={() => setWorkspaceQuery('')}><X size={18} /></button>}</form><div className="knowledge-search-toolbar"><SourceScope /><div className="knowledge-search-investigation-actions"><SaveInvestigation />{cloudEnabled && <button className="knowledge-button" onClick={() => useApp.getState().togglePanel('chat', true)}><ChatCircle size={17} />Ask about these sources</button>}</div></div><details className="knowledge-search-filter-panel"><summary><FunnelSimple size={15} /><span>Filters & search engine</span><CaretDown size={14} /></summary><div className="knowledge-search-filters"><label>Search engine<select aria-label="Search engine" value={engine} onChange={(e) => useWorkspace.setState({ retrievalEngine: e.target.value as RetrievalEngine })}><option value="local">App search</option><option value="qmd-lexical">QMD · lexical</option><option value="qmd-hybrid">QMD · hybrid</option></select></label><label>Authorship<select aria-label="Filter by authorship" value={role} onChange={(e) => useWorkspace.setState({ role: e.target.value as typeof role })}><option value="all">All authors</option><option value="human">Human</option><option value="assistant">Assistant</option><option value="third-party">Third party</option><option value="unknown">Unknown</option></select></label><label>Source type<select aria-label="Filter by source type" value={sourceKind} onChange={(e) => useWorkspace.setState({ sourceKind: e.target.value })}><option value="all">All types</option>{['thought', 'document', 'chatgpt', 'claude', 'obsidian', 'legacy', 'conversation'].map((kind) => <option key={kind} value={kind}>{kind}</option>)}</select></label><label>From<input type="date" aria-label="Source date from" value={authoredAfter} max={authoredBefore || undefined} onChange={(e) => useWorkspace.setState({ authoredAfter: e.target.value })} /></label><label>Through<input type="date" aria-label="Source date through" value={authoredBefore} min={authoredAfter || undefined} onChange={(e) => useWorkspace.setState({ authoredBefore: e.target.value })} /></label></div></details><p className="knowledge-search-caption">{engine === 'local' ? 'Search saved words and original passages. Use quotes for an exact phrase.' : 'QMD runs locally over the sources enabled in Sources & activity. Only included sources with AI access are indexed; relevance does not establish evidence support.'}{cloudEnabled ? ' The companion follows the same search scope.' : ''}</p>{error && <p className="knowledge-error" role="alert">{error}</p>}{trace && trace.query === query && trace.revision === revision && !busy && <><p className="knowledge-search-caption">{trace.coverage.indexedSources} of {trace.coverage.includedSources} sources in this scope have searchable text.{trace.coverage.unindexedSourceIds.length > 0 && <> <a href="#/sources">Review source coverage</a>.</>}</p><details className="knowledge-retrieval-trace"><summary>How these results were found · {trace.mode} · {Math.round(trace.timingsMs.total)} ms</summary><p>Search ranks passages by relevance. Read the cited source to see what it supports.</p><pre>{JSON.stringify({ scope: trace.filters, revision: trace.revision, model: trace.model, timingsMs: trace.timingsMs, normalizedQuery: trace.normalizedQuery, results: displayedHits.map((h) => ({ passageId: h.id, version: h.versionId, trace: h.trace })) }, null, 2)}</pre></details></>}<div aria-live="polite" className="knowledge-search-count">{busy ? 'Searching your record…' : query.trim() ? `${displayedHits.length}${displayedHits.length === 50 ? '+' : ''} ${displayedHits.length === 1 ? 'passage' : 'passages'} found` : ''}</div>{!query.trim() ? <Empty icon={<MagnifyingGlass size={29} />} title="Find the words behind an idea" text="Search by subject or put an exact phrase in quotes. Open a result to read the original passage." /> : !busy && !displayedHits.length ? <Empty icon={<FileText size={27} />} title={`No matches for “${query.trim()}”`} text="Try fewer words or select more sources." /> : <div className="knowledge-search-results">{displayedHits.map((hit) => <button key={hit.id} className="knowledge-search-result" onClick={() => openPassage(hit, true)}><div><span className="knowledge-kind">{hit.role === 'human' ? 'Human' : hit.role === 'assistant' ? 'Assistant' : hit.role === 'third-party' ? 'Third party' : 'Authorship unknown'}</span><span>{hit.authoredAt ? date(hit.authoredAt) : ''}</span></div><h2>{hit.title}</h2><p>{hit.text}</p><span className="knowledge-result-open">Read passage in context</span></button>)}</div>}</div>
+  return <div className="knowledge-search-view"><form className="knowledge-search-form" onSubmit={(e) => { e.preventDefault(); input.current?.blur() }}><MagnifyingGlass size={23} /><label className="knowledge-sr-only" htmlFor="knowledge-search">Search your record</label><input id="knowledge-search" ref={input} value={query} placeholder="Find an idea, an exact phrase, or a past decision…" onChange={(e) => setWorkspaceQuery(e.target.value)} autoComplete="off" />{query && <button type="button" aria-label="Clear search" onClick={() => setWorkspaceQuery('')}><X size={18} /></button>}</form><div className="knowledge-search-toolbar"><SourceScope /><div className="knowledge-search-investigation-actions"><SaveInvestigation />{cloudEnabled && <button className="knowledge-button" onClick={() => useApp.getState().togglePanel('chat', true)}><ChatCircle size={17} />Ask about these sources</button>}</div></div><details className="knowledge-search-filter-panel"><summary><FunnelSimple size={15} /><span>Filters & search engine</span><CaretDown size={14} /></summary><div className="knowledge-search-filters"><label>Search engine<select aria-label="Search engine" value={engine} onChange={(e) => useWorkspace.setState({ retrievalEngine: e.target.value as RetrievalEngine })}><option value="local">App search</option><option value="qmd-lexical">QMD · lexical</option><option value="qmd-hybrid">QMD · hybrid</option></select></label><label>Authorship<select aria-label="Filter by authorship" value={role} onChange={(e) => useWorkspace.setState({ role: e.target.value as typeof role })}><option value="all">All authors</option><option value="human">Human</option><option value="assistant">Assistant</option><option value="third-party">Third party</option><option value="unknown">Unknown</option></select></label><label>Source type<select aria-label="Filter by source type" value={sourceKind} onChange={(e) => useWorkspace.setState({ sourceKind: e.target.value })}><option value="all">All types</option>{['thought', 'document', 'chatgpt', 'claude', 'obsidian', 'legacy', 'conversation'].map((kind) => <option key={kind} value={kind}>{kind}</option>)}</select></label><label>From<input type="date" aria-label="Source date from" value={authoredAfter} max={authoredBefore || undefined} onChange={(e) => useWorkspace.setState({ authoredAfter: e.target.value })} /></label><label>Through<input type="date" aria-label="Source date through" value={authoredBefore} min={authoredAfter || undefined} onChange={(e) => useWorkspace.setState({ authoredBefore: e.target.value })} /></label></div></details><p className="knowledge-search-caption">{engine === 'local' ? 'Search saved words and original passages. Use quotes for an exact phrase.' : 'QMD runs locally over the sources enabled in Sources & activity. Only included sources with AI access are indexed; relevance does not establish evidence support.'}{cloudEnabled ? ' The companion follows the same search scope.' : ''}</p>{error && <p className="knowledge-error" role="alert">{error}</p>}{trace && trace.query === query && trace.revision === revision && !busy && <><p className="knowledge-search-caption">{trace.coverage.indexedSources} of {trace.coverage.includedSources} sources in this scope have searchable text.{trace.coverage.unindexedSourceIds.length > 0 && <> <a href="#/sources">Review source coverage</a>.</>}</p><details className="knowledge-retrieval-trace"><summary>How these results were found · {trace.mode} · {Math.round(trace.timingsMs.total)} ms</summary><p>Search ranks passages by relevance. Read the cited source to see what it supports.</p><pre>{JSON.stringify({ scope: trace.filters, revision: trace.revision, model: trace.model, timingsMs: trace.timingsMs, normalizedQuery: trace.normalizedQuery, results: displayedHits.map((h) => ({ passageId: h.id, version: h.versionId, trace: h.trace })) }, null, 2)}</pre></details></>}<div aria-live="polite" className="knowledge-search-count">{busy ? 'Searching your record…' : query.trim() ? `${displayedHits.length}${displayedHits.length === 50 ? '+' : ''} ${displayedHits.length === 1 ? 'passage' : 'passages'} found` : ''}</div>{!query.trim() ? <Empty icon={<MagnifyingGlass size={29} />} title="Find the words behind an idea" text="Search by subject or put an exact phrase in quotes. Open a result to read the original passage." /> : !busy && !displayedHits.length ? <Empty icon={<FileText size={27} />} title={`No matches for “${query.trim()}”`} text="Try fewer words or select more sources." /> : <div className="knowledge-search-results">{displayedHits.map((hit) => <button key={hit.id} className="knowledge-search-result" onClick={() => openPassage(hit, true)}><div><span className="knowledge-kind">{hit.role === 'human' ? 'Human' : hit.role === 'assistant' ? 'Assistant' : hit.role === 'third-party' ? 'Third party' : 'Authorship unknown'}</span><span>{hit.authoredAt ? date(hit.authoredAt) : ''}</span></div><h2>{highlight(hit.title, query)}</h2><p>{highlight(hit.text, query)}</p><span className="knowledge-result-open">Read passage in context</span></button>)}</div>}</div>
 }
 
 function Library({ hash, filesOpen, onNavigate, divider }: { hash: string; filesOpen: boolean; onNavigate: () => void; divider: ReactNode }) {
@@ -662,7 +776,7 @@ function Reader({ hash }: { hash: string }) {
   const editing = canEditInline && !readOriginal
   const pdfDocument = !!version && isPdfVersion(version)
   const readerHeader = <header className="knowledge-reader-header"><div className="source-document-bar">{backToSearch || <button className="knowledge-reader-back knowledge-text-button" onClick={() => { selectWorkspaceRecord(null); location.hash = parentFolder ? `#/library?folder=${encodeURIComponent(parentFolder.id)}` : '#/library'; requestAnimationFrame(() => document.getElementById('library-filter')?.focus()) }}><CaretLeft size={16} />{parentFolder?.name ?? 'Library'}</button>}{canEditInline && <button type="button" className="knowledge-text-button" onClick={() => setReadOriginal(value => !value)}>{editing ? 'Original & annotations' : 'Edit document'}</button>}<details className="source-document-details"><summary>Details & tools</summary><div className="knowledge-reader-kicker"><span>{source?.kind ?? node?.archetype ?? 'Source passage'}</span><span>{version ? version.authoredAt !== null ? `Source date (UTC): ${date(version.authoredAt)}` : `Recorded ${localDate(version.createdAt)} · authored date unknown` : `History date (UTC): ${date(node?.temporalOrigin)}`}</span></div><div className="knowledge-reader-actions">{node && <button className="knowledge-button" onClick={() => { useApp.getState().select(node.id); exploreWorkspaceRecord(node.id, { sourceIds: searchReturn ? useWorkspace.getState().sourceIds : source ? [source.id] : [], passageId: selectedPassage }) }}><Planet size={17} />Explore this record</button>}{node && <button className="knowledge-button" disabled={!writer} onClick={() => editNode(node.id)}>Edit note</button>}{source && <button className="knowledge-button" disabled={!writer || openingWriting} onClick={() => void addToBookshelf()}><Books size={17} />Add to bookshelf</button>}{source && <button className="knowledge-button" disabled={!writer || openingWriting} onClick={() => void openWriting()}><PencilSimple size={16} />{openingWriting ? 'Opening…' : ownWriting ? 'Edit document' : 'Edit a copy'}</button>}{source && <button className="knowledge-button" disabled={downloading} onClick={() => void download()}><DownloadSimple size={17} />{downloading ? 'Opening…' : 'Original file'}</button>}</div>{sourceVersions.length > 0 && <label className="knowledge-version"><ClockCounterClockwise size={15} /><span>Version</span><select aria-label="Source version" value={version?.id ?? ''} onChange={(e) => setVersionId(e.target.value)}>{sourceVersions.map((v, i) => <option key={v.id} value={v.id}>{localDate(v.createdAt)} · {v.origin}{i === 0 ? ' · current' : ''}</option>)}</select></label>}</details></div>{!editing && <h2 title={title} ref={heading} tabIndex={-1}>{title ?? 'Source passage'}</h2>}</header>
-  return <article className={`knowledge-reader source-workspace ${editing ? 'is-editing' : pdfDocument ? 'is-pdf-document' : ''}`} aria-label="Record reader">{!pdfDocument && readerHeader}<div ref={content} className="knowledge-reader-content" data-reader-id={readingId} onScroll={(e) => { const now = performance.now(); const top = e.currentTarget.scrollTop; if (trailingScrollSave.current) clearTimeout(trailingScrollSave.current); if (now - lastScrollSave.current >= 200) { lastScrollSave.current = now; rememberReaderPosition(readingId, top) } trailingScrollSave.current = setTimeout(() => rememberReaderPosition(readingId, top), 180) }}>{pdfDocument && readerHeader}{version && source && version.id !== source.currentVersionId && <p className="knowledge-notice" role="status">You are reading an earlier retained source version.</p>}{stale && <p className="knowledge-notice" role="status">This note has changed since that reference was created. You are reading its current wording.</p>}{error && <p className="knowledge-error" role="alert">{error}</p>}{evidence && evidence.versionId === version?.id && <section className="knowledge-evidence" data-evidence><span className="knowledge-eyebrow">Matched passage{evidence.role && evidence.role !== 'unknown' ? ` · ${evidence.role}` : ''}{evidence.authoredAt != null ? ` · ${date(evidence.authoredAt)}` : ''}</span><blockquote><Markdown source={evidence.text.replace(/\[\[([^\]\n]+)\]\]/g, (_, target: string) => target.split('|').at(-1)!.trim())} className="knowledge-evidence-prose" /></blockquote><small>{passageLocator(evidence, version)}</small></section>}{source && <VoiceEvidencePlayer sourceId={source.id} passageId={evidence?.id} />}{!editing && !(version && isPdfVersion(version)) && <div className="knowledge-reader-provenance"><FileText size={15} /><span>{version ? 'Retained source text. Generated connections are shown separately below.' : 'Saved note text. Earlier original provenance may be unavailable.'}</span></div>}{editing && source && version ? <Suspense fallback={<p role="status">Opening document…</p>}><SourceEditor key={source.id} source={source} version={version} /></Suspense> : text || version && isPdfVersion(version) ? <>{source && version ? <AnnotatedReader key={source.id} source={source} version={version} scrollRef={content} onReadVersion={setVersionId} onDownloadOriginal={download} downloading={downloading} /> : <Markdown source={text} className="knowledge-prose" />}</> : <p className="knowledge-list-empty">This file is retained as an original. Its contents have not been indexed as readable text.</p>}{node?.attachments.map((attachment) => <FileRow key={attachment.id} attachment={attachment} nodeId={node.id} canWrite={writer} />)}{node?.embeds?.length ? <EmbedsSection embeds={node.embeds} nodeId={node.id} canWrite={writer} /> : null}{related.length > 0 && <section className="knowledge-related"><h3>Connections and their evidence</h3>{related.slice(0, 12).map((p) => <div key={p.id}><span className="knowledge-kind">{p.status === 'accepted' ? 'Accepted relationship' : 'Suggested relationship'}</span><strong>{p.title}</strong><p>{p.explanation}</p><div className="knowledge-inline-actions"><button className="knowledge-text-button" onClick={() => openWorkspaceRecord(p.sourceNodeId === node?.id ? p.targetNodeId : p.sourceNodeId)}>Read related record</button>{p.evidencePassageIds.map((id, index) => <button key={id} className="knowledge-text-button" onClick={() => { useWorkspace.setState({ selectedPassageId: id }); location.hash = `#/library?passage=${encodeURIComponent(id)}` }}>Evidence {index + 1}</button>)}</div></div>)}</section>}</div></article>
+  return <article className={`knowledge-reader source-workspace ${editing ? 'is-editing' : pdfDocument ? 'is-pdf-document' : ''}`} aria-label="Record reader">{!pdfDocument && readerHeader}<div ref={content} className="knowledge-reader-content" data-reader-id={readingId} onScroll={(e) => { const now = performance.now(); const top = e.currentTarget.scrollTop; if (trailingScrollSave.current) clearTimeout(trailingScrollSave.current); if (now - lastScrollSave.current >= 200) { lastScrollSave.current = now; rememberReaderPosition(readingId, top) } trailingScrollSave.current = setTimeout(() => rememberReaderPosition(readingId, top), 180) }}>{pdfDocument && readerHeader}{version && source && version.id !== source.currentVersionId && <p className="knowledge-notice" role="status">You are reading an earlier retained source version.</p>}{stale && <p className="knowledge-notice" role="status">This note has changed since that reference was created. You are reading its current wording.</p>}{error && <p className="knowledge-error" role="alert">{error}</p>}{evidence && evidence.versionId === version?.id && <section className="knowledge-evidence" data-evidence><span className="knowledge-eyebrow">Matched passage{evidence.role && evidence.role !== 'unknown' ? ` · ${evidence.role}` : ''}{evidence.authoredAt != null ? ` · ${date(evidence.authoredAt)}` : ''}</span><blockquote><Markdown source={evidence.text.replace(/\[\[([^\]\n]+)\]\]/g, (_, target: string) => target.split('|').at(-1)!.trim())} className="knowledge-evidence-prose" /></blockquote><small>{passageLocator(evidence, version)}</small></section>}{source && <VoiceEvidencePlayer sourceId={source.id} passageId={evidence?.id} />}{!editing && !(version && isPdfVersion(version)) && <div className="knowledge-reader-provenance"><FileText size={15} /><span>{version ? 'Retained source text. Generated connections are shown separately below.' : 'Saved note text. Earlier original provenance may be unavailable.'}</span></div>}{editing && source && version ? <Suspense fallback={<Loading label="Opening document…" shape="page" />}><SourceEditor key={source.id} source={source} version={version} /></Suspense> : text || version && isPdfVersion(version) ? <>{source && version ? <AnnotatedReader key={source.id} source={source} version={version} scrollRef={content} onReadVersion={setVersionId} onDownloadOriginal={download} downloading={downloading} /> : <Markdown source={text} className="knowledge-prose" />}</> : <p className="knowledge-list-empty">This file is retained as an original. Its contents have not been indexed as readable text.</p>}{node?.attachments.map((attachment) => <FileRow key={attachment.id} attachment={attachment} nodeId={node.id} canWrite={writer} />)}{node?.embeds?.length ? <EmbedsSection embeds={node.embeds} nodeId={node.id} canWrite={writer} /> : null}{related.length > 0 && <section className="knowledge-related"><h3>Connections and their evidence</h3>{related.slice(0, 12).map((p) => <div key={p.id}><span className="knowledge-kind">{p.status === 'accepted' ? 'Accepted relationship' : 'Suggested relationship'}</span><strong>{p.title}</strong><p>{p.explanation}</p><div className="knowledge-inline-actions"><button className="knowledge-text-button" onClick={() => openWorkspaceRecord(p.sourceNodeId === node?.id ? p.targetNodeId : p.sourceNodeId)}>Read related record</button>{p.evidencePassageIds.map((id, index) => <button key={id} className="knowledge-text-button" onClick={() => { useWorkspace.setState({ selectedPassageId: id }); location.hash = `#/library?passage=${encodeURIComponent(id)}` }}>Evidence {index + 1}</button>)}</div></div>)}</section>}</div></article>
 }
 
 function Topics() {

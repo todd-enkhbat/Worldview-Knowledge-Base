@@ -41,7 +41,8 @@ function htmlMark(text: string, mark: WritingMark): string {
 }
 function htmlNode(node: WritingNode, assets: Map<string, ExportAsset>): string {
   const children = () => (node.content ?? []).map((child) => htmlNode(child, assets)).join('')
-  const align = node.attrs?.textAlign ? ` style="text-align:${html(node.attrs.textAlign)}"` : ''
+  const blockStyle = [node.attrs?.textAlign && `text-align:${html(node.attrs.textAlign)}`, node.attrs?.indent && `margin-inline-start:${Number(node.attrs.indent) * 2}em`].filter(Boolean).join(';')
+  const align = blockStyle ? ` style="${blockStyle}"` : ''
   switch (node.type) {
     case 'doc': return children()
     case 'text': return (node.marks ?? []).reduce(htmlMark, html(node.text))

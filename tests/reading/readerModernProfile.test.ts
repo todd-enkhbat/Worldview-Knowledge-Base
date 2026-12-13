@@ -172,3 +172,12 @@ it('reads school controls in the sibling column of a modern profile identity', (
   const result = capture(`<title>Ada Example | LinkedIn</title><main><div><div><h2>Ada Example</h2><a href="${source}overlay/contact-info/">Contact info</a></div><div><a href="${source}details/education/">Harvard Law School</a></div></div><aside><a href="/school/other/">Other University</a></aside></main>`)
   expect(result.profile.affiliations).toEqual([expect.objectContaining({ kind: 'education', organization: 'Harvard Law School' })])
 })
+
+it('preserves a visible nickname when the LinkedIn title omits it and Contact info identifies the same profile', () => {
+  const html = `<title>Ada Example | LinkedIn</title><main><section>
+    <div><h2>Ada (Ace) Example</h2><button aria-label="Verified profile">Verified</button><span>· 2nd</span></div>
+    <p>Founder</p><a href="${source}overlay/contact-info/">Contact info</a>
+  </section><aside><a href="/in/unrelated/">Other Person</a></aside></main>`
+  expect(capture(html).profile.name).toBe('Ada (Ace) Example')
+  expect(() => capture(html.replace(source, 'https://www.linkedin.com/in/other/'))).toThrow('No single named')
+})

@@ -1,14 +1,15 @@
 import { authorProfile } from '../bookshelf/authorProfiles.ts'
 import { StanfordReference } from './StanfordReference.tsx'
 import { ThinkerNotebook } from './ThinkerNotebook.tsx'
-import { epicFigure, thinkerPortrait, philosophyEntries } from './thinkerPortraits.ts'
+import { epicFigure, thinkerPortrait, philosophyEntries, portraitInfo } from './thinkerPortraits.ts'
 import { useMemo, useState } from 'react'
 import { useBookshelf } from '../bookshelf/store.ts'
 import type { ShelfBook } from '../bookshelf/types.ts'
 import { useKnowledge } from '../knowledge/index.ts'
 import { getStore, getWorldGeneration, useRepoStatus } from '../data/repo.ts'
 import { usePersonalLibrary } from './personalLibrary.ts'
-import { saveThinkerPortrait, useReading } from './store.ts'
+import type { ReadingTopic } from './types.ts'
+import { restoreOfflinePortrait, saveThinkerPortrait, useReading } from './store.ts'
 import './personSources.css'
 
 async function thumbnail(file: File) {
@@ -26,14 +27,12 @@ async function thumbnail(file: File) {
 }
 export function PersonSources({name, thinker = false, works}: {name:string; thinker?:boolean; works?:ShelfBook[]}) {
   const {sources} = usePersonalLibrary(), versions = useKnowledge(s=>s.versions), books = useBookshelf(s=>s.books)
-  const topics = useReading(s=>s.topics), writer = useRepoStatus(s=>s.writer)
-  const [error,setError] = useState(''), [busy,setBusy] = useState(false), [limit,setLimit] = useState(12)
+  const topics = useReading(s=>s.topics)
+  const [limit,setLimit] = useState(12)
   const canonical = name.trim().toLowerCase()
   const topic = thinker ? topics.find(t=>t.thinker && [t.name,...t.aliases ?? []].some(n=>n.toLowerCase()===canonical)) : undefined
   const entry = thinker && philosophyEntries.get(canonical)
   const figure = thinker ? epicFigure(name) : undefined
-  const original = thinker ? thinkerPortrait(name) : undefined
-  const image = topic?.portrait || original?.image
   const entries = useMemo(() => {
     const terms = [name,...topic?.aliases ?? []].map(n=>n.trim()).filter(Boolean)
     if (!terms.length) return []
@@ -51,18 +50,8 @@ export function PersonSources({name, thinker = false, works}: {name:string; thin
     }
     return rows.sort((a,b)=>b.at-a.at || a.title.localeCompare(b.title))
   }, [name,topic,topics,works,books,versions,sources])
-  async function portrait(file?:File) {
-    const store=getStore(), generation=getWorldGeneration()
-    setBusy(true);setError('')
-    try {
-      const image=file ? await thumbnail(file) : undefined
-      if (store===getStore() && generation===getWorldGeneration()) await saveThinkerPortrait(name,image)
-    } catch(cause) {setError(cause instanceof Error ? cause.message : String(cause))} finally {setBusy(false)}
-  }
   return <section className="person-source-profile">
-    {thinker && <div className="person-source-portrait">{image && <img src={image} alt={'Portrait of '+name}/>}
-      <label className="person-source-upload">{image?'Change portrait':'Add portrait'}<input type="file" aria-label={'Portrait of '+name} accept="image/jpeg,image/png,image/webp" disabled={!writer||busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void portrait(file)}}/></label>
-      {topic?.portrait && <button disabled={!writer||busy} onClick={()=>void portrait()}>{original ? 'Restore original portrait' : 'Remove portrait'}</button>}{(topic?.portraitSource || original && !topic?.portrait) && <a href={topic?.portraitSource || original?.source} target="_blank" rel="noreferrer">Portrait source</a>}{error && <p role="alert">{error}</p>}</div>}
+    {thinker && <PortraitControls name={name} topic={topic} preview/>}
     {figure && <p>{figure.description} <a href={'https://www.wikidata.org/wiki/'+figure.id} target="_blank" rel="noreferrer">Wikidata ↗</a>
       {!topic?.portrait && <> · Photo by {figure.credit}, <a href={figure.licenseUrl} target="_blank" rel="noreferrer">{figure.license}</a></>}</p>}
     {!entry && !figure && topic?.wikidataId && <p>{topic.publicDescription} <a href={'https://www.wikidata.org/wiki/'+topic.wikidataId} target="_blank" rel="noreferrer">Wikidata profile ↗</a></p>}
@@ -72,4 +61,37 @@ export function PersonSources({name, thinker = false, works}: {name:string; thin
     <h3>Library timeline</h3>{entries.length ? <ol>{entries.slice(0,limit).map(entry=><li key={entry.href}><small>Saved {new Date(entry.at).toLocaleDateString()} · {entry.kind}</small><a href={entry.href}>{entry.title}</a></li>)}</ol> : <p>No saved works or library mentions found for {name}.</p>}
     {entries.length>limit && <button onClick={()=>setLimit(n=>n+24)}>Show more sources</button>}
   </section>
+}
+
+export function PortraitControls({name,topic,preview=false}:{name:string;topic?:ReadingTopic;preview?:boolean}) {
+  const writer = useRepoStatus(s=>s.writer)
+  const [error,setError] = useState(''), [busy,setBusy] = useState(false)
+  const original=thinkerPortrait(name,topic?.wikidataId)
+  const info=portraitInfo(name,topic?.wikidataId)
+  const image=topic?.portrait || (!topic?.skipPortraitLookup && original?.image)
+  const source=topic?.portraitSource || topic?.portraitPage || (!topic?.portrait && !topic?.skipPortraitLookup && original?.source)
+  async function portrait(file?:File,restore=false) {
+    const store=getStore(), generation=getWorldGeneration()
+    setBusy(true);setError('')
+    try {
+      const image=file ? await thumbnail(file) : undefined
+      if (store!==getStore() || generation!==getWorldGeneration()) return
+      if(restore && topic) await restoreOfflinePortrait(topic.id)
+      else await saveThinkerPortrait(name,image)
+    } catch(cause) {setError(cause instanceof Error ? cause.message : String(cause))} finally {setBusy(false)}
+  }
+  return <div className="person-source-portrait">
+    {preview && image && <img src={image} alt={'Portrait of '+name}/>}
+    {writer && <>
+      <label className="person-source-upload">{image?'Change portrait':'Add portrait'}
+        <input type="file" aria-label={'Portrait of '+name} accept="image/jpeg,image/png,image/webp" disabled={busy}
+          onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void portrait(file)}}/></label>
+      {topic && original && (topic.portrait || topic.skipPortraitLookup) ?
+        <button disabled={busy} onClick={()=>void portrait(undefined,true)}>Restore original portrait</button> :
+        topic && image && <button disabled={busy} onClick={()=>void portrait()}>{original?'Hide portrait':'Remove portrait'}</button>}
+    </>}
+    {source && <a href={source} target="_blank" rel="noreferrer">Portrait source</a>}
+    {source && !topic?.portrait && info && <small>{info.credit} · {info.licenseUrl ? <a href={info.licenseUrl} target="_blank" rel="noreferrer">{info.license}</a> : info.license}</small>}
+    {error && <p role="alert">{error}</p>}
+  </div>
 }

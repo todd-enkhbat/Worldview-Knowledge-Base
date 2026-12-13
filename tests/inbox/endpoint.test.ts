@@ -67,6 +67,9 @@ it('backs up draft media and restores receipt and bytes', async () => {
   expect(result.status).toBe(200)
   const view = (await result.json()) as InboxView
   expect(view.entries[0].id).toBe(upload.id)
+  expect(await (await fetch(url + '/count', { headers })).json()).toEqual({ pending: 1 })
+  expect((await fetch(url + '/count')).status).toBe(403)
+  expect((await fetch(url + '/count', { headers, method: 'POST' })).status).toBe(405)
   const sink = blobSink()
   await exportArchive(store, sink, { origin: 'http://localhost:5173' })
   const restored = createMemoryStore()

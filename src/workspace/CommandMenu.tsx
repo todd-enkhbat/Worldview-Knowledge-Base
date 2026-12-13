@@ -54,6 +54,7 @@ const commands: MenuEntry[] = [
   { id: 'search', title: 'Search & ask', detail: 'Find words and passages', icon: MagnifyingGlass, href: '#/search', keywords: 'find evidence question' },
   { id: 'library', title: 'Library', detail: 'Read your original sources', icon: BookOpen, href: '#/library', keywords: 'records notes documents files' },
   { id: 'maps', title: 'Maps', detail: 'Search saved places, photos, people and venues', icon: MapTrifold, href: '#/maps', keywords: 'atlas geography trips visits google apple luma partiful calendar' },
+  { id: 'profiles', title: 'Profiles', detail: 'Browse people, authors, thinkers and concepts', icon: Users, href: '#/profiles', keywords: 'name files portraits philosophers era alive network directory' },
   { id: 'people', title: 'People', detail: 'Contacts, groups, follow-ups and your network', icon: Users, href: '#/people', keywords: 'folk crm contacts calendar comments network relationships' },
   { id: 'graph', title: 'Knowledge graph', detail: 'Connect sources, ideas and topics', icon: TreeStructure, href: '#/graph', keywords: 'network connections links topics map' },
   { id: 'topics', title: 'Projects & topics', detail: 'Follow a subject or investigation', icon: FolderOpen, href: '#/topics', keywords: 'subjects investigations' },

@@ -217,6 +217,10 @@ export function createHost(opts: HostOptions): Host {
             if(method==='POST')await Promise.all([remote?.tick(),mailbox?.tick(true)])
             return sendMemoryJson(res,200,{...(remote?.status()??{enabled:false}),mailbox:mailbox?.status()})
           }
+          if (seg[2] === 'count') {
+            if (method !== 'GET') return sendMemoryJson(res,405,{error:'Unsupported method.'})
+            return sendMemoryJson(res,200,{pending:inbox.snapshot().entries.filter(item => item.status !== 'filed').length})
+          }
           if (method === 'POST') await inbox.command(await readMemoryBody(req,96*1024*1024))
           else if (method !== 'GET') return sendMemoryJson(res,405,{error:'Unsupported method.'})
           return sendMemoryJson(res,200,inbox.view())

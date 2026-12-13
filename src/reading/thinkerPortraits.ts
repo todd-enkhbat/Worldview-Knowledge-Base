@@ -1,3 +1,11 @@
+import { portraitCollection } from './portraitCollection.ts'
+
+const byName = new Map(portraitCollection.flatMap(item=>item.names.map(name=>[name.toLowerCase(),item] as const)))
+export function portraitInfo(name:string, wikidataId?:string) {
+  const entry=byName.get(name.trim().normalize('NFC').toLowerCase())
+  if (entry && (!wikidataId || entry.id===wikidataId)) return entry
+}
+
 // Offline depictions of the two figures from the Epic of Gilgamesh.
 export const epicFigures = {
   enkidu: { name: 'Enkidu', id: 'Q463220', description: 'Companion of Gilgamesh in the Epic of Gilgamesh.', file: "Enkidu, Gilgamesh's friend. From Ur, Iraq, 2027-1763 BCE. Iraq Museum.jpg", credit: 'Osama Shukir Muhammed Amin', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
@@ -18,7 +26,9 @@ const portraits: Record<string, [string,string]> = {
   'adam smith': ['adam-smith','Adam_Smith_The_Muir_portrait.jpg'],
   'karl marx': ['karl-marx','Karl_marx_nypl.jpg']
 }
-export function thinkerPortrait(name: string) {
+export function thinkerPortrait(name: string, wikidataId?:string) {
+  const portrait=portraitInfo(name,wikidataId)
+  if(portrait) return {image:'/portraits/'+portrait.asset,source:'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(portrait.file)}
   const key = name.trim().toLowerCase()
   const figure = epicFigure(key)
   if (figure) return {image:'/portraits/'+key+'.jpg',source:'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(figure.file.replaceAll(' ','_'))}

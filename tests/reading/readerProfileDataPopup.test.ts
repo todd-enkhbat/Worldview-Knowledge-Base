@@ -56,6 +56,26 @@ it('clears stale profile queued copy when retry delivers a mixed outbox ending i
   expect(f.tabs.update).not.toHaveBeenCalled(); expect(f.tabs.create).not.toHaveBeenCalled(); f.page.window.close()
 })
 
+it('rescans a late biography without saving or changing tabs', async () => {
+  const f = await popup()
+  const retry = f.doc.querySelector<HTMLButtonElement>('#rescan-profile')!
+  expect(f.doc.getElementById('no-profile')!.hidden).toBe(false)
+  const fallback = f.send.getMockImplementation()!
+  f.send.mockImplementation(async message => message.type === 'reader-profile-preview' ? {
+    ok: true, preview: { name: 'Ren Park', url: 'https://www.linkedin.com/in/ada-example/', entityType: 'person',
+      headline: 'Director', current: ['Green Science'], schools: [], role: 'Director', location: '' },
+    existing: undefined, groups: [],
+  } : fallback(message))
+  retry.click()
+  await settle()
+  expect(f.doc.getElementById('no-profile')!.hidden).toBe(true)
+  expect(f.doc.getElementById('quick-panel')!.textContent).toContain('Ren Park')
+  expect(f.doc.activeElement?.id).toBe('quick-add')
+  expect(f.send.mock.calls.map(([m]) => m.type)).not.toContain('reader-profile-add')
+  expect(f.tabs.update).not.toHaveBeenCalled()
+  f.page.window.close()
+})
+
 it('previews a contact and saves to the selected group without leaving the profile', async () => {
   const f = await popup(true, false, true)
   expect(f.doc.getElementById('quick-panel')!.hidden).toBe(false)

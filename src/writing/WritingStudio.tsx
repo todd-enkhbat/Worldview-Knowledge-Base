@@ -92,7 +92,19 @@ function WritingSession({ document, hash }: { document: WritingDocument; hash: s
   const [quote, setQuote] = useState<QuoteSelection | null>(null)
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    if (selectWritingPassage(editor, new URLSearchParams(hash.split('?')[1])) === 'changed') setNotice('This passage has changed since the link was opened.')
+    const result = selectWritingPassage(editor, new URLSearchParams(hash.split('?')[1]))
+    if (result === 'changed') setNotice('This passage has changed since the link was opened.')
+    if (result !== 'selected') return
+    // Restore the native selection after the document and toolbar have been mounted.
+    const selection = editor.state.selection
+    const frame = requestAnimationFrame(() => {
+      if (editor.isDestroyed || !editor.state.selection.eq(selection)) return
+      editor.view.focus()
+      const element = editor.view.domAtPos(selection.from).node
+      const block = element instanceof HTMLElement ? element : element.parentElement
+      block?.scrollIntoView?.({ block: 'center', inline: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [editor, hash])
   const [confirmTrash, setConfirmTrash] = useState(false)
   const sourceScope = useRef({ store: getStore(), generation: getWorldGeneration(), documentId: document.id })

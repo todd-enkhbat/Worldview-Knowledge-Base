@@ -126,9 +126,12 @@ export class ArticleCapture {
     assert(generation === db.getReplacementGeneration() && workspace === db.crm.workspaceFingerprint() && !db.getKv('importInProgress'), 'The workspace changed. Press ]]] again.', 409)
     return result
   }
-  todoMentions(origin:string, token:string, input:Record<string,unknown>) {
-    this.authenticate(origin,token)
-    return searchTodoMentions(this.options.db,input)
+  mentions(input: Record<string, unknown>, origin: string, token: string) {
+    this.authenticate(origin, token)
+    const db = this.options.db
+    assert(input.workspaceToken === db.crm.workspaceFingerprint() && !db.getKv('importInProgress') && db.getSettings()?.firstRunComplete, 'Reopen Reader in the current workspace.', 409)
+    assert(typeof input.query === 'string' && input.query.trim() && input.query.length <= 100, 'Enter a name of at most 100 characters.')
+    return input.crmOnly === true ? db.crm.readerMentions(input.query) : searchTodoMentions(db, input)
   }
   todos(origin: string, token: string, edit?: Record<string,unknown>) {
     this.authenticate(origin,token)
@@ -521,7 +524,7 @@ export async function handleArticleCaptureRequest(service: ArticleCapture, req: 
       const token = /^Bearer (\S+)$/.exec(String(req.headers.authorization ?? ''))?.[1] ?? ''
       const input = await body(req)
       if(path.endsWith('/application-submitted'))return sendMemoryJson(res,200,service.applicationSubmitted(input,origin,token))
-      if (path.endsWith('/todos-mentions')) return sendMemoryJson(res,200,service.todoMentions(origin,token,input))
+      if (path.endsWith('/todos-mentions')) return sendMemoryJson(res, 200, service.mentions(input, origin, token))
       if (path.endsWith('/todos-state') || path.endsWith('/todos-mutate')) return sendMemoryJson(res,200,service.todos(origin,token,path.endsWith('/todos-mutate') ? input : undefined))
       if (path.endsWith('/profile-people')) return sendMemoryJson(res, 200, service.visiblePeople(input.urls, origin, token))
       if (path.endsWith('/organization')) return sendMemoryJson(res, 200, await service.organization(input, origin, token))

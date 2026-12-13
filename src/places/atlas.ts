@@ -102,3 +102,31 @@ export function photoVisit(photo: AtlasEntry, photos: AtlasEntry[], visits: Atla
   while(last+1<photos.length && close(photos[last+1],photos[last])) last++
   return {visit:null,photos:photos.slice(first,last+1)}
 }
+
+const centers=new WeakMap<AtlasGroup,ReturnType<typeof nearestCity>>()
+function groupCity(group:AtlasGroup) {
+  if (group.latitude===null || group.longitude===null) return
+  if (!centers.has(group)) centers.set(group,nearestCity(group.latitude,group.longitude))
+  return centers.get(group)
+}
+
+export type Region = {key:string;title:string;context:string;groups:AtlasGroup[];total:number;latest:string}
+
+/** Fold coordinates into nearby cities only for browsing. Every original location remains addressable. */
+export function locationIndex(groups:AtlasGroup[], sort='count') {
+  const regions=new Map<string,Region>()
+  for (const group of groups) {
+    const city=groupCity(group)
+    const key=city?'city:'+city.lat+','+city.lon:group.id
+    const title=city?.name ?? (group.title==='Photo location' ? 'Photos at '+group.latitude?.toFixed(2)+'°, '+group.longitude?.toFixed(2)+'°' : group.title)
+    const context=city?(city.code==='US' ? [city.region!==city.name && city.region,'USA'].filter(Boolean).join(', ') : city.country):
+      group.latitude===null ? 'Unmapped' : group.latitude.toFixed(3)+'°, '+group.longitude?.toFixed(3)+'°'
+    const region:Region=regions.get(key) ?? {key,title,context,groups:[],total:0,latest:''}
+    region.groups.push(group)
+    region.total+=group.entries.length
+    const recent=group.entries[0].startedAt ?? ''
+    if(recent>region.latest)region.latest=recent
+    regions.set(key,region)
+  }
+  return [...regions.values()].sort((a,b)=>(sort==='recent'?b.latest.localeCompare(a.latest):sort==='name'?0:b.total-a.total)||a.title.localeCompare(b.title)||a.context.localeCompare(b.context))
+}

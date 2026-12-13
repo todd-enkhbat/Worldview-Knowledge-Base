@@ -1,3 +1,4 @@
+import { profileHref, authorKey } from '../profiles/identity.ts'
 import { useBookDialogResize } from './useBookDialogResize'
 import { CoverLookup } from './CoverLookup.tsx'
 import { authorProfile } from './authorProfiles.ts'
@@ -219,6 +220,7 @@ export default function Bookshelf({ hash = typeof location === 'undefined' ? '' 
             <button type="button" aria-pressed={kind === 'book'} onClick={() => setKind('book')}>Books</button>
             <button type="button" aria-pressed={kind === 'article'} onClick={() => setKind('article')}>Articles</button>
           </div>}
+        <a className="bookshelf-tool folio-shortcut" href={author ? profileHref(authorKey(author)) : '#/profiles?scope=authors'}>{author ? 'Open name file' : 'Authors'}</a>
         {trash && !author ? <button type="button" className="bookshelf-tool" onClick={toggleTrash}>Return to shelves</button>
           : <button type="button" className="bookshelf-add" disabled={!writer || busy} onClick={() => { location.hash = `#/bookshelf?new=1&kind=${kind}` }}><Plus size={16} aria-hidden="true" />{addLabel}</button>}
       </header>

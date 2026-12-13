@@ -8,7 +8,7 @@ import { isPrivateAddress } from './fetchUrl.ts'
 export interface WebsiteSuggestion { name: string; description: string; url: string; sourceUrl: string; source: 'Wikidata' }
 interface Hit { id: string; label?: string; description?: string; match?: { text?: string } }
 interface Statement { rank?: string; mainsnak?: { datavalue?: { value?: unknown } }; qualifiers?: Record<string, unknown[]> }
-interface WikidataEntity { labels?: Record<string, { value?: string }>; aliases?: { en?: { value?: string }[] }; descriptions?: { en?: { value?: string } }; lastrevid?: number; claims?: Record<string, Statement[]> }
+interface WikidataEntity { labels?: Record<string, { value?: string }>; aliases?: { en?: { value?: string }[] }; descriptions?: { en?: { value?: string } }; sitelinks?: { enwiki?: { title?: string } }; lastrevid?: number; claims?: Record<string, Statement[]> }
 
 const nameKey = (raw: string) => raw.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const organizationTypes = new Set(['Q43229', 'Q4830453', 'Q783794', 'Q891723', 'Q6881511', 'Q163740', 'Q192350', 'Q3357251', 'Q3918', 'Q3914', 'Q79913', 'Q16333333'])
@@ -17,6 +17,10 @@ const organizationDescription = /\b(company|firm|corporation|manufacturer|organi
 async function wikidata<T>(query: Record<string, string>, request: typeof fetch, timeoutMs = 12000): Promise<T> {
   const url = new URL('https://www.wikidata.org/w/api.php')
   url.search = new URLSearchParams({ ...query, format: 'json' }).toString()
+  return wikiJson<T>(url, request, timeoutMs)
+}
+
+async function wikiJson<T>(url: URL, request: typeof fetch, timeoutMs: number): Promise<T> {
   try {
     const response = await request(url, { headers: { accept: 'application/json', 'user-agent': 'Worldview-CRM/1.0 (https://github.com/todd-enkhbat/Worldview-Knowledge-Base)' }, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(timeoutMs) })
     if (!response.ok) throw new Error()
@@ -127,35 +131,86 @@ export async function selectedWikidataProfile(sourceUrl: unknown, website: unkno
   return { url: String(sourceUrl), title: name + ' · Wikidata', text, profile, canonicalName: entity.labels?.en?.value || name, catalogWebsite }
 }
 
-export async function discoverThinkerPortrait(name: unknown, request: typeof fetch = fetch) {
+export async function discoverThinkerPortrait(name: unknown, request: typeof fetch = fetch, knownId?: unknown) {
   if (typeof name !== 'string' || !name.trim() || name.length > 200) throw Error('Invalid author name.')
-  const { search } = await wikidata<{search: Hit[]}>({action:'wbsearchentities',language:'en',type:'item',limit:'15',search:name},request)
-  const creator = /\b(author|philosopher|writer|poet|novelist|essayist|historian|theologian|scholar|playwright|economist|sociologist|scientist|mathematician|physicist)\b/i
+  if (knownId !== undefined && (typeof knownId !== 'string' || !/^Q[1-9]\d{0,12}$/.test(knownId))) return null
+  const creator = /\b(author|philosopher|writer|poet|novelist|essayist|historian|theologian|scholar|playwright|economist|sociologist|scientist|mathematician|physicist|statistician|composer|biologist|psychologist|political theorist)\b/i
   const character = /\b(character|protagonist|antagonist|mythological|mythical|legendary|fictional)\b/i
-  const hits = search.filter(hit => /^Q\d+$/.test(hit.id) && [hit.label,hit.match?.text].some(label => label && nameKey(label)===nameKey(name)) && (creator.test(hit.description ?? '') || character.test(hit.description ?? '')))
+  const sameName = (label?: string) => label && nameKey(label) === nameKey(name)
+  const hits: Hit[] = knownId ? [{id: knownId}] : (await wikidata<{search: Hit[]}>({
+    action:'wbsearchentities',language:'en',type:'item',limit:'15',search:name
+  },request)).search.filter(hit => /^Q\d+$/.test(hit.id) && [hit.label,hit.match?.text].some(sameName) &&
+    (creator.test(hit.description ?? '') || character.test(hit.description ?? '')))
   if (!hits.length) return null
-  const { entities } = await wikidata<{entities:Record<string,WikidataEntity>}>({action:'wbgetentities',ids:hits.map(hit=>hit.id).join('|'),props:'claims|labels|aliases',languages:'en'},request)
+  const { entities } = await wikidata<{entities:Record<string,WikidataEntity>}>({
+    action:'wbgetentities',ids:hits.map(hit=>hit.id).join('|'),props:'claims|labels|aliases|descriptions|sitelinks',languages:'en',sitefilter:'enwiki'
+  },request)
+  if (knownId) {
+    const entity = entities[knownId]
+    if (!entity || ![entity.labels?.en?.value, ...entity.aliases?.en?.map(alias => alias.value) ?? []].some(sameName)) return null
+    hits[0].description = entity.descriptions?.en?.value
+  }
   // Character, literary character, mythical character, mythological king, fictional human.
   const characterTypes = new Set(['Q95074','Q3658341','Q4271324','Q6949213','Q15632617','Q1569167','Q22988604'])
   const matches = hits.filter(hit => {
     const entity = entities[hit.id]
     if (!entity) return false
     const types = entityIds(entity,'P31')
-    return (types.includes('Q5') && creator.test(hit.description ?? '')) ||
+    return (types.includes('Q5') && (!!knownId || creator.test(hit.description ?? ''))) ||
       (character.test(hit.description ?? '') && (types.some(type => characterTypes.has(type)) || entityIds(entity,'P1441').length > 0))
   })
   if (matches.length !== 1) return null
   const hit = matches[0], entity = entities[hit.id]
   const profile = {wikidataId:hit.id, description:(hit.description ?? '').slice(0,500), canonicalName:entity.labels?.en?.value ?? hit.label, aliases:(entity.aliases?.en ?? []).map(alias=>alias.value).filter((alias): alias is string => typeof alias === 'string' && alias.length <= 160).slice(0,40)}
   const file = values(entity,'P18').find(f=>typeof f==='string' && /\.(jpe?g|png|webp)$/i.test(f))
-  if (typeof file !== 'string' || /[/\\]/.test(file)) return profile
+  if (typeof file === 'string' && !/[/\\]/.test(file)) {
+    const photo = await commonsPortrait(file, request)
+    if (photo) return {...profile,...photo}
+  }
+  const title = entity.sitelinks?.enwiki?.title
+  if (!title || !entityIds(entity,'P31').includes('Q5')) return profile
+  // Some biographies (e.g. Carl Hempel) have a local Wikipedia photo but no Commons P18.
+  // A missing or unavailable article image mustn't discard the verified identity.
+  const photo = await articlePortrait(title,hit.id,profile.canonicalName ?? name,request).catch(() => undefined)
+  return photo ? {...profile,...photo} : profile
+}
+
+async function commonsPortrait(file: string, request: typeof fetch) {
   const filename = file.replaceAll(' ','_')
   const {createHash} = await import('node:crypto')
   const hash = createHash('md5').update(filename).digest('hex')
   const encoded = encodeURIComponent(filename)
   const url = 'https://upload.wikimedia.org/wikipedia/commons/thumb/'+hash[0]+'/'+hash.slice(0,2)+'/'+encoded+'/250px-'+encoded
+  return fetchPortrait(url, 'https://commons.wikimedia.org/wiki/File:'+encoded, request)
+}
+
+interface ArticleSummary {
+  type?: string
+  namespace?: {id?: number}
+  wikibase_item?: string
+  thumbnail?: {source?: string}
+}
+
+async function articlePortrait(title: string, id: string, name: string, request: typeof fetch) {
+  const url = new URL('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title.replaceAll(' ','_')))
+  const page = await wikiJson<ArticleSummary>(url,request,7000)
+  if (page.type !== 'standard' || page.namespace?.id !== 0 || page.wikibase_item !== id) return
+  // Only fetch a named portrait from Wikimedia's image paths. Drop tracking parameters.
+  const path = page.thumbnail?.source?.split('?')[0]
+  const match = path?.match(/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/(en|commons)\/(thumb\/)?[a-f0-9]\/[a-f0-9]{2}\/([^/?#\\]+\.(?:jpe?g|png|webp))(?:\/(\d+px-\3))?$/i)
+  if (!path || !match || !!match[2] !== !!match[4]) return
+  const filename = decodeURIComponent(match[3])
+  const words = nameKey(filename).split(' ')
+  const surname = nameKey(name).split(' ').at(-1)
+  if (!surname || !words.includes(surname) || /[/\\]/.test(filename) ||
+      words.some(word => ['cover','logo','signature','grave','tomb','plaque','book','statue'].includes(word))) return
+  const site = match[1] === 'en' ? 'en.wikipedia.org' : 'commons.wikimedia.org'
+  return fetchPortrait(path, 'https://'+site+'/wiki/File:'+encodeURIComponent(filename), request)
+}
+
+async function fetchPortrait(url: string, source: string, request: typeof fetch) {
   const response = await request(url,{redirect:'error',signal:AbortSignal.timeout(12000),headers:{'user-agent':'Worldview portrait lookup/1.0'}})
-  if (response.status===404) return profile
+  if (response.status===404) return
   if (!response.ok || !response.body) throw Error('Portrait lookup unavailable.')
   const reader=response.body.getReader(), chunks: Uint8Array[]=[]
   let size=0
@@ -167,6 +222,8 @@ export async function discoverThinkerPortrait(name: unknown, request: typeof fet
     chunks.push(value)
   }
   const sharp=(await import('sharp')).default
-  const bytes=await sharp(Buffer.concat(chunks),{limitInputPixels:12000000}).resize(250,250,{fit:'cover',position:'attention'}).webp({quality:82}).toBuffer()
-  return {...profile,portrait:'data:image/webp;base64,'+bytes.toString('base64'),source:'https://commons.wikimedia.org/wiki/File:'+encoded}
+  const bytes=await sharp(Buffer.concat(chunks),{limitInputPixels:12000000}).rotate()
+    .resize(360,440,{fit:'inside',withoutEnlargement:true}).webp({quality:82}).toBuffer()
+  if (bytes.length > 149980) return
+  return {portrait:'data:image/webp;base64,'+bytes.toString('base64'),source}
 }

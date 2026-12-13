@@ -1,3 +1,4 @@
+import { eras } from './types.ts'
 import { z } from 'zod'
 import type { SourceVersion } from '../knowledge/types.ts'
 import type { HighlightInput, ReadingHighlight, ReadingItem, ReadingItemPatch, ReadingSnapshot } from './types.ts'
@@ -20,10 +21,15 @@ export const folderSchema = z.object({
 })
 const schema = z.object({
   schemaVersion: z.literal(1), revision: offset,
+  profileTags: z.array(z.object({key:z.string().min(1),tags:z.array(z.string().trim().min(1).max(48)).max(100)})).optional(),
   folders: z.array(folderSchema),
   items: z.array(item), highlights: z.array(highlight),
   notes: z.array(z.object({ id, sourceId: id, text: z.string().min(1).max(100000), createdAt: time, updatedAt: time })),
-  topics: z.array(z.object({ id, name, previousIds:z.array(id).max(1000).optional(), wikidataId:z.string().regex(/^Q\d+$/).optional(), publicDescription:z.string().max(500).optional(), thinker: z.literal(true).optional(), profileNotes: z.array(z.object({id,body:z.string().max(16000),attachments:z.array(z.object({assetId:z.string().regex(/^writing-[a-f0-9]{64}$/),name:z.string().min(1),mime:z.string(),bytes:z.number().int().positive()})).optional(),mentions:z.array(z.object({start:z.number().int().nonnegative(),end:z.number().int().positive(),name,targetId:id})).optional()})).optional(), connections: z.array(z.object({id,targetId:id,body:z.string().min(1).max(16000)})).optional(), skipPortraitLookup: z.boolean().optional(), portraitSource: z.string().regex(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/).max(3000).optional(), portrait: z.string().max(200000).regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/).optional(), createdAt: time, aliases: z.array(name).max(50).optional(), updatedAt: time.optional() })),
+  topics: z.array(z.object({ id, name,
+    profile: z.object({ crmId: id.nullable().optional(), role: z.string().trim().max(100).optional(), era: z.union([z.enum(eras), z.literal('Unknown')]).optional(), life: z.enum(['Living', 'Deceased', 'Unknown']).optional() }).optional(),
+    // Publisher and encyclopedia credits stay separate from the legacy Commons-only source.
+    portraitPage: z.string().max(3000).url().regex(/^https:\/\/[a-z0-9.-]+\//i).optional(),
+    previousIds:z.array(id).max(1000).optional(), wikidataId:z.string().regex(/^Q\d+$/).optional(), publicDescription:z.string().max(500).optional(), thinker: z.literal(true).optional(), profileNotes: z.array(z.object({id,body:z.string().max(16000),attachments:z.array(z.object({assetId:z.string().regex(/^writing-[a-f0-9]{64}$/),name:z.string().min(1),mime:z.string(),bytes:z.number().int().positive()})).optional(),mentions:z.array(z.object({start:z.number().int().nonnegative(),end:z.number().int().positive(),name,targetId:id.optional(),crmId:id.optional()}).refine(m => m.crmId ? !m.targetId || m.targetId==='crm:'+m.crmId : !!m.targetId)).optional()})).optional(), connections: z.array(z.object({id,targetId:id,body:z.string().min(1).max(16000)})).optional(), skipPortraitLookup: z.boolean().optional(), portraitSource: z.string().regex(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/).max(3000).optional(), portrait: z.string().max(200000).regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/).optional(), createdAt: time, aliases: z.array(name).max(50).optional(), updatedAt: time.optional() })),
   connections: z.array(z.object({ id, from: endpoint, to: endpoint, relation: z.enum(['related', 'supports', 'contradicts', 'builds-on']), createdAt: time })),
   pdfHighlights: z.array(pdfHighlightSchema).max(100000).optional(),
   savedViews: z.array(z.object({ id, name, query: z.string().max(2000), filter: z.enum(['all', 'reading', 'read', 'highlights', 'favorites', 'articles', 'notes', 'books', 'obsidian', 'documents']), folderId: id.nullable(), topic: z.string().max(1000), view: z.enum(['grid', 'list']), sort: z.enum(['modified', 'opened', 'title', 'manual']), createdAt: time })).max(100).optional(),

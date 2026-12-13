@@ -1,54 +1,38 @@
 import '../writing/mentionOptions.css'
 import { useMemo } from 'react'
 import { usePersonalLibrary } from '../reading/personalLibrary.ts'
+import { useReading } from '../reading/store.ts'
+import { topicHref } from '../reading/topics.ts'
 import { useBookshelf } from '../bookshelf/store.ts'
-import { writingReferenceStructure } from '../writing/concepts.ts'
+import type { Identity } from '../profiles/identity.ts'
+import { mentionExcerpts } from '../profiles/mentions.ts'
+import { useIdentities } from '../profiles/useIdentities.ts'
 
-export function CrmMentionPassages({ id, kind }: { id: string; kind: 'person' | 'company' }) {
-  const { writings } = usePersonalLibrary()
-  const books = useBookshelf(state => state.books)
-  const passages = useMemo(() => writings.flatMap(doc => {
-    const { atoms, blocks, connected } = writingReferenceStructure(doc.content)
-    const book = books.find(item => item.id === doc.bookEditionId)
-    if (book?.archivedAt) return []
-    const mentions = atoms.filter(({ node }) => kind === 'company' ? node.type === 'crmCompanyMention' && node.attrs?.companyId === id : node.type === 'crmMention' && node.attrs?.personId === id)
-    const source = book ? '#/bookshelf?book=' + encodeURIComponent(book.id) + '&note=' : '#/write?doc='
-    const title = [book?.title, doc.chapter || doc.title].filter(Boolean).join(' · ')
-    const linked = connected.filter(({ line }) => line.kind === kind && line.target === id).map(({ line, text }) => ({
-      href: source + encodeURIComponent(doc.id) + '&connected=' + encodeURIComponent(line.id),
-      title, before: '', name: '', after: text.length > 220 ? text.slice(0, 220) + '…' : text,
-    }))
-    return [...linked, ...mentions.map(({ node, at }) => {
-      const block = blocks.find(item => item.start <= at && item.end > at)
-      let position = block?.start ?? at
-      let before = '', after = ''
-      for (const child of block?.children ?? []) {
-        const label = String(child.attrs?.label ?? '')
-        const prefix = child.type === 'crmCompanyMention' || child.type === 'crmMention' ? '@' : ''
-        const text = child.text ?? (label ? prefix + label : ' ')
-        if (position < at) before += text
-        if (position > at) after += text
-        position += child.text?.length ?? 1
-      }
-      const params = new URLSearchParams({ atom: String(at), [kind]: id })
-      if (node.attrs?.mentionId) params.set('mention', String(node.attrs.mentionId))
-      return {
-        href: source + encodeURIComponent(doc.id) + '&' + params,
-        title,
-        before: before.length > 90 ? '…' + before.slice(-90) : before,
-        after: after.length > 130 ? after.slice(0, 130) + '…' : after,
-        name: String(node.attrs?.label),
-      }
-    })]
-  }), [writings, books, id, kind])
+type Props = { id:string; kind:'person'|'company'|'profile'; file?: Identity }
 
-  return <section aria-label={kind === 'company' ? 'Company mentions' : 'Person mentions'}>
+export function CrmMentionPassages({id,kind,file}:Props) {
+  const {writings} = usePersonalLibrary()
+  const topics=useReading(s=>s.topics),books=useBookshelf(s=>s.books)
+  const {index} = useIdentities(topics, books, !file && kind!=='company')
+  const person = file ?? index.byKey.get((kind==='profile'?'topic:':'crm:')+id)
+  const topic = kind==='company' ? undefined : person?.topic
+  const contact = kind==='person' ? id : kind==='profile' ? person?.contact?.id : undefined
+  const target = useMemo(()=>({
+    company:kind==='company'?id:undefined,contact,
+    topics:topic ? [topic.id,...topic.previousIds ?? []] : [],
+  }),[topic,contact,kind,id])
+  const notes = useMemo(()=>topics.flatMap(owner=>(owner.profileNotes ?? [])
+    .filter(n=>n.mentions?.some(m=>m.crmId ? m.crmId===target.contact : !!m.targetId && target.topics.includes(m.targetId)))
+    .map(note=>({note,owner}))),[topics,target])
+  const passages = useMemo(()=>mentionExcerpts(writings,books,target),[writings,books,target])
+  return <section aria-label={kind==='company'?'Company mentions':'Person mentions'}>
     <h3>Mentioned passages</h3>
-    {passages.length ? passages.map(passage =>
-      <a className="mention-passage" href={passage.href} key={passage.href}>
-        <small>{passage.title}</small>
-        <span>{passage.before}{passage.name && <strong>@{passage.name}</strong>}{passage.after}</span>
-      </a>
-    ) : <p>No saved notes mention this {kind} yet.</p>}
+    {notes.map(({owner,note})=><a key={note.id} className="mention-passage" href={topicHref(owner.id)+'&note='+encodeURIComponent(note.id)}>
+      <small>{owner.name}’s note</small><span>{note.body}</span></a>)}
+    {passages.map(({href,title,parts})=><article className="mention-passage" key={href}>
+      <small><a href={href}>{title}</a></small>
+      <span>{parts.map(part=>typeof part==='string' ? part : <a key={part.href} href={part.href}><strong>{part.name}</strong></a>)}</span>
+    </article>)}
+    {!passages.length && !notes.length && <p>No saved notes mention this {kind} yet.</p>}
   </section>
 }

@@ -67,3 +67,62 @@ it('retains verified identity aliases even when no portrait is available', async
   })
   expect(await discoverThinkerPortrait('Ibn Sina',request)).toMatchObject({wikidataId:'Q8011',canonicalName:'Avicenna',aliases:['Ibn Sina','Ibn Sīnā']})
 })
+
+const hempel = 'Carl Gustav Hempel'
+const photoUrl = 'https://upload.wikimedia.org/wikipedia/en/b/ba/Carl_Gustav_Hempel.jpg'
+function encyclopediaLookup(source: string, id = 'Q61885', missingCommons = false) {
+  return vi.fn<typeof fetch>(async raw => {
+    const url = new URL(String(raw))
+    if (url.searchParams.get('action') === 'wbsearchentities')
+      return Response.json({search:[{id:'Q61885',label:hempel,description:'German philosopher'}]})
+    if (url.searchParams.get('action') === 'wbgetentities') {
+      expect(url.searchParams.get('ids')).toBe('Q61885')
+      expect(url.searchParams.get('sitefilter')).toBe('enwiki')
+      return Response.json({entities:{Q61885:{
+        labels:{en:{value:hempel}},descriptions:{en:{value:'German philosopher'}},
+        claims:{P31:[claim({id:'Q5'})],P18:missingCommons ? [claim('Old.jpg')] : []},
+        sitelinks:{enwiki:{title:hempel}}
+      }}})
+    }
+    if (url.href === 'https://en.wikipedia.org/api/rest_v1/page/summary/Carl_Gustav_Hempel') {
+      return Response.json({type:'standard',namespace:{id:0},wikibase_item:id,thumbnail:{source}})
+    }
+    if (url.pathname.includes('250px-Old.jpg')) return new Response(null,{status:404})
+    const sharp = (await import('sharp')).default
+    const image = await sharp({create:{width:24,height:36,channels:3,background:'gray'}}).jpeg().toBuffer()
+    return new Response(new Uint8Array(image))
+  })
+}
+
+it('fills a missing Commons portrait from the linked biography and preserves its source', async () => {
+  const request = encyclopediaLookup(photoUrl+'?utm_source=example')
+  const result = await discoverThinkerPortrait(hempel,request,'Q61885')
+  expect(result).toMatchObject({wikidataId:'Q61885',portrait:expect.stringMatching(/^data:image\/webp;base64,/),
+    source:'https://en.wikipedia.org/wiki/File:Carl_Gustav_Hempel.jpg'})
+  expect(request).toHaveBeenCalledTimes(3)
+  expect(request).toHaveBeenLastCalledWith(photoUrl,expect.objectContaining({redirect:'error'}))
+})
+
+it('can recover a 404 for the regular image using the linked article thumbnail', async () => {
+  const request = encyclopediaLookup('https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Carl_Hempel.jpg/330px-Carl_Hempel.jpg','Q61885',true)
+  expect(await discoverThinkerPortrait(hempel,request)).toMatchObject({source:'https://commons.wikimedia.org/wiki/File:Carl_Hempel.jpg'})
+})
+
+it.each([
+  [photoUrl,'Q123'],
+  [photoUrl.replace('upload.wikimedia.org','upload.wikimedia.org.example.com'),'Q61885'],
+  [photoUrl.replace('Carl_Gustav_Hempel','Book_cover_Hempel'),'Q61885'],
+  [photoUrl.replace('Hempel','Someone'),'Q61885'],
+])('rejects unrelated or untrusted photos without losing the identity (%s, %s)', async (url,id) => {
+  const request = encyclopediaLookup(url,id)
+  const match = await discoverThinkerPortrait(hempel,request,'Q61885')
+  expect(match).toMatchObject({wikidataId:'Q61885'})
+  expect(match).not.toHaveProperty('portrait')
+  expect(request).toHaveBeenCalledTimes(2)
+})
+
+it('does not use the portrait when a stored ID conflicts with the name', async () => {
+  const request = encyclopediaLookup(photoUrl)
+  expect(await discoverThinkerPortrait('Nelson Goodman',request,'Q61885')).toBeNull()
+  expect(request).toHaveBeenCalledTimes(1)
+})

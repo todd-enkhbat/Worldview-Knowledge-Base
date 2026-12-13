@@ -1,6 +1,6 @@
 import type { RetrievalEngine } from '../knowledge/types.ts'
 
-export const WORKSPACE_SECTIONS = ['today', 'inbox', 'todos', 'write', 'search', 'library', 'bookshelf', 'quotes', 'people', 'maps', 'graph', 'topics', 'knowledge', 'review', 'sources','vocabulary','applications'] as const
+export const WORKSPACE_SECTIONS = ['today', 'inbox', 'todos', 'write', 'search', 'library', 'bookshelf', 'quotes', 'people', 'profiles', 'maps', 'graph', 'topics', 'knowledge', 'review', 'sources','vocabulary','applications'] as const
 export type WorkspaceSection = typeof WORKSPACE_SECTIONS[number]
 
 export interface WorkspaceContext {

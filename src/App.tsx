@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type LazyExoticComponent } from 'react'
 import { useAuth } from './data/auth.ts'
+import { Opening } from './ui/Loading.tsx'
 import { SignIn } from './hud/SignIn.tsx'
 import { parseAppRoute, type AppRoute } from './workspace/routes.ts'
 import { ExploreBoundary } from './workspace/ExploreBoundary.tsx'
@@ -103,13 +104,7 @@ export default function App() {
 
 function Boot() {
   const [theme] = useState(initialWorkspaceTheme)
-  return (
-    <div className="workspace-boot" data-theme={theme} role="status">
-      <span className="workspace-boot-spinner" aria-hidden="true" />
-      <strong>Worldview</strong>
-      <p>Opening your saved workspace…</p>
-    </div>
-  )
+  return <Opening theme={theme} />
 }
 
 function Sandbox({ hash }: { hash: string }) {
