@@ -152,3 +152,18 @@ it('bundles attributed portraits and preserves private namesakes, custom photos 
   expect(lookup.get('topic:1')?.image).toBeUndefined()
   expect(lookup.get('topic:2')?.image).toBe('user image')
 })
+
+it('offers a separate @@ profile beside partial CRM matches and reuses the saved profile', () => {
+  const contacts = [person('c', 'Shivane Pratap')]
+  const index = buildNameIndex([], [], contacts)
+  expect(nameChoices(index, ' Shiva ', true)).toMatchObject([
+    { id: 'c' }, { create: true, fullName: 'Shiva' },
+  ])
+  expect(nameChoices(index, 'Shiva', false)).toEqual([expect.objectContaining({ id: 'c' })])
+  expect(nameChoices(index, '', true).some(choice => choice.create)).toBe(false)
+  const saved = buildNameIndex([{ id: 'god', name: 'Shiva', thinker: true, createdAt: 1 }], [], contacts)
+  const choices = nameChoices(saved, 'shiva', true)
+  expect(choices[0].file?.topic?.id).toBe('god')
+  expect(choices[0].file?.contact).toBeUndefined()
+  expect(choices.some(choice => choice.create)).toBe(false)
+})

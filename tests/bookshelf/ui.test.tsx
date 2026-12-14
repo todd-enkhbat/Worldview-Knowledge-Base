@@ -129,6 +129,25 @@ it('opens directly to a scratch note, saves once on real input, links a concept,
   expect(host.querySelectorAll('.book-notebook-index li')).toHaveLength(2)
 })
 
+it('dismisses chapter naming with Escape and starts typing in a newly created chapter', async () => {
+  const book = await createBook({ title: 'A reading notebook' })
+  history.replaceState(null, '', '/#/bookshelf?book=' + book.id)
+  await render()
+  await until(() => !!host.querySelector('[contenteditable=true]'))
+  const add = () => act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Add chapter"]')!.click())
+  await add()
+  await act(async () => {
+    host.querySelector('[aria-label="Chapter name"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  })
+  expect(host.querySelector('.chapter-edit')).toBeNull()
+  await add()
+  await input(host.querySelector<HTMLInputElement>('[aria-label="Chapter name"]')!, 'Introduction')
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Create chapter"]')!.click())
+  await until(() => host.querySelector<HTMLSelectElement>('[aria-label="Active chapter"]')?.value === 'Introduction')
+  await until(() => document.activeElement === host.querySelector('.book-notebook .writing-rich-body'))
+  expect(host.querySelector('.writing-editor-page textarea[aria-label="Note title"]')).toBeTruthy()
+})
+
 it('autosaves into the same local note while the book stays open and preserves a custom title', async () => {
   const { useWriting, plainTextFromWriting } = await import('../../src/writing/store.ts')
   const book = await createBook({ title: 'A retained edition', notes: 'Earlier shelf observation' })
@@ -140,10 +159,10 @@ it('autosaves into the same local note while the book stays open and preserves a
   await act(async () => { editable()!.commands.insertContent('First observation') })
   await until(() => useWriting.getState().docs[0]?.title === 'First observation')
   const id = useWriting.getState().docs[0].id, live = editable()
-  const title = host.querySelector<HTMLInputElement>('[aria-label="Note title"]')!
+  const title = host.querySelector<HTMLTextAreaElement>('[aria-label="Note title"]')!
   expect(title.value).toBe('')
   expect(title.placeholder).toBe('Add a title…')
-  await input(host.querySelector<HTMLInputElement>('[aria-label="Note title"]')!, 'Book I, chapter 3')
+  await input(host.querySelector<HTMLTextAreaElement>('[aria-label="Note title"]')!, 'Book I, chapter 3')
   await act(async () => { editable()!.commands.insertContent(' and context') })
   await until(() => plainTextFromWriting(useWriting.getState().docs[0].content) === 'First observation and context')
   expect(useWriting.getState().docs).toHaveLength(1)

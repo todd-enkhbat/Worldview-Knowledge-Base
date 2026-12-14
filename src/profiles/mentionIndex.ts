@@ -39,7 +39,11 @@ export function nameChoices(index: ReturnType<typeof buildNameIndex>, query: str
   const term = query.trim()
   if (!double) return searchMentionIndex(index.single, term)
   const hits = searchMentionIndex(term ? index.double : index.profiles, term)
-  if (hits.length || !term) return hits
+  if (!term) return hits
   const name = thinkerAliases(term)[0] || term
-  return [{ ...bare(name), create: true, jobTitle: 'Create profile' }]
+  const key = thinkerNameKey(name)
+  if (!key || hits.some(hit => [mentionName(hit), ...hit.aliases ?? []].some(alias => thinkerNameKey(alias) === key))) return hits
+  // Keep the best suggestion on Enter, with creation always visible one arrow away.
+  const create = { ...bare(name), create: true, jobTitle: 'Create profile' }
+  return [...hits.slice(0, 1), create, ...hits.slice(1)]
 }

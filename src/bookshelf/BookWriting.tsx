@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom'
 import { bookNoteKey, canResumeBookNote, clearBookNote, pendingBookNotes, rememberBookNote, rememberUnreadableBookNote } from './bookDraftRecovery.ts'
 import {DeskAction,deskPref,putDeskPref} from './DeskActions.tsx'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowSquareOut, BookOpen, CaretDown, Check, CornersOut, DotsThree, FloppyDisk, Plus, Quotes } from '@phosphor-icons/react'
+import { ArrowSquareOut, BookOpen, CaretDown, Check, CornersOut, DotsThree, FloppyDisk, Plus, Quotes, X, Books } from '@phosphor-icons/react'
 import type { Editor } from '@tiptap/core'
 import { useKnowledge } from '../knowledge/index.ts'
 import { createTopic, initializeReading, useReading } from '../reading/store.ts'
@@ -15,6 +15,7 @@ import { linkSavedQuote, type QuoteSelection } from '../writing/quoteLink.ts'
 import { bookChapters, changeBookChapter, type ChapterChange, createWritingDocument, initializeWriting, newWritingDraft, useWriting, plainTextFromWriting, writingPublicationValue } from '../writing/store.ts'
 import type { WritingDocument, WritingNode } from '../writing/types.ts'
 import { useWritingDraft } from '../writing/useWritingDraft.ts'
+import { defaultWritingAppearance } from '../writing/model.ts'
 import { bookHref } from './model.ts'
 import type { ShelfBook } from './types.ts'
 
@@ -87,6 +88,7 @@ function NotebookSession({ book, hash, disabled, onCapture, beforeClose }: Noteb
   const terms = useMemo(() => resolveTopics(sources, reading.topics, reading.items).map(topic => ({ id: topic.id, label: topic.name, aliases: topic.terms })), [sources, reading.topics, reading.items])
   const source = sources.find(item => item.id === book.sourceId && !item.deleted && !item.excluded)
   const version = source && versions.find(item => item.sourceId === source.id && item.id === (book.sourceVersionId || source.currentVersionId) && item.text.trim())
+  const focusWriting = useRef<string | null>(null)
   async function choose(note?: WritingDocument,nextChapter=chapter) {
     if (switching) return
     setSwitching(true)
@@ -94,7 +96,11 @@ function NotebookSession({ book, hash, disabled, onCapture, beforeClose }: Noteb
       await flushActive.current?.()
       setResume(undefined)
       const next = note ?? freshNote(book,nextChapter)
-      if (!note) setScratch(next)
+      if (!note) {
+        setScratch(next)
+        setPane('write')
+        focusWriting.current = next.id
+      }
       setChapter(next.chapter??'');putDeskPref(book.id,'chapter',next.chapter??'');putDeskPref(book.id,'note',next.id);
       setChosenId(next.id); setListOpen(false)
       const nextHash = bookHref(book.id, note?.id)
@@ -108,6 +114,11 @@ function NotebookSession({ book, hash, disabled, onCapture, beforeClose }: Noteb
   const chapters = bookChapters(lists?.find(row => row.bookId === book.id)?.names ?? [], docs, book.id)
   const [chapterError, setChapterError] = useState('')
   const chapterSelect = useRef<HTMLSelectElement>(null)
+  function cancelChapter() {
+    setMode(null)
+    setChapterError('')
+    requestAnimationFrame(() => chapterSelect.current?.focus())
+  }
   async function change(action: ChapterChange) {
     if (disabled || switching) return
     setSwitching(true)
@@ -121,13 +132,17 @@ function NotebookSession({ book, hash, disabled, onCapture, beforeClose }: Noteb
         const saved = action !== 'add' && useWriting.getState().docs.find(doc => doc.id === active.id)
         const next = saved || freshNote(book, nextChapter)
         if (!saved) setScratch(next)
+        if (action === 'add') {
+          focusWriting.current = next.id
+          setPane('write')
+        }
         setChapter(nextChapter)
         setChosenId(next.id)
         location.hash = bookHref(book.id, saved ? saved.id : undefined)
       }
       setMode(null)
       setName('')
-      requestAnimationFrame(() => chapterSelect.current?.focus())
+      if (action !== 'add') requestAnimationFrame(() => chapterSelect.current?.focus())
     } catch (cause) {
       setChapterError(cause instanceof Error ? cause.message : 'The chapter could not be saved.')
     } finally { setSwitching(false) }
@@ -141,37 +156,56 @@ function NotebookSession({ book, hash, disabled, onCapture, beforeClose }: Noteb
         localStorage.removeItem(key);setRecovery(items=>items.filter(item=>item.key!==key));setChosenId(saved.id);location.hash=bookHref(book.id,saved.id)
       } catch(e){setChapterError(e instanceof Error?e.message:String(e))} finally{setSwitching(false)}
     }}>Recover as a separate note</button></div>)}
-    <div className="desk-chapter"><div className="notebook-chapter-controls"><label>Chapter <select ref={chapterSelect} aria-label="Active chapter" value={shownChapter} disabled={switching} onChange={event => {
+    <div className="desk-chapter">
+      {mode ? <form key={mode} className="chapter-edit" onSubmit={event => { event.preventDefault(); void change(mode) }}
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          event.stopPropagation()
+          if (!switching) cancelChapter()
+        }}>
+        {mode === 'delete' ? <p>Delete “{shownChapter}”? Its notes will move to Book notes.</p> :
+          <input aria-label="Chapter name" placeholder="Chapter name" autoFocus autoComplete="off" disabled={switching}
+            maxLength={500} value={name} onChange={event => setName(event.target.value)} />}
+        <button type="submit" disabled={disabled || switching || (mode !== 'delete' && !name.trim())}
+          aria-label={mode === 'delete' ? 'Confirm deletion' : mode === 'rename' ? 'Save name' : 'Create chapter'}>
+          {mode === 'delete' ? 'Confirm deletion' : <Check size={17} aria-hidden />}</button>
+        <button type="button" aria-label="Cancel" title="Cancel" disabled={switching} onClick={cancelChapter}><X size={16} aria-hidden /></button>
+      </form> : <div className="notebook-chapter-controls"><label><Books size={17} aria-hidden /><select ref={chapterSelect} aria-label="Active chapter" value={shownChapter} disabled={switching} onChange={event => {
       setMode(null); setChapterError('')
       const value = event.target.value
       void choose(linked.find(doc => (doc.chapter ?? '') === value), value)
-    }}><option value="">Book notes</option>{chapters.map(c => <option key={c}>{c}</option>)}</select></label>
-      <button type="button" className="chapter-add" aria-label="Add chapter" title="Add chapter" disabled={disabled || switching} onClick={() => {setMode('add'); setName(''); setChapterError('')}}><Plus size={15} /><span>Add chapter</span></button>
-      {shownChapter && <details className="chapter-options" key={shownChapter}><summary aria-label="Chapter options" title="Chapter options"><DotsThree size={18} weight="bold"/></summary><div>
+    }}><option value="">Book notes</option>{chapters.map(c => <option key={c}>{c}</option>)}</select><CaretDown size={12} aria-hidden /></label>
+      <button type="button" className="chapter-add" aria-label="Add chapter" title="Add chapter" disabled={disabled || switching} onClick={() => {setMode('add'); setName(''); setChapterError('')}}><Plus size={16} aria-hidden /></button>
+      {shownChapter && <details className="chapter-options" key={shownChapter}
+        onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
+        onKeyDown={event => {
+          if (event.key === 'Escape' && event.currentTarget.open) {
+            event.preventDefault()
+            event.stopPropagation()
+            event.currentTarget.open = false
+            event.currentTarget.querySelector('summary')?.focus()
+          }
+        }}><summary aria-label="Chapter options" title="Chapter options"><DotsThree size={18} weight="bold"/></summary><div>
         <button type="button" disabled={disabled || switching} onClick={() => {setMode('rename'); setName(shownChapter); setChapterError('')}}>Rename chapter</button>
         <button type="button" disabled={disabled || switching || chapters.indexOf(shownChapter) <= 0} onClick={() => void change('up')}>Move up</button>
         <button type="button" disabled={disabled || switching || chapters.indexOf(shownChapter) >= chapters.length - 1} onClick={() => void change('down')}>Move down</button>
         <button type="button" disabled={disabled || switching} onClick={() => {setMode('delete'); setChapterError('')}}>Delete chapter</button>
-      </div></details>}</div>
+      </div></details>}</div>}
       <div className="book-notebook-actions">
         <button type="button" aria-label={expanded?'Exit expanded view':'Expand notebook'} title={expanded?'Exit expanded view':'Expand notebook'} aria-pressed={expanded} onClick={()=>setExpanded(!expanded)}><CornersOut size={17}/></button>
         {version && <button type="button" aria-pressed={read} onClick={() => {setRead(!read);setPane('read')}}><BookOpen size={15} />{read ? 'Hide text' : 'Read alongside'}</button>}
-        <button type="button" disabled={disabled} aria-label="Capture a quote" title="Capture a quote" onClick={onCapture}><Quotes size={15} /><span>Capture a quote</span></button>
+        <button type="button" disabled={disabled} aria-label="Capture a quote" title="Capture a quote" onClick={onCapture}><Quotes size={17} aria-hidden /><span>Capture a quote</span></button>
         <button type="button" className="notebook-new-note" disabled={disabled || switching} onClick={() => void choose()}><Plus size={15} />New note</button>
         <div className="book-notebook-save" ref={setSaveTarget} />
       </div>
-      {mode && <form key={mode} className="chapter-edit" onSubmit={event => {event.preventDefault(); void change(mode)}}>
-        {mode === 'delete' ? <p>Delete “{shownChapter}”? Its notes will move to Book notes.</p> : <label>Chapter name<input autoFocus maxLength={500} value={name} onChange={event => setName(event.target.value)} /></label>}
-        <button type="submit" disabled={disabled || switching || (mode !== 'delete' && !name.trim())}>{mode === 'delete' ? 'Confirm deletion' : mode === 'rename' ? 'Save name' : 'Create chapter'}</button>
-        <button type="button" disabled={switching} onClick={() => {setMode(null); setChapterError('')}}>Cancel</button>
-      </form>}
       {chapterError && <p role="alert">{chapterError}</p>}
       {read&&version&&<><label className="desk-split">Text width <input type="range" min={25} max={70} value={split} onChange={e=>{setSplit(+e.target.value);putDeskPref(book.id,'split',+e.target.value)}}/></label><button className="desk-mobile-switch" onClick={()=>setPane(pane==='read'?'write':'read')}>{pane==='read'?'Write':'Read'}</button></>}
     </div>
     {missing && <p role="status">The linked note is unavailable in this edition.</p>}
     <div style={{'--desk-split':split+'%'} as React.CSSProperties} className={'book-notebook-spread' + (read && version ? ' is-reading' : '')}>
       {read && version && <Suspense fallback={<p role="status">Opening edition text…</p>}><BookReadingPane key={version.id} book={book} chapter={shownChapter} title={source.title} version={version} disabled={disabled} /></Suspense>}
-      <NoteEditor key={active.id} document={active} saved={linked.some(doc => doc.id === active.id)} book={book} disabled={disabled || switching}
+      <NoteEditor focusWriting={focusWriting} key={active.id} document={active} saved={linked.some(doc => doc.id === active.id)} book={book} disabled={disabled || switching}
         chapters={chapters} terms={terms} hash={hash} recovery={resume?.note.id === active.id ? resume : undefined} flushActive={flushActive} saveTarget={saveTarget} onCopy={copy => { setChosenId(copy.id); location.hash = bookHref(book.id, copy.id) }} />
     </div>
     {linked.length > 0 && <div className="book-notebook-index">
@@ -190,6 +224,7 @@ function NotebookSession({ book, hash, disabled, onCapture, beforeClose }: Noteb
 }
 
 interface NoteEditorProps {
+  focusWriting: React.RefObject<string | null>
   chapters:string[]
   document: WritingDocument
   saved: boolean
@@ -203,9 +238,15 @@ interface NoteEditorProps {
   onCopy: (copy: WritingDocument) => void
 }
 
-function NoteEditor({ document: note, chapters, saved, book, disabled, terms, hash, flushActive, saveTarget, onCopy, recovery }: NoteEditorProps) {
+function NoteEditor({ focusWriting, document: note, chapters, saved, book, disabled, terms, hash, flushActive, saveTarget, onCopy, recovery }: NoteEditorProps) {
   const [journalKey] = useState(() => recovery?.key ?? bookNoteKey(book.id))
   const [editor, setEditor] = useState<Editor | null>(null), [quote, setQuote] = useState<QuoteSelection | null>(null)
+  useEffect(() => {
+    if (editor && !editor.isDestroyed && !disabled && focusWriting.current === note.id) {
+      focusWriting.current = null
+      editor.view.dom.focus()
+    }
+  }, [editor, disabled, focusWriting, note.id])
   const [notice, setNotice] = useState(''), [copying, setCopying] = useState(false)
   const [recoveryAvailable, setRecoveryAvailable] = useState(true)
   const [confirmedAt, setConfirmedAt] = useState<number | null>(null)
@@ -279,20 +320,38 @@ function NoteEditor({ document: note, chapters, saved, book, disabled, terms, ha
     catch (cause) { setManualError(cause instanceof Error ? cause.message : 'Could not save the note.') }
     finally { setManualSaving(false) }
   }
-  const appearance=draft.appearance
-  return <div className="book-notebook-sheet" style={{'--write-font':appearance.fontFamily==='serif'?'"EB Garamond", Georgia, serif' :appearance.fontFamily==='mono'?'monospace':'"Alte Haas", sans-serif','--write-size':appearance.fontSize+'px','--write-leading':appearance.lineHeight,'--write-width':appearance.pageWidth+'px'} as React.CSSProperties}>
+  const appearance = draft.appearance
+  const defaults = defaultWritingAppearance()
+  const standard = appearance.fontSize === defaults.fontSize && appearance.lineHeight === defaults.lineHeight
+  return <div className="book-notebook-sheet" onKeyDown={event => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!saving && !disabled && canSave) void saveNote()
+    }
+  }} style={{'--write-font':appearance.fontFamily==='serif'?'"EB Garamond", Georgia, serif' :appearance.fontFamily==='mono'?'monospace':'"Alte Haas", sans-serif','--write-size':(standard ? 19 : appearance.fontSize)+'px','--write-leading':standard ? 1.58 : appearance.lineHeight,'--write-width':appearance.pageWidth+'px'} as React.CSSProperties}>
     {saveTarget && createPortal(<>
       <span role="status" className="book-notebook-save-status" data-error={saveProblem || undefined} data-saved={saved && status === 'saved' && !saving && !saveProblem || undefined}
         title={saved && !saving && !saveProblem && status === 'saved' ? new Date(draft.updatedAt).toLocaleString() : undefined}>
         {saved && status === 'saved' && !saving && !saveProblem && <Check size={14} aria-hidden="true" />}{statusText}
       </span>
-      <button type="button" className="notebook-save-note" disabled={disabled || !canSave} aria-disabled={saving || undefined}
-        onClick={() => { if (!saving) void saveNote() }}><FloppyDisk size={15} aria-hidden="true" />Save note</button>
+      <button type="button" className="notebook-save-note" aria-label="Save note" title="Save note (⌘/Ctrl+S)" disabled={disabled || !canSave} aria-disabled={saving || undefined}
+        onClick={() => { if (!saving) void saveNote() }}><FloppyDisk size={15} aria-hidden="true" /></button>
     </>, saveTarget)}
-    <input className="book-notebook-title" aria-label="Note title" placeholder="Add a title…" value={editingTitle ?? displayedTitle} readOnly={disabled} maxLength={300}
-      onFocus={() => setEditingTitle(displayedTitle)} onBlur={() => setEditingTitle(null)}
-      onChange={event => { setEditingTitle(event.target.value); update({ title: event.target.value.trim() ? event.target.value : inferredTitle }) }} />
     <RichEditor variant="notebook" documentId={note.id} content={draft.content} editable={!disabled}
+      header={<textarea rows={1} className="book-notebook-title" aria-label="Note title" placeholder="Add a title…" value={editingTitle ?? displayedTitle} readOnly={disabled} maxLength={300}
+      onKeyDown={event => {
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          event.preventDefault()
+          editor?.commands.focus('start')
+        }
+      }}
+      onFocus={() => setEditingTitle(displayedTitle)} onBlur={() => setEditingTitle(null)}
+      onChange={event => {
+        const title = event.target.value.replace(/[\r\n]+/g, ' ')
+        setEditingTitle(title)
+        update({ title: title.trim() ? title : inferredTitle })
+      }} />}
       topics={terms} conceptActions={{ terms, resolve: createTopic, onDesk:(kind,text,sentence)=>setDesk({kind,text,sentence}), onQuote: selection => void openQuote(selection) }}
       onInvalidContent={text => {
         try {
@@ -316,8 +375,9 @@ function NoteEditor({ document: note, chapters, saved, book, disabled, terms, ha
     {!recoveryAvailable && status !== 'saved' && <p role="alert">Recovery storage is unavailable. Keep this notebook open until the save completes.</p>}
     {notice && <p role="status">{notice}</p>}
     {linked.length > 0 && <div className="book-notebook-concepts" aria-label="Concepts in this note">{linked.map(term => <a key={term.id} href={topicHref(term.id)}>{term.label}</a>)}</div>}
-    {saved&&<details><summary>Move note to chapter</summary><form onSubmit={e=>{e.preventDefault();const value=String(new FormData(e.currentTarget).get('chapter')??'').trim();update({chapter:value});putDeskPref(book.id,'chapter',value)}}><input name="chapter" aria-label="Destination chapter" list="note-chapter-list" defaultValue={draft.chapter??''} maxLength={500}/><datalist id="note-chapter-list">{chapters.map(c=><option key={c}>{c}</option>)}</datalist><button disabled={disabled}>Move note</button></form></details>}
-    {saved && <footer className="book-notebook-footer"><a href={'#/write?doc=' + encodeURIComponent(note.id)}>Writing Studio <ArrowSquareOut size={13} /></a></footer>}
+    {saved && <footer className="book-notebook-footer">
+      <details><summary>Move note to chapter</summary><form onSubmit={e=>{e.preventDefault();const value=String(new FormData(e.currentTarget).get('chapter')??'').trim();update({chapter:value});putDeskPref(book.id,'chapter',value)}}><input name="chapter" aria-label="Destination chapter" list="note-chapter-list" defaultValue={draft.chapter??''} maxLength={500}/><datalist id="note-chapter-list">{chapters.map(c=><option key={c}>{c}</option>)}</datalist><button disabled={disabled}>Move note</button></form></details>
+      <a href={'#/write?doc=' + encodeURIComponent(note.id)}>Writing Studio <ArrowSquareOut size={13} /></a></footer>}
     {desk && <DeskAction {...desk} book={book} chapter={draft.chapter??''} noteId={note.id} close={()=>setDesk(null)}/>}
     {quote && <QuoteCapture selection={quote.text} initialSource={{ bookId: book.id, locator:draft.chapter??'' }} origin={{ kind: 'writing', id: note.id, title: draft.title, authorship: 'unknown' }}
       onSaved={(id, text) => { const attached = editor && linkSavedQuote(editor, quote, id, text); setNotice(attached ? 'Quote saved and linked to your note.' : 'Quote saved to this edition.') }}
