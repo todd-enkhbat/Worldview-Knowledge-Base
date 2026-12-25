@@ -14,7 +14,7 @@ export function TaskInput({search,token,onText,value,onKeyDown,...props}:Omit<Co
   const [status,setStatus]=useState('')
   const [active,setActive]=useState(0)
   const id=useId()
-  const match=caret===null?null:value.slice(0,caret).match(/(?:^|\s)(@@?)([^@\n\[\]]{1,100})$/)
+  const match=caret===null?null:value.slice(Math.max(0,caret-103),caret).match(/(?:^|\s)(@@?)([^@\n[\]]{1,100})$/)
   const query=match?.[2].trim(), topicsOnly=match?.[1]==='@@'
   useEffect(()=>{
     let current=true
@@ -28,7 +28,7 @@ export function TaskInput({search,token,onText,value,onKeyDown,...props}:Omit<Co
   function choose(item:Mention, field:HTMLTextAreaElement) {
     if (!match || caret===null) return
     const start=caret-match[1].length-match[2].length
-    const link='['+item.label.replace(/[\[\]\n]/g,' ')+']('+item.href.replace(/\)/g,'%29')+') '
+    const link='['+item.label.replace(/[[\]\n]/g,' ')+']('+item.href.replace(/\)/g,'%29')+') '
     const next=value.slice(0,start)+link+value.slice(caret)
     if(next.length>4000){setStatus('Shorten the task to insert this mention');return}
     onText(next);setCaret(null);field.focus()

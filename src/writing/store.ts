@@ -1,3 +1,4 @@
+import { shouldPublishSnapshot, stateRevision } from '../data/worldState.ts'
 import { decodeBookshelf } from '../bookshelf/model.ts'
 import { BOOKSHELF_KV } from '../bookshelf/types.ts'
 import { decodeReading } from '../reading/model.ts'
@@ -18,18 +19,23 @@ export * from './model.ts'
 export const useWriting = create<WritingSnapshot & { loaded: boolean; busy: boolean; error: string | null }>()(() => ({ ...emptyWriting(), loaded: false, busy: false, error: null }))
 let boundStore: WorldStore | null = null, epoch = 0, queue: Promise<unknown> = Promise.resolve()
 const cleanup: (() => void)[] = []
+const publisher = Symbol('writing')
+let opening: { epoch: number; promise: Promise<void> } | undefined
 interface Scope { store: WorldStore; epoch: number; generation: number }
 const current = (scope: Scope) => isRepoReady() && getStore() === scope.store && boundStore === scope.store && epoch === scope.epoch && getWorldGeneration() === scope.generation
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 const changed = () => new Error('The active workspace changed. Reopen this writing before saving.')
 const emptyCorpus = (): KnowledgeSnapshot => ({ schemaVersion: 1, revision: 0, sources: [], versions: [], passages: [], imports: [], jobs: [], proposals: [] })
-function publish(snapshot: WritingSnapshot) { useWriting.setState({ ...snapshot, loaded: true, error: null }) }
-export function resetWriting(): void { epoch++; queue = Promise.resolve(); boundStore = null; for (const stop of cleanup.splice(0)) stop(); useWriting.setState({ chapterLists: undefined, ...emptyWriting(), loaded: false, busy: false, error: null }) }
+function publish(snapshot: WritingSnapshot) { useWriting.setState({ chapterLists: undefined, edits: undefined, ...snapshot, loaded: true, error: null }) }
+export function resetWriting(): void { epoch++; queue = Promise.resolve(); boundStore = null; for (const stop of cleanup.splice(0)) stop(); useWriting.setState({ chapterLists: undefined, edits: undefined, ...emptyWriting(), loaded: false, busy: false, error: null }) }
 export async function refreshWriting(): Promise<void> {
   if (!isRepoReady()) return
   if (boundStore !== getStore()) return initializeWriting()
   const scope = { store: getStore(), epoch, generation: getWorldGeneration() }
-  try { const snapshot = decodeWriting(await scope.store.getKv(WRITING_KV)); if (current(scope) && snapshot.revision >= useWriting.getState().revision) publish(snapshot) }
+  try {
+    const snapshot = decodeWriting(await scope.store.getKv(WRITING_KV))
+    if (current(scope) && shouldPublishSnapshot(snapshot, useWriting.getState())) publish(snapshot)
+  }
   catch (error) { if (current(scope)) useWriting.setState({ error: message(error) }); throw error }
 }
 export async function initializeWriting(): Promise<void> {
@@ -38,31 +44,55 @@ export async function initializeWriting(): Promise<void> {
   if (boundStore !== store) {
     resetWriting(); boundStore = store
     cleanup.push(subscribeRepo((change) => {
+      if (change.type === 'kv' && change.localPublisher === publisher) return
       if (!isRepoReady() || boundStore !== store || getStore() !== store) return
-      if (change.type === 'wipe' || change.type === 'import') { epoch++; queue = Promise.resolve(); useWriting.setState({ chapterLists: undefined, ...emptyWriting(), loaded: false, busy: false, error: null }) }
+      if (change.type === 'wipe' || change.type === 'import') { epoch++; queue = Promise.resolve(); useWriting.setState({ chapterLists: undefined, edits: undefined, ...emptyWriting(), loaded: false, busy: false, error: null }) }
       if (change.type === 'wipe' || change.type === 'import' || change.type === 'kv' && change.keys.includes(WRITING_KV)) void refreshWriting().catch(() => {})
     }))
     cleanup.push(useRepoStatus.subscribe((status) => { if (!status.ready && boundStore === store) resetWriting() }))
   }
-  await refreshWriting()
+  if (opening?.epoch === epoch) return opening.promise
+  const request = { epoch, promise: refreshWriting() }
+  opening = request
+  try { await request.promise } finally { if (opening === request) opening = undefined }
 }
-function mutate<T>(change: (snapshot: WritingSnapshot, corpus: KnowledgeSnapshot, scope: Scope) => T | Promise<T>, needsCorpus = true): Promise<T> {
+function mutate<T>(change: (snapshot: WritingSnapshot, corpus: KnowledgeSnapshot, scope: Scope) => T | Promise<T>, needsCorpus = true, editId?: string): Promise<T> {
   if (!isRepoReady()) return Promise.reject(new Error('Open a workspace before saving your writing.'))
-  const initialization = initializeWriting(); void initialization.catch(() => {})
+  const initialization = boundStore === getStore() && useWriting.getState().loaded ? null : initializeWriting(); void initialization?.catch(() => {})
   const requested = { store: getStore(), epoch, generation: getWorldGeneration() }
   const task = queue.catch(() => {}).then(async () => {
     await initialization
     if (!current(requested)) throw changed()
     if (!useRepoStatus.getState().writer) throw new Error('This workspace is read only.')
     if (useRepoStatus.getState().interruptedImport) throw new Error('Finish restore recovery before changing your writing.')
+    const base = useWriting.getState()
     useWriting.setState({ busy: true, error: null })
     try {
-      const [snapshot, corpus] = await Promise.all([requested.store.getKv(WRITING_KV).then(decodeWriting), needsCorpus ? requested.store.getKv<KnowledgeSnapshot>('knowledge.v1') : undefined])
+      // Existing drafts change one validated document and optionally append
+      // one field list. The versioned write guards the entire immutable base.
+      const [raw, corpus] = await Promise.all([requested.store.getKv(WRITING_KV), needsCorpus ? requested.store.getKv<KnowledgeSnapshot>('knowledge.v1') : undefined])
       if (!current(requested)) throw changed()
+      if (editId && !needsCorpus && base.loaded && !base.error && stateRevision(raw) === base.revision) {
+        const { schemaVersion, revision, chapterLists, docs, edits } = base
+        const before = documentOf(base, editId)
+        const snapshot: WritingSnapshot = { schemaVersion, revision, chapterLists,
+          docs: docs.map(doc => doc.id === editId ? { ...doc } : doc), edits: edits?.slice() }
+        const result = await change(snapshot, emptyCorpus(), requested)
+        if (!current(requested)) throw changed()
+        if (documentOf(snapshot, editId).updatedAt !== before.updatedAt) {
+          snapshot.revision++
+          await compareAndSwapWorldState(WRITING_KV, snapshot, revision, publisher)
+          if (!current(requested)) throw changed()
+          if (shouldPublishSnapshot(snapshot, useWriting.getState())) publish(snapshot)
+        }
+        return structuredClone(result)
+      }
+      const snapshot = decodeWriting(raw)
       const before = JSON.stringify(snapshot), expected = snapshot.revision
       const result = await change(snapshot, corpus ?? emptyCorpus(), requested)
       if (!current(requested)) throw changed()
-      if (JSON.stringify(snapshot) !== before) { decodeWriting(snapshot); snapshot.revision++; await compareAndSwapWorldState(WRITING_KV, snapshot, expected); if (!current(requested)) throw changed(); publish(snapshot) }
+      if (JSON.stringify(snapshot) !== before) { decodeWriting(snapshot); snapshot.revision++; await compareAndSwapWorldState(WRITING_KV, snapshot, expected, publisher); if (!current(requested)) throw changed(); publish(snapshot) }
+      else if (shouldPublishSnapshot(snapshot, useWriting.getState())) publish(snapshot)
       return structuredClone(result)
     } catch (error) { if (current(requested)) { await refreshWriting().catch(() => {}); useWriting.setState({ error: message(error) }) }; throw error }
     finally { if (current(requested)) useWriting.setState({ busy: false }) }
@@ -157,7 +187,7 @@ export function updateWritingDocument(id: string, patch: WritingDocumentPatch, o
       if (fields.length) (snapshot.edits ??= []).push({ documentId: id, at: next.updatedAt, fields })
     }
     Object.assign(original, next); return original
-  }, false)
+  }, false, id)
 }
 export function archiveWritingDocument(id: string, archived = true): Promise<WritingDocument> { return mutate(async (snapshot, _corpus, scope) => { const doc = documentOf(snapshot, id); if (archived && !doc.archivedAt) await retainWritingRevision(doc, { ...scope, kind: 'automatic', label: 'Before moving to Trash' }); doc.archivedAt = archived ? Date.now() : null; return doc }) }
 export function saveWritingSnapshot(id: string, label: string) { return mutate(async (snapshot, _corpus, scope) => retainWritingRevision(documentOf(snapshot, id), { ...scope, kind: 'named', label })) }

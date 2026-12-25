@@ -1,3 +1,5 @@
+import { FolderMaterials, type FolderMaterial } from './FolderMaterials.tsx'
+import './folderMaterials.css'
 import { PdfCover } from './PdfCover.tsx'
 import { isPdfVersion, pdfArticleVersion, pdfHref } from './pdfModel.ts'
 import { LIBRARY_DRAG, writeLibraryDrag, dropLibraryFile } from './fileDrag.ts'
@@ -5,20 +7,21 @@ import { DeleteLibraryItem } from './DeleteLibraryItem.tsx'
 import { FolderIcon, FolderPageHeader } from './FolderPage.tsx'
 import { folderHref, folderTrail } from './hierarchy.ts'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUpRight, CaretDown, BookOpen, Books, Browser, Check, FileText, FolderSimple, Highlighter, List, MagnifyingGlass, NotePencil, PencilSimple, Trash, Plus, SquaresFour, Star, Tag } from '@phosphor-icons/react'
+import { UploadSimple, ArrowLeft, ArrowUpRight, CaretDown, BookOpen, Books, Browser, Check, FileText, FolderSimple, Highlighter, List, MagnifyingGlass, NotePencil, PencilSimple, Trash, Plus, SquaresFour, Star, Tag } from '@phosphor-icons/react'
 import { usePersonalLibrary, writingFilingItem } from './personalLibrary.ts'
 import { bookHref } from '../bookshelf/model.ts'
 import { writingPassages } from '../writing/concepts.ts'
 import { useBookshelfCover } from '../bookshelf/useCover.ts'
-import { useBookshelf, updateBook } from '../bookshelf/store.ts'
+import { createBookFromSource, useBookshelf, updateBook } from '../bookshelf/store.ts'
 import { updateNode } from '../data/repo.ts'
 import { writingForCapturedNote } from '../writing/capture.ts'
 import type { ShelfBook } from '../bookshelf/types.ts'
 import { getStore, getWorldGeneration, isRepoReady, useRepoStatus } from '../data/repo.ts'
 import { useAuth } from '../data/auth.ts'
-import { useKnowledge } from '../knowledge/index.ts'
+import { importKnowledgeFiles, useKnowledge } from '../knowledge/index.ts'
 import type { KnowledgeSource, SourceVersion } from '../knowledge/types.ts'
 import { createFolder, renameFolder, updateReadingItem, useReading, bulkUpdateReadingItems, saveReadingView, removeReadingView } from './store.ts'
+import { articleIdentity } from './articleIdentity.ts'
 import { captureArticle } from './captureArticle.ts'
 import { ReadingDialog } from './ReadingDialog.tsx'
 import type { ReadingItem } from './types.ts'
@@ -60,6 +63,14 @@ function fileKind(entry: FileEntry) {
   if (entry.source?.kind === 'obsidian') return 'Obsidian note'
   return ['thought','legacy'].includes(entry.kind) ? 'Note' : 'Document'
 }
+function matchesType(entry: FileEntry, filter: Filter) {
+  if (filter === 'books' && entry.book?.kind !== 'book') return false
+  if (filter === 'obsidian' && !isVaultFile(entry.source)) return false
+  if (filter === 'articles' && fileKind(entry) !== 'Article') return false
+  if (filter === 'notes' && !['Note','Reading note','Draft','Obsidian note'].includes(fileKind(entry))) return false
+  if (filter === 'documents' && fileKind(entry) !== 'Document') return false
+  return true
+}
 function fileOrigin(entry: FileEntry) {
   if (entry.edition) return entry.edition.title
   if (entry.book || entry.writingId) return ''
@@ -100,6 +111,10 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
   const [title, setTitle] = useState(''), [url, setUrl] = useState(''), [text, setText] = useState(''), [remark, setRemark] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [removed, setRemoved] = useState<{ title: string; archive: { name: string; href: string } | null } | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [notice, setNotice] = useState('')
+  const upload = useRef<HTMLInputElement>(null)
+  const directory = useRef<HTMLInputElement>(null)
   const currentFolder = reading.folders.find((entry) => entry.id === folder && !entry.deletedAt)
   useEffect(() => { setLimit(48) }, [query, filter, folder, topic])
   useEffect(() => { if (typeof location === 'undefined' || !location.hash.startsWith('#/library')) return; const route = new URLSearchParams(location.hash.split('?')[1]); if (['source','record','passage'].some(key => route.has(key))) return; const params = new URLSearchParams(); if (query) params.set('q', query); if (filter !== 'all') params.set('filter', filter); if (folder) params.set('folder', folder); if (topic) params.set('topic', topic); if (view !== 'list') params.set('view', view); if (sort !== 'manual') params.set('sort', sort); history.replaceState({ ...(history.state && typeof history.state === 'object' ? history.state : {}), worldviewLibraryAccount: account }, '', `#/library${params.size ? `?${params}` : ''}`) }, [query, filter, folder, topic, view, sort, account])
@@ -160,15 +175,11 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
     if (folder && entry.item?.folderId !== folder) return false
     if (topic && (!selectedTopic || !selectedTopic.sourceIds.includes(entry.source?.id ?? '') && !topicMatches(selectedTopic, entry.item?.topicIds) && !topicMatches(selectedTopic, entry.conceptIds))) return false
     const status = entry.item?.status ?? entry.book?.status
-    if (filter === 'books' && entry.book?.kind !== 'book') return false
-    if (filter === 'obsidian' && !isVaultFile(entry.source)) return false
+    if (!matchesType(entry, filter)) return false
     if (filter === 'reading' && status !== 'reading') return false
     if (filter === 'read' && status !== 'read') return false
     if (filter === 'favorites' && !entry.item?.favorite) return false
     if (filter === 'highlights' && !entry.highlights) return false
-    if (filter === 'articles' && fileKind(entry) !== 'Article') return false
-    if (filter === 'notes' && !['Note','Reading note','Draft','Obsidian note'].includes(fileKind(entry))) return false
-    if (filter === 'documents' && fileKind(entry) !== 'Document') return false
     return matching.has(entry.id)
   }).sort((a, b) => sort === 'manual' ? (a.item?.order ?? Number.MAX_SAFE_INTEGER) - (b.item?.order ?? Number.MAX_SAFE_INTEGER) || a.title.localeCompare(b.title) : sort === 'title' ? a.title.localeCompare(b.title) : sort === 'opened' ? (b.item?.lastOpenedAt ?? 0) - (a.item?.lastOpenedAt ?? 0) : b.updatedAt - a.updatedAt), [files, folder, topic, filter, sort, selectedTopic, matching])
   const folders = reading.folders.filter((entry) => !entry.deletedAt && entry.parentId === folder)
@@ -179,14 +190,23 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
     const store = getStore(), generation = getWorldGeneration()
     const current = () => isRepoReady() && getStore() === store && getWorldGeneration() === generation
     await perform(async () => {
+      if (folder) {
+        const { externalId } = articleIdentity(url)
+        const existing = files.find(entry => entry.source?.externalId === externalId)
+        if (existing?.item?.folderId && existing.item.folderId !== folder) {
+          throw new Error('This article is already in another folder. Use Add from Library to move it, or @mention it here.')
+        }
+      }
       const saved = await captureArticle({ title, url, text, remark })
       if (!current()) return
       if (folder) await updateReadingItem(saved.sourceId, { folderId: folder })
       if (!current()) return
-      setTitle(''); setUrl(''); setText(''); setRemark(''); setModal(null); onOpenSource(saved.sourceId)
+      setTitle(''); setUrl(''); setText(''); setRemark(''); setModal(null)
+      if (folder) onOpenSource(saved.sourceId, folder)
+      else onOpenSource(saved.sourceId)
     })
   }
-  function chooseFilter(next: Filter) { setFilter(next); setFolder(null); setTopic(''); setSelection(new Set()); setSelecting(false) }
+  function chooseFilter(next: Filter) { setFilter(next); setTopic(''); setSelection(new Set()); setSelecting(false) }
   async function newFolder() {
     const saved = await createFolder(null, folder)
     setQuery(''); setFilter('all'); setTopic('')
@@ -218,47 +238,130 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
     })
   }
   const eligible = (entry: FileEntry) => entry.book ? entry.id : entry.item?.sourceId ?? entry.source?.id ?? (entry.writingId ? `writing:${entry.writingId}` : null)
+  const localFiles = files.filter(entry => entry.item?.folderId === folder)
+  const materials: FolderMaterial[] = currentFolder ? files.flatMap(entry => {
+    const id = eligible(entry)
+    if (!id) return []
+    const pdf = entry.book && pdfArticleVersion(entry.book, versions)
+    const href = entry.book ? (pdf ? pdfHref(pdf) : bookHref(entry.book.id))
+      : entry.edition && entry.writingId ? bookHref(entry.edition.id, entry.writingId)
+      : entry.writingId && (!entry.source || !writings.find(doc => doc.id === entry.writingId)?.basedOnSourceId) ? '#/write?doc=' + encodeURIComponent(entry.writingId)
+      : '#/library?' + new URLSearchParams({ source: entry.source!.id, folder: currentFolder.id })
+    const url = articleUrl(entry.version)
+    return [{ id, title: entry.title, folderId: entry.item?.folderId ?? null, kind: fileKind(entry), href,
+      detail: entry.book?.authors.join(', ') || fileOrigin(entry) || (url ? new URL(url).hostname : '') }]
+  }) : []
+  function showAdded(count: number) {
+    setQuery(''); chooseFilter('all')
+    setNotice(count + (count === 1 ? ' file added' : ' files added') + ' to ' + currentFolder?.name + '.')
+  }
+  function uploadHere(batch: File[], destination: string) {
+    if (!batch.length || busy || !writer) return
+    const store = getStore(), generation = getWorldGeneration()
+    const current = () => isRepoReady() && getStore() === store && getWorldGeneration() === generation
+    setNotice('Uploading ' + batch.length + (batch.length === 1 ? ' file…' : ' files…'))
+    void perform(async () => {
+      try {
+        const receipt = await importKnowledgeFiles(batch)
+        if (!current()) return
+        const items = new Map(useReading.getState().items.map(item => [item.sourceId, item]))
+        const bookIds = new Map(useBookshelf.getState().books.filter(book => !book.archivedAt && book.sourceId).map(book => [book.sourceId, 'book:' + book.id]))
+        const ids = [...new Set(receipt.items.flatMap(item => item.status === 'saved' || item.status === 'unchanged' ? item.sourceIds : []))]
+        // A duplicate upload must never silently move a file out of another class.
+        const unfiled = ids.filter(id => !items.get(id)?.folderId && !items.get(bookIds.get(id) ?? '')?.folderId)
+        for (let i = 0; i < unfiled.length; i += 500) {
+          if (!current()) return
+          await bulkUpdateReadingItems(unfiled.slice(i, i + 500), { folderId: destination })
+        }
+        // Match the Library PDF reader's article filing for batches as well as single PDFs.
+        const pdfIds = new Set(receipt.items.flatMap(item =>
+          /\.pdf$/i.test(item.path) || item.mime === 'application/pdf' ? item.sourceIds : []))
+        for (const id of unfiled) {
+          if (!current()) return
+          if (pdfIds.has(id) && !bookIds.has(id)) await createBookFromSource(id, 'article')
+        }
+        if (!current()) return
+        if (destination === folder) showAdded(unfiled.length)
+        else setNotice(unfiled.length + ' files added to ' + reading.folders.find(f => f.id === destination)?.name + '.')
+        if (unfiled.length < ids.length) setNotice(prev => prev + ' Already filed items stayed in their folders.')
+        if (receipt.errors.length) setError(receipt.errors.join(' · '))
+        if (!ids.length) setNotice('')
+      } catch (failure) { setNotice(''); throw failure }
+    })
+  }
   function toggleSelected(id: string) { setSelection((prior) => { const next = new Set(prior); if (next.has(id)) next.delete(id); else if (next.size < 500) next.add(id); return next }) }
   async function bulk(patch: Parameters<typeof bulkUpdateReadingItems>[1]) { await perform(async () => { await bulkUpdateReadingItems([...selection], patch); setSelection(new Set()) }) }
   const folderDrop = (folderId: string | null) => ({
-    onDragOver(event: React.DragEvent<HTMLElement>) { if (writer && event.dataTransfer.types.includes(LIBRARY_DRAG)) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move'; event.currentTarget.classList.add('is-drop-target') } },
+    onDragOver(event: React.DragEvent<HTMLElement>) { const external = folderId && event.dataTransfer.types.includes('Files')
+      if (writer && (external || event.dataTransfer.types.includes(LIBRARY_DRAG))) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = external ? 'copy' : 'move'; event.currentTarget.classList.add('is-drop-target') } },
     onDragLeave(event: React.DragEvent<HTMLElement>) { event.currentTarget.classList.remove('is-drop-target') },
-    onDrop(event: React.DragEvent<HTMLElement>) { if (!event.dataTransfer.types.includes(LIBRARY_DRAG)) return; event.preventDefault(); event.stopPropagation(); event.currentTarget.classList.remove('is-drop-target'); void perform(() => dropLibraryFile(event.dataTransfer, folderId)) },
+    onDrop(event: React.DragEvent<HTMLElement>) {
+      if (folderId && event.dataTransfer.types.includes('Files')) {
+        event.preventDefault(); event.stopPropagation(); event.currentTarget.classList.remove('is-drop-target')
+        uploadHere(Array.from(event.dataTransfer.files), folderId); return
+      }
+      if (!event.dataTransfer.types.includes(LIBRARY_DRAG)) return; event.preventDefault(); event.stopPropagation(); event.currentTarget.classList.remove('is-drop-target'); void perform(() => dropLibraryFile(event.dataTransfer, folderId)) },
   })
   if (folder && reading.loaded && !currentFolder) return <section className="reading-empty"><FolderSimple size={30} /><h2>This page is unavailable</h2><p>It may have been removed or belong to another workspace.</p><a className="knowledge-button" href="#/library">Open your library</a></section>
   return <section className={`reading-archive hierarchy-library ${currentFolder ? 'has-folder-page' : ''}`} aria-label="Reading archive" {...folderDrop(folder)}>
-    {currentFolder && <FolderPageHeader key={currentFolder.id} folder={currentFolder} />}
+    {currentFolder && <FolderPageHeader key={currentFolder.id} folder={currentFolder} materials={materials} fileCount={localFiles.length} />}
+    {currentFolder && <>
+      <input type="file" ref={upload} hidden multiple aria-label="Upload to this folder" onChange={event => { uploadHere(Array.from(event.target.files ?? []), currentFolder.id); event.target.value = '' }}/>
+      <input type="file" ref={directory} hidden multiple aria-label="Import directory here" onChange={event => { uploadHere(Array.from(event.target.files ?? []), currentFolder.id); event.target.value = '' }}/>
+      {picking && <FolderMaterials files={materials} destination={currentFolder} folders={reading.folders} busy={busy} error={error}
+        close={() => { setPicking(false); setError('') }} file={ids => void perform(async () => {
+          await bulkUpdateReadingItems(ids, { folderId: currentFolder.id })
+          setPicking(false); showAdded(ids.length)
+        })}/>}
+    </>}
     <header className="reading-archive-top">
-      <div><h2>{currentFolder ? 'Inside this page' : 'My library'}</h2><p>{currentFolder ? 'Pages, notes, and files at this level.' : 'Your notes, saved books, and imported files.'}</p></div>
+      <div><h2>{currentFolder ? 'Materials' : 'My library'}</h2><p>{currentFolder ? 'Drop files here or choose from Library.' : 'Your notes, saved books, and imported files.'}</p></div>
       <div className="reading-archive-actions">
+        {currentFolder ? <>
+          <button className="knowledge-button is-primary" disabled={!writer || busy} onClick={() => upload.current?.click()}><UploadSimple size={16}/>Upload files</button>
+          <button className="knowledge-button" disabled={!writer || busy} onClick={() => { setError(''); setNotice(''); setPicking(true) }}><Books size={16}/>Add from Library</button>
+          <button className="knowledge-button" disabled={!writer || busy} onClick={() => { setError(''); setModal('article') }}><Browser size={16}/>Save article</button>
+        </> : <>
         <button type="button" className="knowledge-button is-primary" disabled={!writer || busy} onClick={() => void perform(newNote)}><Plus size={16} />New file</button>
         <button type="button" className="knowledge-button" disabled={!writer || busy} onClick={() => void perform(newFolder)}><FolderSimple size={16} />New folder</button>
+        </>}
         <details className="personal-library-add" ref={addMenu} onKeyDown={escapeDisclosure} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}>
           <summary className="knowledge-button">New <CaretDown size={14} aria-hidden="true" /></summary>
           <div>
             <button type="button" className="knowledge-button" disabled={!writer || busy} onClick={() => { closeAddMenu(); void perform(newNote) }}>New note</button>
             <a className="knowledge-button" href="#/bookshelf?new=1" onClick={closeAddMenu}>Add book</a>
+            {currentFolder ? <>
+              <button className="knowledge-button" disabled={!writer || busy} onClick={() => { closeAddMenu(); void perform(newFolder) }}>New folder</button>
+              <button className="knowledge-button" disabled={!writer || busy} onClick={() => { closeAddMenu(); directory.current?.setAttribute('webkitdirectory', ''); directory.current?.click() }}>Import folder</button>
+            </> : <>
             <button type="button" className="knowledge-button" disabled={!writer} onClick={() => { closeAddMenu(); setError(''); setModal('article') }}>Save article</button>
             {importAction}
+            </>}
           </div>
         </details>
       </div>
     </header>
+    {notice && <p className="folder-notice" role="status">{notice}</p>}
     <div className="reading-archive-body"><aside className="reading-filters" aria-label="Archive filters">
-      {([{id:'all',name:'All files',icon:Books},{id:'books',name:'Books',icon:BookOpen},{id:'notes',name:'Notes',icon:NotePencil},{id:'articles',name:'Articles',icon:Browser},{id:'obsidian',name:'Obsidian vault',icon:FolderSimple},{id:'documents',name:'Documents',icon:FileText}] as const).map(({id,name,icon:Icon}) =>
-        <button key={id} type="button" aria-pressed={filter===id && !folder} onClick={()=>chooseFilter(id)}><Icon size={17}/><span>{name}</span>{id==='all' && <small>{files.length}</small>}</button>)}
+      {([{id:'all',name:'All files',icon:Books},{id:'books',name:'Books',icon:BookOpen},{id:'notes',name:'Notes',icon:NotePencil},{id:'articles',name:'Articles',icon:Browser},{id:'obsidian',name:'Obsidian vault',icon:FolderSimple},{id:'documents',name:'Documents',icon:FileText}] as const).map(({id,name,icon:Icon}) => {
+        const count = currentFolder ? localFiles.filter(entry => matchesType(entry, id)).length : files.length
+        if (currentFolder && id !== 'all' && id !== filter && !count) return null
+        return <button key={id} type="button" aria-pressed={filter===id} onClick={()=>chooseFilter(id)}><Icon size={17}/><span>{name}</span>{(currentFolder || id==='all') && <small>{count}</small>}</button>
+      })}
       <details className="personal-library-refine"><summary>More filters</summary>
         {([{id:'reading',name:'Continue reading',icon:BookOpen},{id:'read',name:'Finished',icon:Check},{id:'favorites',name:'Favorites',icon:Star},{id:'highlights',name:'Highlighted',icon:Highlighter}] as const).map(({id,name,icon:Icon}) =>
-          <button key={id} type="button" aria-pressed={filter===id && !folder} onClick={()=>chooseFilter(id)}><Icon size={15}/><span>{name}</span></button>)}
+          <button key={id} type="button" aria-pressed={filter===id} onClick={()=>chooseFilter(id)}><Icon size={15}/><span>{name}</span></button>)}
 <div className="reading-taxonomy"><label htmlFor="reading-topic"><Tag size={15} />Topics</label><select id="reading-topic" value={topic} onChange={(event) => setTopic(event.target.value)}><option value="">All topics</option>{topics.map((entry) => <option key={entry} value={entry}>{entry.replace(/-/g, ' ')}</option>)}</select><a href={selectedTopic ? topicHref(selectedTopic.id) : "#/topics"}>Open topic home <ArrowUpRight size={13} /></a></div><div className="reading-saved-views"><span className="reading-overline">Saved views</span>{(reading.savedViews ?? []).map((saved) => <div key={saved.id}><button type="button" onClick={() => { setQuery(saved.query); setFilter(saved.filter as Filter); setFolder(saved.folderId); setTopic(saved.topic); setView(saved.view); setSort(saved.sort) }}>{saved.name}</button><button type="button" aria-label={`Remove saved view ${saved.name}`} disabled={!writer || busy} onClick={() => void perform(() => removeReadingView(saved.id))}>×</button></div>)}<button type="button" disabled={!writer} onClick={() => { setFolderName(''); setError(''); setModal('view') }}><Plus size={13} />Save this view</button></div></details></aside>
     <div className="reading-files-main"><div className="reading-file-toolbar"><div className="reading-file-search"><MagnifyingGlass size={18} /><label htmlFor="library-filter" className="knowledge-sr-only">Filter library</label><input id="library-filter" value={query} placeholder="Search your files…" onChange={(event) => setQuery(event.target.value)} /></div><label className="reading-sort"><span className="knowledge-sr-only">Sort files</span><select aria-label="Sort files" value={sort} onChange={(event) => setSort(event.target.value)}><option value="modified">Last modified</option><option value="opened">Last opened</option><option value="manual">Your order</option><option value="title">Name</option></select></label><div className="reading-view-toggle" aria-label="File view"><button className="knowledge-icon-button" aria-label="Grid view" aria-pressed={view === 'grid'} onClick={() => setView('grid')}><SquaresFour size={18} /></button><button className="knowledge-icon-button" aria-label="List view" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={19} /></button></div></div>
     {currentFolder && <div className="reading-folder-breadcrumb"><button type="button" {...folderDrop(currentFolder.parentId)} onClick={() => setFolder(currentFolder.parentId)}><ArrowLeft size={15} />{currentFolder.parentId ? 'Parent folder' : 'My files'}</button><span>/ {currentFolder.name}</span><button disabled={!writer} onClick={() => { setFolderName(currentFolder.name); setError(''); setModal('rename') }}>Rename</button><DeleteLibraryItem id={currentFolder.id} name={currentFolder.name} kind="folder" folderDestination={reading.folders.find(entry => entry.id === currentFolder.parentId)?.name} onDeleted={() => setFolder(currentFolder.parentId)} /></div>}
-    {error && !modal && <p role="alert" className="knowledge-error">{error}</p>}
+    {error && !modal && !picking && <p role="alert" className="knowledge-error">{error}</p>}
     {removed && <div className="library-removal" role="status"><span>{removed.title} moved to {removed.archive ? <a href={removed.archive.href}>{removed.archive.name}</a> : 'Trash'}</span><button type="button" className="knowledge-text-button" onClick={() => setRemoved(null)}>Dismiss</button></div>}
-    {!!folders.length && !query && <div className="reading-folders" aria-label="Folders">{folders.map((entry) => <button key={entry.id} {...folderDrop(entry.id)} draggable={writer} onDragStart={event => writeLibraryDrag(event.dataTransfer, { kind: 'folder', id: entry.id })} onClick={() => { setFolder(entry.id); setFilter('all'); setTopic('') }}><FolderIcon folder={entry} size={22} /><span>{entry.name}<small>{entry.typeLabel || entry.kind || 'Folder'}</small></span><small>{files.filter((file) => file.item?.folderId === entry.id).length}</small></button>)}</div>}
-    {shown.some((entry) => !!eligible(entry)) && <div className="reading-select-tools"><button aria-pressed={selecting} onClick={() => { setSelecting(!selecting); setSelection(new Set()) }}>{selecting ? 'Done selecting' : 'Select files'}</button>{selecting && <label><input type="checkbox" aria-label="Select visible files" checked={shown.slice(0, limit).filter((entry) => !!eligible(entry)).length > 0 && shown.slice(0, limit).filter((entry) => !!eligible(entry)).every((entry) => selection.has(eligible(entry)!))} onChange={(event) => { const visible = shown.slice(0, limit).map(eligible).filter((id): id is string => !!id); setSelection((prior) => event.target.checked ? new Set([...prior, ...visible].slice(0, 500)) : new Set([...prior].filter((id) => !visible.includes(id)))) }} />Select visible files</label>}{selection.size > 0 && <button type="button" onClick={() => setSelection(new Set())}>Clear selection</button>}</div>}
-    {selection.size > 0 && <div className="reading-bulk-bar" aria-label="File selected items"><strong>{selection.size} selected</strong><label><span className="knowledge-sr-only">Move selected files to folder</span><select value={bulkFolder} aria-label="Move selected files to folder" onChange={(event) => setBulkFolder(event.target.value)}><option value="">Unfiled</option>{reading.folders.filter((entry) => !entry.deletedAt).map((entry) => <option key={entry.id} value={entry.id}>{folderTrail(reading.folders, entry.id).map(folder => folder.name).join(' / ')}</option>)}</select></label><button className="knowledge-button" disabled={!writer || busy} onClick={() => void bulk({ folderId: bulkFolder || null })}>Move files</button><label><span className="knowledge-sr-only">Topic for selected files</span><select value={bulkTopic} aria-label="Topic for selected files" onChange={(event) => setBulkTopic(event.target.value)}><option value="">Choose a topic</option>{reading.topics.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label><button className="knowledge-button" disabled={!writer || busy || !bulkTopic} onClick={() => void perform(async () => { await bulkUpdateReadingItems([...selection], {}, { addTopicId: bulkTopic }); setSelection(new Set()) })}>Add topic</button><button className="knowledge-button" disabled={!writer || busy} onClick={() => void bulk({ favorite: true })}>Favorite</button><button className="knowledge-button" disabled={!writer || busy} onClick={() => void bulk({ status: 'read' })}>Mark finished</button><button className="knowledge-button" disabled={!writer || busy} onClick={() => void bulk({ libraryVisible: false })}>Hide from Library</button></div>}
+    {!!folders.length && !query && (!currentFolder || filter === 'all') && <div className="reading-folders" aria-label="Folders">{folders.map((entry) => <button key={entry.id} {...folderDrop(entry.id)} draggable={writer} onDragStart={event => writeLibraryDrag(event.dataTransfer, { kind: 'folder', id: entry.id })} onClick={() => { setFolder(entry.id); setFilter('all'); setTopic('') }}><FolderIcon folder={entry} size={22} /><span>{entry.name}<small>{entry.typeLabel || entry.kind || 'Folder'}</small></span><small>{files.filter((file) => file.item?.folderId === entry.id).length}</small></button>)}</div>}
+    <div className="reading-result-tools">
     <div className="reading-results-label" aria-live="polite"><span>{shown.length} {shown.length === 1 ? 'file' : 'files'}{filter === 'all' ? '' : ` · ${filter === 'reading' ? 'in progress' : filter === 'read' ? 'finished' : filter}`}</span></div>
+    {shown.some((entry) => !!eligible(entry)) && <div className="reading-select-tools"><button aria-pressed={selecting} onClick={() => { setSelecting(!selecting); setSelection(new Set()) }}>{selecting ? 'Done selecting' : 'Select files'}</button>{selecting && <label><input type="checkbox" aria-label="Select visible files" checked={shown.slice(0, limit).filter((entry) => !!eligible(entry)).length > 0 && shown.slice(0, limit).filter((entry) => !!eligible(entry)).every((entry) => selection.has(eligible(entry)!))} onChange={(event) => { const visible = shown.slice(0, limit).map(eligible).filter((id): id is string => !!id); setSelection((prior) => event.target.checked ? new Set([...prior, ...visible].slice(0, 500)) : new Set([...prior].filter((id) => !visible.includes(id)))) }} />Select visible files</label>}{selection.size > 0 && <button type="button" onClick={() => setSelection(new Set())}>Clear selection</button>}</div>}
+    </div>
+    {selection.size > 0 && <div className="reading-bulk-bar" aria-label="File selected items"><strong>{selection.size} selected</strong><label><span className="knowledge-sr-only">Move selected files to folder</span><select value={bulkFolder} aria-label="Move selected files to folder" onChange={(event) => setBulkFolder(event.target.value)}><option value="">Unfiled</option>{reading.folders.filter((entry) => !entry.deletedAt).map((entry) => <option key={entry.id} value={entry.id}>{folderTrail(reading.folders, entry.id).map(folder => folder.name).join(' / ')}</option>)}</select></label><button className="knowledge-button" disabled={!writer || busy} onClick={() => void bulk({ folderId: bulkFolder || null })}>Move files</button><label><span className="knowledge-sr-only">Topic for selected files</span><select value={bulkTopic} aria-label="Topic for selected files" onChange={(event) => setBulkTopic(event.target.value)}><option value="">Choose a topic</option>{reading.topics.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label><button className="knowledge-button" disabled={!writer || busy || !bulkTopic} onClick={() => void perform(async () => { await bulkUpdateReadingItems([...selection], {}, { addTopicId: bulkTopic }); setSelection(new Set()) })}>Add topic</button><button className="knowledge-button" disabled={!writer || busy} onClick={() => void bulk({ favorite: true })}>Favorite</button><button className="knowledge-button" disabled={!writer || busy} onClick={() => void bulk({ status: 'read' })}>Mark finished</button><button className="knowledge-button" disabled={!writer || busy} onClick={() => void bulk({ libraryVisible: false })}>Hide from Library</button></div>}
     {shown.length ? <div className={`reading-files reading-files--${view}`}>{shown.slice(0, limit).map((entry) => {
       const href = articleUrl(entry.version), kind = fileKind(entry)
       const status = entry.item?.status ?? entry.book?.status ?? 'unread', progress = Math.round((entry.item?.progress ?? 0) * 100)
@@ -291,10 +394,10 @@ export default function ReadingArchive({ importAction, onOpenSource = openReadin
           </DeleteLibraryItem>
         </div>
       </article>
-    })}</div> : <div className="reading-empty"><Books size={36} weight="thin" /><h3>{query ? 'No files found' : filter === 'all' ? 'A place for everything you read' : 'Nothing here yet'}</h3><p>{query ? 'Try another word or clear your filters.' : filter === 'all' ? 'Save an article, import your documents, or capture a thought. Your highlights and remarks will stay with their source.' : 'Your reading activity will appear here as you use the reader.'}</p>{!query && filter === 'all' && <button className="knowledge-button" disabled={!writer} onClick={() => setModal('article')}><Plus size={16} />Save your first article</button>}</div>}
+    })}</div> : <div className="reading-empty"><Books size={36} weight="thin" /><h3>{query ? 'No files found' : currentFolder && filter === 'all' ? 'Start a reading list' : filter === 'all' ? 'A place for everything you read' : 'Nothing here yet'}</h3><p>{query ? 'Try another word or clear your filters.' : currentFolder ? (filter === 'all' ? 'Upload readings, collect saved articles or start a note.' : 'Choose All files to see everything in this folder.') : filter === 'all' ? 'Save an article, import your documents, or capture a thought. Your highlights and remarks will stay with their source.' : 'Your reading activity will appear here as you use the reader.'}</p>{!currentFolder && !query && filter === 'all' && <button className="knowledge-button" disabled={!writer} onClick={() => setModal('article')}><Plus size={16} />Save your first article</button>}</div>}
     {shown.length > limit && <button className="knowledge-button reading-more" onClick={() => setLimit((previous) => previous + 48)}>Show more files</button>}
     </div></div>
     {fileChange && <ReadingDialog title={fileChange.kind === 'rename' ? 'Rename file' : 'Move file'} onClose={() => { if (!busy) setFileChange(null) }}><form onSubmit={event => { event.preventDefault(); void saveFileChange() }}>{fileChange.kind === 'rename' ? <label>File name<input autoFocus required maxLength={300} value={fileTitle} onChange={event => setFileTitle(event.target.value)} /></label> : <label>Folder<select className="library-move-select" value={fileFolder} onChange={event => setFileFolder(event.target.value)}><option value="">Library · unfiled</option>{reading.folders.filter(folder => !folder.deletedAt).map(folder => <option key={folder.id} value={folder.id}>{folderTrail(reading.folders, folder.id).map(folder => folder.name).join(' / ')}</option>)}</select></label>}{error && <p role="alert" className="knowledge-error">{error}</p>}<footer><button type="button" className="knowledge-button" disabled={busy} onClick={() => setFileChange(null)}>Cancel</button><button type="submit" className="knowledge-button is-primary" disabled={!writer || busy || fileChange.kind === 'rename' && !fileTitle.trim()}>{busy ? 'Saving…' : fileChange.kind === 'rename' ? 'Save name' : 'Move file'}</button></footer></form></ReadingDialog>}
-    {modal && <ReadingDialog title={modal === 'article' ? 'Save an article' : modal === 'rename' ? 'Rename folder' : modal === 'view' ? 'Save this view' : 'New folder'} onClose={() => { if (!busy) setModal(null) }}>{modal === 'article' ? <form onSubmit={(event) => void saveArticle(event)}><p>Keep the article text, its original URL, and your first impression together. Browser capture can do this from the page you’re reading.</p><label>Title<input required maxLength={300} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="What are you reading?" /></label><label>Article URL<input type="url" required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://…" /></label><label>Article text<textarea required rows={8} value={text} maxLength={2_000_000} onChange={(event) => setText(event.target.value)} placeholder="Paste the article here. Your original wording is retained." /></label><label>Your first impression <span>(optional)</span><textarea rows={3} maxLength={20000} value={remark} onChange={(event) => setRemark(event.target.value)} placeholder="What caught your attention?" /></label>{error && <p className="knowledge-error" role="alert">{error}</p>}<footer><a href="#/sources?connection=browser" onClick={() => setModal(null)}>Set up browser capture</a><button className="knowledge-button is-primary" disabled={!writer || busy}>{busy ? 'Saving…' : 'Save to my files'}</button></footer></form> : <form onSubmit={(event) => void saveFolder(event)}><label>{modal === 'view' ? 'View name' : 'Folder name'}<input required maxLength={100} value={folderName} onChange={(event) => setFolderName(event.target.value)} placeholder="A subject, a project, a collection…" /></label>{error && <p className="knowledge-error" role="alert">{error}</p>}<footer><span>{modal === 'view' ? 'Keeps your current search, filters, and layout.' : 'Files keep their original text when moved.'}</span><button className="knowledge-button is-primary" disabled={!writer || busy}>{busy ? 'Saving…' : modal === 'rename' ? 'Save name' : modal === 'view' ? 'Save view' : 'Create folder'}</button></footer></form>}</ReadingDialog>}
+    {modal && <ReadingDialog title={modal === 'article' ? 'Save an article' : modal === 'rename' ? 'Rename folder' : modal === 'view' ? 'Save this view' : 'New folder'} onClose={() => { if (!busy) setModal(null) }}>{modal === 'article' ? <form onSubmit={(event) => void saveArticle(event)}><p>Keep the article text, its original URL, and your first impression together. Browser capture can do this from the page you’re reading.</p><label>Title<input required maxLength={300} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="What are you reading?" /></label><label>Article URL<input type="url" required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://…" /></label><label>Article text<textarea required rows={5} value={text} maxLength={2_000_000} onChange={(event) => setText(event.target.value)} placeholder="Paste the article here. Your original wording is retained." /></label><label>Your first impression <span>(optional)</span><textarea rows={2} maxLength={20000} value={remark} onChange={(event) => setRemark(event.target.value)} placeholder="What caught your attention?" /></label>{error && <p className="knowledge-error" role="alert">{error}</p>}<footer><a href="#/sources?connection=browser" onClick={() => setModal(null)}>Set up browser capture</a><button className="knowledge-button is-primary" disabled={!writer || busy}>{busy ? 'Saving…' : currentFolder ? 'Save to folder' : 'Save to my files'}</button></footer></form> : <form onSubmit={(event) => void saveFolder(event)}><label>{modal === 'view' ? 'View name' : 'Folder name'}<input required maxLength={100} value={folderName} onChange={(event) => setFolderName(event.target.value)} placeholder="A subject, a project, a collection…" /></label>{error && <p className="knowledge-error" role="alert">{error}</p>}<footer><span>{modal === 'view' ? 'Keeps your current search, filters, and layout.' : 'Files keep their original text when moved.'}</span><button className="knowledge-button is-primary" disabled={!writer || busy}>{busy ? 'Saving…' : modal === 'rename' ? 'Save name' : modal === 'view' ? 'Save view' : 'Create folder'}</button></footer></form>}</ReadingDialog>}
   </section>
 }

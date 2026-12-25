@@ -93,7 +93,18 @@ export function useCrmQuery<T>(
   const scope = workspaceScope()
   const [state, setState] = useState({ path, dataPath: null as string | null, continuityKey, scope, data: initial, loading: !!path, error: '' }), [epoch, setEpoch] = useState(0)
   const serial = useRef(0), initialRef = useRef(initial); initialRef.current = initial
-  useEffect(() => { const changed = () => setEpoch((value) => value + 1); window.addEventListener(CHANGED, changed); const unsubscribe = subscribeRepo((change) => { if (change.type === 'kv' && (change.keys.includes('crm.v1') || change.keys.includes('writing.v1')) || change.type === 'import' || change.type === 'wipe') changed() }); return () => { window.removeEventListener(CHANGED, changed); unsubscribe() } }, [])
+  // Only person detail responses contain writing backlinks. An editor
+  // autosave should leave the active roster, filters and scroll position alone.
+  const includesWriting = !!path?.startsWith('people/')
+  useEffect(() => {
+    const changed = () => setEpoch(value => value + 1)
+    window.addEventListener(CHANGED, changed)
+    const unsubscribe = subscribeRepo(change => {
+      if (change.type === 'import' || change.type === 'wipe') changed()
+      if (change.type === 'kv' && (change.keys.includes('crm.v1') || (includesWriting && change.keys.includes('writing.v1')))) changed()
+    })
+    return () => { window.removeEventListener(CHANGED, changed); unsubscribe() }
+  }, [includesWriting])
   useEffect(() => {
     if (!path) return
     const id = ++serial.current, controller = new AbortController(), queryScope = workspaceScope()

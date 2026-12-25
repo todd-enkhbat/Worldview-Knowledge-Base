@@ -131,7 +131,7 @@ export function QuoteCapture({ selection, origin, initialSource, anchor, existin
         <div className="quote-passage">
           <Quotes size={20} aria-hidden="true" />
           <label><span className="knowledge-sr-only">Quoted words</span>
-            <textarea required maxLength={20000} rows={2} value={text} readOnly={!!selection} placeholder="Enter the exact words…" onChange={e => setText(e.target.value)} />
+            <textarea data-literal required maxLength={20000} rows={2} value={text} readOnly={!!selection} placeholder="Enter the exact words…" onChange={e => setText(e.target.value)} />
           </label>
           {origin.kind === 'writing' && <small>From {origin.title}{origin.authorship === 'ai' ? ' · AI-generated draft text' : origin.authorship === 'human' ? ' · Your draft text' : origin.authorship === 'mixed' ? ' · Mixed draft authorship' : ''}</small>}
         </div>

@@ -349,7 +349,7 @@ function run<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Commit versioned knowledge state on the same queue as exports and record mutations. */
-export function compareAndSwapWorldState(key: string, value: unknown, expectedRevision: number): Promise<void> {
+export function compareAndSwapWorldState(key: string, value: unknown, expectedRevision: number, localPublisher?: symbol): Promise<void> {
   assertRevisionMutation(value, expectedRevision)
   const expectedStore = repo().store
   const expectedGeneration = replacementGeneration
@@ -358,7 +358,9 @@ export function compareAndSwapWorldState(key: string, value: unknown, expectedRe
     if (repo().store !== expectedStore) throw new RepoNotReadyError('The active workspace changed before this state could be saved.')
     requireWriter()
     if (!(await repo().store.compareAndSwapKv(key, value, expectedRevision))) throw new WorldStateConflictError()
-    emit({ type: 'kv', keys: [key] }, 'local')
+    // The committing store already has the validated snapshot. Its own listener
+    // can skip a second read. The token never enters storage or cross-tab sync.
+    emit({ type: 'kv', keys: [key], ...(localPublisher && { localPublisher }) }, 'local')
   })
 }
 

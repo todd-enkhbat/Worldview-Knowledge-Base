@@ -11,8 +11,9 @@ import { topicHref } from '../reading/topics.ts'
 import { PersonSources } from '../reading/PersonSources.tsx'
 import {CopyEvidence} from './CopyEvidence'
 import {deskPref} from './DeskActions.tsx'
+import { catalogCover } from './catalogCover.ts'
 import { editionCoverCandidates, editionIsbn, catalogLink } from './catalog.ts'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { DotsSix, ArrowLeft, ArrowRight, Archive, ArrowCounterClockwise, ArrowSquareOut, CaretDown, Check, ClockCounterClockwise, FileText, MagnifyingGlass, Plus, Star, UploadSimple, X } from '@phosphor-icons/react'
 import { getStore, getWorldGeneration, isRepoReady, useRepoStatus } from '../data/repo.ts'
 import { useAuth } from '../data/auth.ts'
@@ -47,10 +48,10 @@ const authorsOf = (book: ShelfBook) => book.authors.join(' · ') || 'Author not 
 function authorId(book: ShelfBook, name: string) {
   return book.catalog?.authors.find((author) => authorNameKey(author.name) === authorNameKey(name))?.id ?? ''
 }
-function AuthorLinks({ book, compact = false }: { book: ShelfBook; compact?: boolean }) {
+const AuthorLinks = memo(function AuthorLinks({ book, compact = false }: { book: ShelfBook; compact?: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const [creating, setCreating] = useState(false), [error, setError] = useState('')
-  const topics = useReading(state => state.topics), writer = useRepoStatus(state => state.writer)
+  const topics = useReading(state => book.kind === 'article' ? state.topics : null), writer = useRepoStatus(state => state.writer)
   async function createProfile(name: string) {
     setCreating(true); setError('')
     try { await saveThinker(name) }
@@ -62,13 +63,13 @@ function AuthorLinks({ book, compact = false }: { book: ShelfBook; compact?: boo
   return <>{authors.map((name, i) => {
     const id = authorId(book, name), params = new URLSearchParams({ author: name })
     if (id) params.set('authorId', id)
-    const profile = book.kind === 'article' ? authorProfile(name, topics) : undefined
+    const profile = topics ? authorProfile(name, topics) : undefined
     return <span key={name + i}>{i > 0 && ' · '}<a href={profile ? topicHref(profile.id) : '#/bookshelf?' + params}>{name}</a>
       {book.kind === 'article' && !profile && !book.archivedAt && writer && <button type="button" className="article-create-profile"
         disabled={creating} aria-label={'Create @@ profile for ' + name} title={'Create @@ profile for ' + name} onClick={() => void createProfile(name)}><Plus size={12} aria-hidden="true" />Profile</button>}
     </span>
   })}{compact && book.authors.length > 1 && <button type="button" className="book-notes-contributors" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show fewer' : '+' + (book.authors.length - 1) + ' more'}</button>}{error && <span role="alert">{error}</span>}</>
-}
+})
 const dateLabel = (value: number) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 function ArticleFolder({ sourceId, title, disabled, fallbackId }: { sourceId: string; title: string; disabled: boolean; fallbackId: string }) {
@@ -98,6 +99,46 @@ function ArticleFolder({ sourceId, title, disabled, fallbackId }: { sourceId: st
     </select>
     {error && <small role="alert">{error}</small>}
   </div>
+}
+
+// Keep the latest selection visible while each book independently drains its
+// saves. Only chain from our own successful revision, never a concurrent edit.
+function useReadingStages(onFailure: (message: string) => void) {
+  const flights = useRef(new Map<string, { status: ShelfStatus; generation: number }>())
+  const [pending, setPending] = useState(new Map<string, ShelfStatus>())
+  const generation = getWorldGeneration()
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => {
+      if (flights.current.size) { event.preventDefault(); event.returnValue = '' }
+    }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [])
+  useEffect(() => { flights.current.clear(); setPending(previous => previous.size ? new Map() : previous) }, [generation])
+  async function choose(book: ShelfBook, status: ShelfStatus) {
+    const active = flights.current.get(book.id)
+    setPending(previous => new Map(previous).set(book.id, status))
+    onFailure('')
+    if (active && active.generation === generation) { active.status = status; return }
+    const request = { status, generation }
+    flights.current.set(book.id, request)
+    const store = getStore()
+    const current = () => isRepoReady() && getStore() === store && getWorldGeneration() === generation &&
+      flights.current.get(book.id) === request
+    try {
+      let saved = book
+      while (current() && request.status !== saved.status) {
+        saved = await updateBook(saved.id, readingStagePatch(request.status, saved), saved.updatedAt)
+      }
+    } catch (error) { if (current()) onFailure(errorText(error)) }
+    finally {
+      if (current()) {
+        flights.current.delete(book.id)
+        setPending(previous => { const next = new Map(previous); next.delete(book.id); return next })
+      }
+    }
+  }
+  return { pending, choose }
 }
 
 export default function Bookshelf({ hash = typeof location === 'undefined' ? '' : location.hash }: { hash?: string }) {
@@ -131,13 +172,16 @@ export default function Bookshelf({ hash = typeof location === 'undefined' ? '' 
     void recoverArticleBibliography().catch(cause => setError(errorText(cause)))
   }, [writer, knowledgeLoaded, snapshot.loaded, kind, selected, busy])
   useEffect(() => setLimit(36), [kind, stage, query, collectionId, trash, sort])
+  const { pending, choose } = useReadingStages(setError)
+  const searching = !!query.trim()
   const attributionNames = useMemo(() => attributionIndex(snapshot.attributions), [snapshot.attributions])
-  const index = useMemo(() => new LocalTextIndex().update(snapshot.books.map((book) => ({ id: book.id, text: `${book.title} ${book.subtitle} ${book.authors.join(' ')} ${book.recommendedBy} ${attributionNames(shelfSubject(book))} ${publicSourcesFor(shelfSubject(book)).map(r => r.by + ' ' + r.context).join(' ')} ${book.notes} ${book.isbn} ${book.fields.map((field) => `${field.label} ${field.value}`).join(' ')}` }))), [snapshot.books, attributionNames])
-  const matches = useMemo(() => index.search(query), [index, query])
-  const books = snapshot.books.filter((book) => author ? !book.archivedAt && book.authors.some((name) => {
+  const index = useMemo(() => searching ? new LocalTextIndex().update(snapshot.books.map((book) => ({ id: book.id, text: `${book.title} ${book.subtitle} ${book.authors.join(' ')} ${book.recommendedBy} ${attributionNames(shelfSubject(book))} ${publicSourcesFor(shelfSubject(book)).map(r => r.by + ' ' + r.context).join(' ')} ${book.notes} ${book.isbn} ${book.fields.map((field) => `${field.label} ${field.value}`).join(' ')}` }))) : null, [snapshot.books, attributionNames, searching])
+  const matches = useMemo(() => index?.search(query), [index, query])
+  const books = useMemo(() => snapshot.books.filter((book) => author ? !book.archivedAt && book.authors.some((name) => {
     const id = authorId(book, name)
     return id && selectedAuthorId ? id === selectedAuthorId : authorNameKey(name) === authorNameKey(author)
-  }) : !!book.archivedAt === trash && book.kind === kind && (stage === 'all' || book.status === stage) && (!collectionId || book.shelfIds.includes(collectionId)) && matches.has(book.id)).sort((a, b) => sort === 'manual' ? 0 : sort === 'title' ? a.title.localeCompare(b.title) : sort === 'author' ? authorsOf(a).localeCompare(authorsOf(b)) : sort === 'rating' ? b.rating - a.rating || a.title.localeCompare(b.title) : b.updatedAt - a.updatedAt)
+  }) : !!book.archivedAt === trash && book.kind === kind && (stage === 'all' || (pending.get(book.id) ?? book.status) === stage) && (!collectionId || book.shelfIds.includes(collectionId)) && (!matches || matches.has(book.id))).sort((a, b) => sort === 'manual' ? 0 : sort === 'title' ? a.title.localeCompare(b.title) : sort === 'author' ? authorsOf(a).localeCompare(authorsOf(b)) : sort === 'rating' ? b.rating - a.rating || a.title.localeCompare(b.title) : b.updatedAt - a.updatedAt),
+    [snapshot.books, author, selectedAuthorId, trash, kind, stage, collectionId, matches, sort, pending])
   const [moveMenu,setMoveMenu]=useState<string|null>(null),[dropTarget,setDropTarget]=useState<string|null>(null)
   const bookDrag=useRef<string|null>(null)
   const arrange=sort==='manual' && !trash && !author && writer
@@ -227,7 +271,7 @@ export default function Bookshelf({ hash = typeof location === 'undefined' ? '' 
       {author && <PersonSources key={selectedAuthorId || author} name={author} thinker works={books} />}
       {!author && !trash && <div className="bookshelf-stage-bar" role="group" aria-label="Reading stages">{stages.map((entry) =>
         <button type="button" key={entry.id} aria-pressed={stage === entry.id} onClick={() => setStage(entry.id)}>
-          {entry.label}<span>{snapshot.books.filter((book) => !book.archivedAt && book.kind === kind && (entry.id === 'all' || book.status === entry.id)).length}</span>
+          {entry.label}<span>{snapshot.books.filter((book) => !book.archivedAt && book.kind === kind && (entry.id === 'all' || (pending.get(book.id) ?? book.status) === entry.id)).length}</span>
         </button>
       )}</div>}
       {!author && <div className="bookshelf-tools">
@@ -282,22 +326,22 @@ export default function Bookshelf({ hash = typeof location === 'undefined' ? '' 
                 onKeyDown={event=>{if(event.key==='Escape'){setMoveMenu(null);return}if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();const columns=getComputedStyle(event.currentTarget.closest('.bookshelf-grid')!).gridTemplateColumns.split(' ').length;const delta=(event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:event.key==='ArrowUp'?-columns:columns);const next=books[position+delta];if(next)void moveBook(entry.id,next.id,delta>0)}}><DotsSix size={18}/></button>
               {moveMenu===entry.id && <div className="bookshelf-move-menu"><button type="button" disabled={busy||position===0} onClick={()=>void moveBook(entry.id,books[position-1].id)}><ArrowLeft size={13}/>Earlier</button><button type="button" disabled={busy||position===books.length-1} onClick={()=>void moveBook(entry.id,books[position+1].id,true)}>Later<ArrowRight size={13}/></button></div>}
             </div>}
-            <div className="bookshelf-cover" aria-hidden="true"><BookVisual book={entry} /></div>
+            <div className="bookshelf-cover" aria-hidden="true"><BookVisual book={entry} defer={position >= 8} /></div>
             <div className="bookshelf-volume-details">
               <button type="button" aria-label={pdf ? 'Read PDF ' + entry.title : `Open details for ${entry.title}`} onClick={() => { location.hash = pdf ? pdfHref(pdf) : destination(entry.id) }}><span>{entry.title}</span></button>
               {pdf && <div className="pdf-shelf-actions"><a href={pdfHref(pdf)}>Read PDF</a><a href={destination(entry.id)} aria-label={'Open details for ' + entry.title}>Notes &amp; details</a></div>}
-              {entry.authors.length > 0 && <p><AuthorLinks book={entry} /></p>}
-              {(entry.catalog?.editionLabel || entry.year) && <small>{entry.catalog?.editionLabel || (
+              {entry.authors.length > 0 && <p><AuthorLinks book={entry} compact={entry.kind === 'book'} /></p>}
+              {(entry.catalog?.editionLabel || entry.year) && <small title={entry.catalog?.editionLabel}>{entry.catalog?.editionLabel || (
                 entry.kind === 'article' && articleDates.get(entry.sourceVersionId ?? '')?.year === entry.year
                   ? ({ written: 'Written ', published: 'Published ', edition: 'Edition ' }[String(articleDates.get(entry.sourceVersionId ?? '')?.yearBasis)] ?? '') + entry.year
                   : entry.year)}</small>}
               <div className="bookshelf-volume-state">
-                <span className={`bookshelf-reading-status shelf-stage-picker is-${entry.status}`}>
+                <span className={`bookshelf-reading-status shelf-stage-picker is-${pending.get(entry.id) ?? entry.status}`}>
                   <i aria-hidden="true" />
-                  <select aria-label={`Reading status for ${entry.title}`} value={entry.status} disabled={!writer || busy || !!entry.archivedAt}
+                  <select aria-label={`Reading status for ${entry.title}`} value={pending.get(entry.id) ?? entry.status} aria-busy={pending.has(entry.id)} disabled={!writer || busy || !!entry.archivedAt}
                     onChange={event => {
                       const status = event.currentTarget.value as ShelfStatus
-                      void run(async () => { await updateBook(entry.id, readingStagePatch(status, entry), entry.updatedAt) })
+                      void choose(entry, status)
                     }}>
                     {shelfStages.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
                   </select>
@@ -335,13 +379,27 @@ function Rating({ value }: { value: number }) { return <span className="bookshel
 function shelfSubject(book: ShelfBook): BookSubject {
   return { title: book.title, author: book.authors.join(', '), isbn: book.isbn, editionId: book.catalog?.editionId ?? '' }
 }
-function BookVisual({ book }: { book: ShelfBook }) {
-  const cover = useBookshelfCover(book.coverAssetId)
-  const pdf = useKnowledge(state => pdfArticleVersion(book, state.versions))
+const BookVisual = memo(function BookVisual({ book, defer = false }: { book: ShelfBook; defer?: boolean }) {
+  const scene = useRef<HTMLSpanElement>(null)
+  const [near, setNear] = useState(false)
+  const wait = defer && !near && !!book.coverAssetId && typeof IntersectionObserver !== 'undefined'
+  useEffect(() => {
+    if (!wait || !scene.current) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect()
+        setNear(true)
+      }
+    }, { rootMargin: '320px' })
+    observer.observe(scene.current)
+    return () => observer.disconnect()
+  }, [wait])
+  const cover = useBookshelfCover(wait ? null : book.coverAssetId)
+  const pdf = useKnowledge(state => book.coverAssetId ? undefined : pdfArticleVersion(book, state.versions))
   if (pdf && !book.coverAssetId) return <PdfCover version={pdf} />
   const style = { '--book-color': book.design.color, '--book-ink': book.design.ink } as CSSProperties
-  return <span className={`book-object-scene is-${book.kind}`} style={style}><span className="book-object-pages" /><span className="book-object-spine"><span>{book.title || 'Your next book'}</span><small>{book.authors[0] ?? ''}</small></span><span className={`book-object-front is-${book.design.style} has-${book.design.pattern}`}>{cover.url ? <img src={cover.url} alt="" width={152} height={228} draggable={false} loading="lazy" /> : <><small>{book.kind === 'article' ? 'Collected writing' : book.year ? String(book.year) : 'A personal collection'}</small><strong>{book.title || 'Your next book'}</strong>{book.subtitle && <span className="book-object-subtitle">{book.subtitle}</span>}<span className="book-object-art" aria-hidden="true" /><em>{book.authors.join(' · ') || 'Your bookshelf'}</em></>}<i className="book-object-hinge" /></span>{cover.error && <span className="book-cover-warning" title={cover.error}>Cover unavailable</span>}</span>
-}
+  return <span ref={scene} className={`book-object-scene is-${book.kind}`} style={style}><span className="book-object-pages" /><span className="book-object-spine"><span>{book.title || 'Your next book'}</span><small>{book.authors[0] ?? ''}</small></span><span className={`book-object-front is-${book.design.style} has-${book.design.pattern}`}>{cover.url ? <img src={cover.url} alt="" width={152} height={228} draggable={false} loading={defer ? 'lazy' : 'eager'} decoding="async" /> : <><small>{book.kind === 'article' ? 'Collected writing' : book.year ? String(book.year) : 'A personal collection'}</small><strong>{book.title || 'Your next book'}</strong>{book.subtitle && <span className="book-object-subtitle">{book.subtitle}</span>}<span className="book-object-art" aria-hidden="true" /><em>{book.authors.join(' · ') || 'Your bookshelf'}</em></>}<i className="book-object-hinge" /></span>{cover.error && <span className="book-cover-warning" title={cover.error}>Cover unavailable</span>}</span>
+})
 
 function BookDetails({ book, hash, initialKind, initialStage, snapshot, onClose, onCreated }: { book?: ShelfBook; hash: string; initialKind: ShelfKind; initialStage: ShelfStatus; snapshot: BookshelfSnapshot; onClose: () => void; onCreated: (book: ShelfBook) => void }) {
   const pdf = useKnowledge(state => book && pdfArticleVersion(book, state.versions))
@@ -399,18 +457,13 @@ function BookDetails({ book, hash, initialKind, initialStage, snapshot, onClose,
       const sameEdition = !!book && (existing.catalog?.editionId === edition.id ||
         !!editionIsbn(existing.isbn) && editionIsbn(existing.isbn) === editionIsbn(edition.isbn))
       let coverAssetId: string | null = null
-      for (const url of editionCoverCandidates(edition)) {
-        try {
-          const response = await fetch(url, { signal: AbortSignal.timeout(10000) })
-          if (!response.ok) continue
-          const blob = await response.blob()
-          const file = new File([blob], edition.id + (blob.type === 'image/png' ? '.png' : '.jpg'), { type: blob.type })
-          if (!current()) return
-          coverAssetId = await uploadBookshelfCover(file, scope.current)
-          break
-        } catch { /* Try another exact cover source. */ }
-      }
+      const blob = await catalogCover(editionCoverCandidates(edition))
       if (!current()) return
+      if (blob) {
+        const file = new File([blob], edition.id + (blob.type === 'image/png' ? '.png' : '.jpg'), { type: blob.type })
+        coverAssetId = await uploadBookshelfCover(file, scope.current)
+        if (!current()) return
+      }
       const coverMessage = coverAssetId ? '' : ' No cover was available for this edition.'
       if (sameEdition && !existing.coverAssetId && coverAssetId) {
         patch({ coverAssetId })

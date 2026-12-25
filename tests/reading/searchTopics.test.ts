@@ -33,3 +33,16 @@ describe('local indexed retrieval and canonical topic identity', () => {
     expect({ sources, topics }).toEqual(before)
   })
 })
+
+it('keeps substring, short term and Unicode matches across both search index sizes', () => {
+  const small = { id: 'one', text: 'Café 14' }
+  const large = { id: 'two', text: 'abc'.repeat(175000) + ' café 17' }
+  const index = new LocalTextIndex().update([small])
+  expect([...index.search('afé 1')]).toEqual(['one'])
+  index.update([small, large])
+  expect([...index.search('CAFÉ 17')]).toEqual(['two'])
+  expect([...index.search('fé 4')]).toEqual(['one'])
+  index.update([small])
+  expect([...index.search('café')]).toEqual(['one'])
+  expect(index.search('17').size).toBe(0)
+})

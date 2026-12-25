@@ -7,13 +7,20 @@ export const thinkerNameKey = (name: string) => name.normalize('NFKD').replace(/
 const identities = [
   ['Avicenna', 'Ibn Sina', 'Ibn Sinna', 'Ibn-Sīnā', 'Abū-ʿAlī al-Ḥusayn ibn-ʿAbdallāh Ibn-Sīnā'],
 ]
+const aliasesByKey = new Map(identities.flatMap(names => names.map(name => [thinkerNameKey(name), names] as const)))
 export function thinkerAliases(name: string): string[] {
-  return identities.find(names => names.some(alias => thinkerNameKey(alias) === thinkerNameKey(name))) ?? []
+  return aliasesByKey.get(thinkerNameKey(name)) ?? []
 }
-const keys = (name: string) => [name, ...thinkerAliases(name)].map(thinkerNameKey)
+function identityKey(name: string) {
+  const key = thinkerNameKey(name)
+  return aliasesByKey.get(key)?.[0] ?? key
+}
+/** Only explicit aliases can form an automatic match. Initials are for lookup only. */
+export function thinkerIdentityKeys(topic: ReadingTopic) {
+  return [topic.name, ...topic.aliases ?? []].map(identityKey)
+}
 export function thinkerNamesMatch(left: string, right: string): boolean {
-  const a = keys(left), b = keys(right)
-  if (a.some(key => b.includes(key))) return true
+  if (identityKey(left) === identityKey(right)) return true
   const first = thinkerNameKey(left).split(' '), second = thinkerNameKey(right).split(' ')
   // Require both given name and surname, allowing initials and omitted middle names.
   if (first.length < 2 || second.length < 2 || first.at(-1) !== second.at(-1)) return false
@@ -27,11 +34,39 @@ export function thinkerNamesMatch(left: string, right: string): boolean {
   })
 }
 export function resolveThinker(name: string, topics: readonly ReadingTopic[]): ReadingTopic | undefined {
+  const key = identityKey(name)
   const candidates = topics.filter(topic => topic.thinker)
-  const exact = candidates.filter(topic => [topic.name, ...topic.aliases ?? []].some(alias => keys(alias).some(key => keys(name).includes(key))))
+  const exact = candidates.filter(topic => thinkerIdentityKeys(topic).includes(key))
   if (exact.length) return canonicalThinker(exact)
   const matches = candidates.filter(topic => [topic.name, ...topic.aliases ?? []].some(alias => thinkerNamesMatch(name,alias)))
   return matches.length === 1 ? matches[0] : undefined
+}
+
+/** Build once for a read-only topic snapshot. Writes use resolveThinker on the live draft. */
+export function createThinkerResolver(topics: readonly ReadingTopic[]) {
+  const exact = new Map<string, Set<ReadingTopic>>()
+  const surnames = new Map<string, Set<ReadingTopic>>()
+  function add(index: Map<string, Set<ReadingTopic>>, key: string, topic: ReadingTopic) {
+    const group = index.get(key)
+    if (group) group.add(topic)
+    else index.set(key, new Set([topic]))
+  }
+  for (const topic of topics) {
+    if (!topic.thinker) continue
+    for (const name of [topic.name, ...topic.aliases ?? []]) {
+      add(exact, identityKey(name), topic)
+      const parts = thinkerNameKey(name).split(' ')
+      if (parts.length > 1) add(surnames, parts.at(-1)!, topic)
+    }
+  }
+  return (name: string) => {
+    const direct = exact.get(identityKey(name))
+    if (direct) return canonicalThinker([...direct])
+    const parts = thinkerNameKey(name).split(' ')
+    if (parts.length < 2) return
+    const candidates = surnames.get(parts.at(-1)!)
+    return candidates && resolveThinker(name, [...candidates])
+  }
 }
 
 /** Exact normalized aliases and public entity IDs are safe to consolidate automatically. */
@@ -39,7 +74,8 @@ export function sameThinkerIdentity(a: ReadingTopic, b: ReadingTopic): boolean {
   if (!a.thinker || !b.thinker) return false
   if (a.profile?.crmId !== undefined && b.profile?.crmId !== undefined && a.profile.crmId !== b.profile.crmId) return false
   if (a.wikidataId && b.wikidataId) return a.wikidataId === b.wikidataId
-  return [a.name,...a.aliases ?? []].some(left => [b.name,...b.aliases ?? []].some(right => keys(left).some(key => keys(right).includes(key))))
+  const right = thinkerIdentityKeys(b)
+  return thinkerIdentityKeys(a).some(key => right.includes(key))
 }
 export function canonicalThinker(topics: readonly ReadingTopic[]): ReadingTopic | undefined {
   if (!topics.length) return undefined
@@ -48,13 +84,14 @@ export function canonicalThinker(topics: readonly ReadingTopic[]): ReadingTopic 
 }
 
 export function thinkerSuggestions(names: Iterable<string>, topics: readonly ReadingTopic[], term: string): string[] {
+  const resolve = createThinkerResolver(topics)
   const canonical = new Map<string,string>()
   for (const name of names) {
-    const saved = resolveThinker(name,topics)
+    const saved = resolve(name)
     const label = saved?.name ?? name
     canonical.set(thinkerNameKey(label),label)
   }
-  const matched = resolveThinker(term,topics)
+  const matched = resolve(term)
   if (term && thinkerAliases(term).length && !matched) canonical.set(thinkerNameKey(thinkerAliases(term)[0]),thinkerAliases(term)[0])
   const hits = [...canonical.values()].filter(name => [name,...thinkerAliases(name),...(topics.find(t=>t.name===name)?.aliases ?? [])].some(alias => thinkerNameKey(alias).includes(thinkerNameKey(term)) || thinkerNamesMatch(alias,term))).slice(0,8)
   if (matched && !hits.includes(matched.name)) hits.unshift(matched.name)

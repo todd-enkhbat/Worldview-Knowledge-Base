@@ -201,7 +201,8 @@ export async function handleBookCatalog(req: IncomingMessage, res: ServerRespons
     if (url.pathname === '/api/book-catalog/google-cover') {
       const id=url.searchParams.get('id')??''
       if(!/^[A-Za-z0-9_-]{1,80}$/.test(id))bad('Invalid volume ID.')
-      const bytes=await read(new URL('https://books.google.com/books/content?id='+id+'&printsec=frontcover&img=1&zoom=1&source=gbs_api'),{ image:'jpeg' })
+      const cover = (zoom: number) => read(new URL('https://books.google.com/books/content?id='+id+'&printsec=frontcover&img=1&zoom='+zoom+'&source=gbs_api'), { image:'jpeg' })
+      const bytes = await cover(3).catch(() => cover(1))
       res.writeHead(200,{'content-type':'image/jpeg','cache-control':'private, max-age=86400'});res.end(bytes);return
     }
     if (url.pathname === '/api/book-catalog/search') {

@@ -10,6 +10,9 @@ import { Dictionary } from './Dictionary'
 import { ReaderStudyPane } from './ReaderStudyPane'
 import type { WordContext } from './model'
 import './helper.css'
+import { installTextareaTasks } from '../textareaTasks.ts'
+
+installTextareaTasks(document)
 
 const tools = [
   { id: 'page', label: 'Page', icon: Globe },

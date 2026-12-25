@@ -162,3 +162,23 @@ it.each(['Person', 'Company'])('saves an autocomplete selection as a CRM %s link
   expect(host.querySelector('a')?.href).toBe(href)
   expect(host.querySelector('a')?.textContent).toBe('@' + label)
 })
+
+it('saves checkbox changes and restores tasks alongside regular bullets', () => {
+  instance = mountCrmEditor(host, { label: 'Notes', value: '[' })
+  editor().commands.setTextSelection(2)
+  const view = editor().view
+  view.someProp('handleTextInput', run => run(view, 2, 2, ']', () => view.state.tr.insertText(']')))
+  editor().commands.insertContent('Follow up')
+  host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click()
+  expect(instance.value).toBe('- [x] Follow up')
+  renderCrmText(host, instance.value + '\n- [ ] **Next**\n- Regular')
+  expect(Array.from(host.querySelectorAll<HTMLInputElement>('input[type=checkbox]'), box => box.checked)).toEqual([true, false])
+  expect(host.querySelector('strong')?.textContent).toBe('Next')
+  expect(host.textContent).toContain('Regular')
+})
+
+it('preserves folder references through edits and rejects arbitrary app routes', () => {
+  const source = 'Read [@Week one](#/library?source=article-1&folder=science) and [@Notes](#/write?doc=draft-1)'
+  expect(crmRichMarkdown(crmRichContent(source)).trimEnd()).toBe(source)
+  expect(crmRichMarkdown(crmRichContent('[other](#/settings)'))).not.toContain('#/settings')
+})

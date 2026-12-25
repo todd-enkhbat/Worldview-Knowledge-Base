@@ -134,7 +134,7 @@ export function HudDialog({ title, onClose, children, initialFocus, width = 'max
           <h2 id={titleId} className="hud-dialog-title font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-bone">
             {title}
           </h2>
-          <button type="button" className={`hud-dialog-close ${BTN}`} onClick={onClose} aria-label={`Close ${title.toLowerCase()}`}>
+          <button type="button" className={`hud-dialog-close shrink-0 whitespace-nowrap ${BTN}`} onClick={onClose} aria-label={`Close ${title.toLowerCase()}`}>
             Esc ✕
           </button>
         </header>
@@ -162,7 +162,7 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
   return (
     <HudDialog title={title} onClose={busy ? () => {} : onCancel} initialFocus={cancelRef} width="max-w-lg" nested alert>
       <div className="space-y-3 px-5 py-4 leading-relaxed text-bone/90">{children}</div>
-      <footer className="flex justify-end gap-2 border-t border-bone/15 px-5 py-3">
+      <footer className="flex flex-wrap justify-end gap-2 border-t border-bone/15 px-5 py-3 [&>button]:min-h-10 [&>button]:rounded-md max-sm:[&>button]:w-full">
         <button ref={cancelRef} type="button" className={BTN} onClick={onCancel} disabled={busy}>
           Cancel
         </button>

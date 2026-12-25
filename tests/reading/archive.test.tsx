@@ -259,3 +259,31 @@ it('exposes file editing and Trash directly, with rename and move in the same ro
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit A better title"]')!.click())
   expect(location.hash).toBe('#/write?doc=' + encodeURIComponent(doc.id))
 })
+
+it('collects saved articles in a folder, keeps filters local and files a batch upload there', async () => {
+  const { createFolder } = await import('../../src/reading/store.ts')
+  const folder = await createFolder('Seminar')
+  const { article } = await seed()
+  await captureArticle({ title: 'Second orchard article', url: 'https://example.org/second', text: 'Another reading.' })
+  await captureArticle({ title: 'Outside article', url: 'https://example.org/outside', text: 'Unrelated reading.' })
+  history.replaceState(null, '', '/#/library?folder=' + folder.id)
+  await render()
+  await act(async () => button('Add from Library').click())
+  await input(host.querySelector<HTMLInputElement>('[aria-label="Search library files"]')!, 'orchard article')
+  await act(async () => button('Select visible').click())
+  await act(async () => button('Add 2 files').click())
+  await filter('Articles')
+  expect(location.hash).toContain('folder=' + folder.id)
+  expect(titles()).toEqual(['Copper orchard article', 'Second orchard article'])
+  expect(useReading.getState().items.find(item => item.sourceId === article.sourceId)?.folderId).toBe(folder.id)
+
+  const upload = host.querySelector<HTMLInputElement>('[aria-label="Upload to this folder"]')!
+  Object.defineProperty(upload, 'files', { value: ['One', 'Two'].map(name => new NodeFile([name + ' reading'], name + '.txt', { type: 'text/plain' })) })
+  await act(async () => {
+    upload.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(useReading.getState().items.filter(item => item.folderId === folder.id)).toHaveLength(4))
+  })
+  expect(titles()).toHaveLength(4)
+  await filter('Articles')
+  expect(titles()).toHaveLength(2)
+})

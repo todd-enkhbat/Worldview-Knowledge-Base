@@ -1,3 +1,4 @@
+import { materialHref } from './materialHref.ts'
 import { connectedLineHref, type ConnectedLine } from './connectedLineModel.ts'
 import { crmMentionHref } from './crmMentionModel.ts'
 import { sketchHTML, sketchMarkdown } from './sketch.ts'
@@ -33,7 +34,7 @@ function styles(mark: WritingMark): string {
 function htmlMark(text: string, mark: WritingMark): string {
   const tags: Record<string, string> = { bold: 'strong', italic: 'em', underline: 'u', strike: 's', code: 'code', highlight: 'mark' }
   if (mark.type === 'link') return `<a href="${html(new URL(String(mark.attrs!.href)).href)}" rel="noreferrer noopener">${text}</a>`
-  if (mark.type === 'writingMaterialLink') return `<a href="${mark.attrs!.kind==='book'?'#/bookshelf?book=':'#/library?source='}${encodeURIComponent(String(mark.attrs!.id))}">${text}</a>`
+  if (mark.type === 'writingMaterialLink') return `<a href="${materialHref(mark.attrs!.kind, String(mark.attrs!.id))}">${text}</a>`
   if (mark.type === 'writingSourceLink') return `<a href="#/library?source=${encodeURIComponent(String(mark.attrs!.sourceId))}" data-vault-target="${html(mark.attrs!.target)}">${text}</a>`
   if (mark.type === conceptMark) return `<span class="writing-topic-link" data-topic-id="${html(mark.attrs!.topicId)}" data-relation="${html(mark.attrs!.relation)}">${text}</span>`
   const tag = tags[mark.type] ?? 'span', style = styles(mark)
@@ -87,7 +88,7 @@ function mdMark(text: string, mark: WritingMark): string {
   if (mark.type === 'strike') return `~~${text}~~`
   if (mark.type === 'underline') return `<u>${text}</u>`
   if (mark.type === 'highlight') return `<mark>${text}</mark>`
-  if (mark.type === 'writingMaterialLink') return `[${text}](${mark.attrs!.kind==='book'?'#/bookshelf?book=':'#/library?source='}${encodeURIComponent(String(mark.attrs!.id))})`
+  if (mark.type === 'writingMaterialLink') return `[${text}](${materialHref(mark.attrs!.kind, String(mark.attrs!.id))})`
   if (mark.type === 'writingSourceLink') {
     const target = String(mark.attrs!.target)
     return `${mark.attrs!.embed ? '!' : ''}[[${target}${text === markdown(target) ? '' : '|' + text}]]`

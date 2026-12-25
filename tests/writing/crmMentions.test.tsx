@@ -40,6 +40,15 @@ it('selects a CRM person with @ and the keyboard and persists a styled stable co
   await act(async () => { editor.commands.setContent(content) })
   expect(host.querySelector('.writing-crm-mention')?.textContent).toBe('@Tom Smith')
 })
+it('recognizes long Unicode mentions and source searches at the end of a long paragraph', async () => {
+  const name = '𐐀'.repeat(80)
+  await act(async () => { editor.commands.insertContent('word '.repeat(1000) + '@@' + name) })
+  expect(mentionQuery(editor)).toMatchObject({ thinker: true, query: name })
+  await act(async () => { editor.commands.insertContent(' [[The Republic') })
+  expect(document.querySelector('.writing-crm-picker')?.textContent).toContain('Books, articles & sources')
+  await act(async () => { editor.commands.insertContent(']') })
+  expect(document.querySelector('.writing-crm-picker')).toBeNull()
+})
 it('allows an escaped literal @ and never starts mentions inside email addresses or code', async () => {
   await act(async () => { editor.commands.insertContent('name@example.com') })
   expect(mentionQuery(editor)).toBeNull()

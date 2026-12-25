@@ -26,13 +26,25 @@ export function decodeWritingHistory(value: unknown): WritingHistory {
 }
 export async function readWritingHistory(store: WorldStore = getStore()): Promise<WritingHistory> { return decodeWritingHistory(await store.getKv(WRITING_HISTORY_KV)) }
 
+// A successful checkpoint closes this document's existing one-minute window.
+// Do not pull every historical document across the bridge just to check the clock.
+const checkpoints = new WeakMap<WorldStore, { generation: number; times: Map<string, number> }>()
+
 /** Called inside the writing command queue, before replacing or archiving a draft. */
 export async function retainWritingRevision(document: WritingDocument, options: { store: WorldStore; generation: number; kind: WritingRevision['kind']; label?: string }): Promise<WritingRevision | null> {
   const current = () => isRepoReady() && getStore() === options.store && getWorldGeneration() === options.generation
   if (!current()) throw new Error('The workspace changed before this snapshot could be saved.')
+  let cache = checkpoints.get(options.store)
+  if (cache?.generation !== options.generation) {
+    cache = { generation: options.generation, times: new Map() }
+    checkpoints.set(options.store, cache)
+  }
+  const last = cache.times.get(document.id)
+  if (options.kind === 'automatic' && last !== undefined && Date.now() >= last && Date.now() - last < 60000) return null
   const snapshot = await readWritingHistory(options.store)
   if (!current()) throw new Error('The workspace changed before this snapshot could be saved.')
   const previous = snapshot.entries.filter((entry) => entry.documentId === document.id).at(-1)
+  if (previous) cache.times.set(document.id, previous.createdAt)
   if (options.kind === 'automatic' && previous && (Date.now() - previous.createdAt < 60000 || JSON.stringify(writingPublicationValue(previous.document)) === JSON.stringify(writingPublicationValue(document)))) return null
   const label = (options.label ?? (options.kind === 'automatic' ? 'Automatic snapshot' : 'Before restoring a version')).trim()
   if (!label || label.length > 160) throw new Error('Name this snapshot with 1 to 160 characters.')
@@ -51,5 +63,6 @@ export async function retainWritingRevision(document: WritingDocument, options: 
   if (!current()) throw new Error('The workspace changed before this snapshot could be saved.')
   await compareAndSwapWorldState(WRITING_HISTORY_KV, snapshot, expected)
   if (!current()) throw new Error('The workspace changed after this snapshot was retained. Reopen your document.')
+  cache.times.set(document.id, entry.createdAt)
   return entry
 }

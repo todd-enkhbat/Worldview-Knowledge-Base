@@ -24,7 +24,7 @@ export function useWritingDraft(document: WritingDocument, createOnEdit = false,
   const lastError = useRef('')
   const scope = useRef({ store: getStore(), generation: getWorldGeneration() })
   const current = useCallback(() => isRepoReady() && getStore() === scope.current.store && getWorldGeneration() === scope.current.generation, [])
-  const flush = useCallback(async (): Promise<void> => {
+  const flush = useCallback(async (drain = true): Promise<void> => {
     if (!current()) throw new Error('The workspace changed. Reopen this document before saving.')
     if (pending.current) { await pending.current; if (epoch.current !== savedEpoch.current) return flush(); return }
     if (epoch.current === savedEpoch.current) return
@@ -58,13 +58,17 @@ export function useWritingDraft(document: WritingDocument, createOnEdit = false,
     }).finally(() => { pending.current = null; inFlight.current = null })
     pending.current = action
     await action
-    if (journal.current && current() && epoch.current !== savedEpoch.current) await flush()
+    if (drain && journal.current && current() && epoch.current !== savedEpoch.current) await flush()
   }, [current,onCommitted])
   const update = useCallback((input: WritingDocumentPatch | ((previous: WritingDocument) => WritingDocumentPatch)) => {
     const previous = local.current
     const patch = typeof input === 'function' ? input(previous) : input
     const next: WritingDocument = { ...previous, ...patch, appearance: { ...previous.appearance, ...patch.appearance } }
-    if (value(previous) === value(next)) return
+    // Comparing publication values serializes the entire document twice per key.
+    // The store still checks semantic equality before creating a revision.
+    if (Object.keys(patch).every(key => key === 'appearance'
+      ? Object.entries(patch.appearance ?? {}).every(([name, value]) => previous.appearance[name as keyof typeof previous.appearance] === value)
+      : previous[key as keyof WritingDocumentPatch] === next[key as keyof WritingDocumentPatch])) return
     if (journal.current) journaled.current = journal.current(next, needsCreation.current ? null : baseline.current, inFlight.current)
     local.current = next; epoch.current++
     setDraft(next); setStatus(failed.current ? 'error' : 'dirty')
@@ -92,7 +96,8 @@ export function useWritingDraft(document: WritingDocument, createOnEdit = false,
   }, [document])
   useEffect(() => {
     if (status !== 'dirty' || failed.current) return
-    const timer = setTimeout(() => { void flush().catch(() => {}) }, journal.current ? 100 : 650)
+    // Journal every keystroke, but leave database I/O for a pause in typing.
+    const timer = setTimeout(() => { void flush(false).catch(() => {}) }, 650)
     return () => clearTimeout(timer)
   }, [draft, status, flush])
   useEffect(() => {

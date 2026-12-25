@@ -17,7 +17,7 @@ export function DeskAction({
   kind: 'word' | 'ai'
   text: string
   sentence: string
-  book: ShelfBook
+  book: Pick<ShelfBook, 'title' | 'catalog'> & { id?: string }
   chapter: string
   noteId?: string
   close: () => void

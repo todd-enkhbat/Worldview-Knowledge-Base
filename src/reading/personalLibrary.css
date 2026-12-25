@@ -48,6 +48,8 @@
   .knowledge-workbench .reading-file-toolbar { flex-wrap:wrap; gap:6px; }
 }
 @media (max-width:540px) {
+  .knowledge-workbench .reading-file-toolbar .reading-file-search { flex-basis:100%; }
+  .knowledge-workbench .reading-file-toolbar > :last-child { margin-inline-start:auto; }
   .reading-files--list .library-row-date { display:none; }
   .knowledge-workbench .reading-files--list .reading-file-caption { grid-template-columns:minmax(0,1fr) auto; }
   .knowledge-workbench .reading-files--list .reading-file-actions { grid-column:2; }
@@ -65,4 +67,8 @@
   .knowledge-workbench .reading-files--list .reading-file-caption { display:flex; flex-direction:column; align-items:stretch; gap:3px; }
   .knowledge-workbench .reading-files--list .library-file-controls { justify-content:flex-start; flex-wrap:wrap; margin-top:4px; }
   .knowledge-workbench .reading-files--list .reading-file-title { text-align:start; }
+}
+
+@media (max-width:360px) {
+  .knowledge-workbench .reading-archive-actions > button.knowledge-button > svg { display:none; }
 }

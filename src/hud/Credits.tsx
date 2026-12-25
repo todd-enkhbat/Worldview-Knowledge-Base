@@ -78,7 +78,7 @@ export function Credits() {
     <div className="space-y-5 text-[11px] leading-relaxed text-bone/85">
       <div>
         <div className="hud-label mb-1.5">Splat fixtures · CC-BY-4.0</div>
-        <div className="overflow-x-auto">
+        <div className="fixture-credits overflow-x-auto">
           <table className="w-full min-w-[34rem] border-collapse text-left">
             <caption className="sr-only">Splat fixtures and their authors</caption>
             <thead>

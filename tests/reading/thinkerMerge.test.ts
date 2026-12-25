@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest'
 import {emptyReading,decodeReading} from '../../src/reading/model.ts'
-import {consolidateThinkers} from '../../src/reading/thinkerMerge.ts'
+import {consolidateThinkers, hasDuplicateThinkers} from '../../src/reading/thinkerMerge.ts'
 import {thinkerSuggestions} from '../../src/reading/thinkerIdentity.ts'
 import {resolveTopics} from '../../src/reading/topics.ts'
 it('consolidates accent variants preserving notes, relationships and old writing targets',()=>{
@@ -21,4 +21,21 @@ it('does not combine names backed by different public identities or just similar
  const snapshot=emptyReading()
  snapshot.topics=[{id:'a',name:'John Smith',thinker:true,createdAt:1,wikidataId:'Q1'}, {id:'b',name:'John Smith',thinker:true,createdAt:2,wikidataId:'Q2'},{id:'c',name:'John Adam Smith',thinker:true,createdAt:3}]
  expect(consolidateThinkers(snapshot)).toBe(0)
+})
+
+it('follows an alias chain while retaining conflicting CRM links, even with a matching public ID', () => {
+  const snapshot = emptyReading()
+  snapshot.topics = [
+    { id: 'a', name: 'Anna West', thinker: true, createdAt: 1, wikidataId: 'Q1', profile: { crmId: 'first' } },
+    { id: 'b', name: 'Anna West', thinker: true, createdAt: 2, wikidataId: 'Q1', profile: { crmId: 'second' } },
+  ]
+  expect(hasDuplicateThinkers(snapshot.topics)).toBe(false)
+  snapshot.topics.push(
+    { id: 'c', name: 'Anne South', aliases: ['Anne North'], thinker: true, createdAt: 3, wikidataId: 'Q1', profile: { crmId: 'first' } },
+    { id: 'd', name: 'Anne North', thinker: true, createdAt: 4 },
+  )
+  expect(hasDuplicateThinkers(snapshot.topics)).toBe(true)
+  expect(consolidateThinkers(snapshot)).toBe(2)
+  expect(snapshot.topics.map(t => t.id)).toEqual(['a', 'b'])
+  expect(hasDuplicateThinkers(snapshot.topics)).toBe(false)
 })

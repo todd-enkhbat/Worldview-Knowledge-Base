@@ -100,3 +100,20 @@ it('never combines table pages from different CRM revisions', async () => {
   fetcher.mockResolvedValueOnce(response({ revision: 1, collection: 'companies', rows: [{ id: 'a' }], total: 2, nextOffset: 1 })).mockResolvedValueOnce(response({ revision: 2, collection: 'companies', rows: [{ id: 'b' }], total: 2, nextOffset: null }))
   await expect(crmScrollableList('companies')).rejects.toThrow('Contacts changed')
 })
+
+it('refreshes writing backlinks on autosave without refetching the roster', async () => {
+  const load = vi.fn(async (path: string) => path)
+  function Queries() {
+    useCrmQuery('people?limit=100', '', load)
+    useCrmQuery('people/ada', '', load)
+    return null
+  }
+  host = document.createElement('div')
+  root = createRoot(host)
+  await act(async () => root!.render(<Queries />))
+  expect(load).toHaveBeenCalledTimes(2)
+  load.mockClear()
+  const writing = { type: 'kv', keys: ['writing.v1'] }
+  await act(async () => { for (const listener of scope.listeners) listener(writing) })
+  expect(load.mock.calls.map(([path]) => path)).toEqual(['people/ada'])
+})

@@ -1,6 +1,6 @@
 import { Extension, InputRule } from '@tiptap/core'
 import { conceptMark, conceptMentions, type ConceptTerm } from './concepts.ts'
-import type { ResolvedPos } from '@tiptap/pm/model'
+import type { Node as DocNode, ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { connectedLineHref, type ConnectedLine } from './connectedLineModel.ts'
@@ -89,8 +89,10 @@ export function connectedLinesExtension(terms: () => ConceptTerm[]) {
       }]
     },
     addProseMirrorPlugins() {
+      let previous: DocNode | undefined, decorations = DecorationSet.empty
       return [new Plugin({ props: {
         decorations(state) {
+          if (state.doc === previous) return decorations
           const targets: Decoration[] = []
           state.doc.descendants((node, pos) => {
             const line: ConnectedLine | null = node.attrs.connectedLine
@@ -104,7 +106,9 @@ export function connectedLinesExtension(terms: () => ConceptTerm[]) {
               return link
             }, { key: line.id, side: -1, stopEvent: () => true }))
           })
-          return DecorationSet.create(state.doc, targets)
+          previous = state.doc
+          decorations = DecorationSet.create(state.doc, targets)
+          return decorations
         },
       } })]
     },

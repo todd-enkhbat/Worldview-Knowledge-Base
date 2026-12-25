@@ -7,7 +7,7 @@ import type { Editor } from '@tiptap/core'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryStore } from '../../src/data/memoryStore.ts'
-import { closeRepo, completeFirstRun, initRepo } from '../../src/data/repo.ts'
+import { closeRepo, completeFirstRun, getStore, initRepo } from '../../src/data/repo.ts'
 import Bookshelf from '../../src/bookshelf/Bookshelf.tsx'
 import { createBook, initializeBookshelf, resetBookshelf, useBookshelf } from '../../src/bookshelf/store.ts'
 
@@ -265,4 +265,58 @@ it('imports a single article PDF directly into the page reader and keeps a separ
   expect(host.querySelector('.book-object-art')).toBeNull()
   expect(host.querySelector('[aria-label="Open details for Laws and Patterns"]')?.getAttribute('href')).toContain('book=' + saved.id)
   await act(async () => resetKnowledge())
+})
+
+it('responds to repeated shelf changes before the first write resolves and leaves other cards live', async () => {
+  const book = await createBook({ title: 'The book', status: 'wish' })
+  await createBook({ title: 'Another book', status: 'wish' })
+  await render()
+  const store = getStore(), swap = store.compareAndSwapKv.bind(store)
+  let release!: () => void
+  const gate = new Promise<void>(done => { release = done })
+  const reads = vi.spyOn(store, 'getKv')
+  const writes = vi.spyOn(store, 'compareAndSwapKv').mockImplementationOnce(async (...args) => {
+    await gate
+    return swap(...args)
+  })
+  const selection = host.querySelector<HTMLSelectElement>('[aria-label="Reading status for The book"]')!
+  const other = host.querySelector<HTMLSelectElement>('[aria-label="Reading status for Another book"]')!
+  const untouched = useBookshelf.getState().books.find(entry => entry.id !== book.id)
+  const choose = (value: string) => act(async () => {
+    selection.value = value
+    selection.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  try {
+    await choose('reading')
+    expect(selection.value).toBe('reading')
+    expect(other.disabled).toBe(false)
+    expect(selection.disabled).toBe(false)
+    await choose('unread')
+    await choose('read')
+    expect(selection.value).toBe('read')
+    expect(writes).toHaveBeenCalledTimes(1)
+    expect(useBookshelf.getState().books.find(entry => entry.id === book.id)?.status).toBe('wish')
+  } finally { await act(async () => release()) }
+  await until(() => selection.getAttribute('aria-busy') === 'false')
+  expect(writes).toHaveBeenCalledTimes(2)
+  expect(reads.mock.calls.some(([key]) => key === 'bookshelves.v1')).toBe(false)
+  expect(useBookshelf.getState().books.find(entry => entry.id !== book.id)).toBe(untouched)
+  const saved = useBookshelf.getState().books.find(entry => entry.id === book.id)!
+  expect(saved.status).toBe('read')
+  expect(saved.startedAt).toBeTruthy()
+  expect(saved.finishedAt).toBeTruthy()
+})
+
+it('restores the saved bucket and shows a rejected write', async () => {
+  await createBook({ title: 'Offline book', status: 'wish' })
+  await render()
+  vi.spyOn(getStore(), 'compareAndSwapKv').mockRejectedValueOnce(new Error('Disk unavailable'))
+  const selection = host.querySelector<HTMLSelectElement>('[aria-label="Reading status for Offline book"]')!
+  await act(async () => {
+    selection.value = 'read'
+    selection.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await until(() => !!host.querySelector('[role=alert]'))
+  expect(host.textContent).toContain('Disk unavailable')
+  expect(selection.value).toBe('wish')
 })

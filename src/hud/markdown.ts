@@ -1,3 +1,5 @@
+import { libraryHref } from '../writing/materialHref.ts'
+export { libraryHref }
 import { createElement as h, useMemo, type ReactNode } from 'react'
 
 // A deliberately tiny Markdown subset rendered straight to React elements. There is no HTML
@@ -226,7 +228,7 @@ export function parseInline(src: string, ctx: InlineCtx = { depth: 0, inLink: fa
     buf = ''
   }
   const pushLink = (url: string, children: MdInline[], title?: string) => {
-    const href = safeHref(url) ?? (ctx.obsidian && /^mailto:/i.test(url) ? url : null)
+    const href = libraryHref(url) ?? safeHref(url) ?? (ctx.obsidian && /^mailto:/i.test(url) ? url : null)
     flush()
     if (!href) {
       out.push(...children) // unsafe target: keep the words, drop the link
@@ -317,7 +319,7 @@ export function parseInline(src: string, ctx: InlineCtx = { depth: 0, inLink: fa
       const l = matchLink(src, i)
       if (l) {
         const children = parseInline(l.text, { ...ctx, depth: ctx.depth + 1, inLink:true })
-        if (ctx.obsidian && l.url && !/^(?:[a-z][a-z\d+.-]*:|[/\\]{2})/i.test(l.url)) {
+        if (ctx.obsidian && l.url && !libraryHref(l.url) && !/^(?:[a-z][a-z\d+.-]*:|[/\\]{2})/i.test(l.url)) {
           flush()
           out.push({ type:'relative', raw:src.slice(i,l.end), url:l.url, children })
         } else pushLink(l.url, children, l.title)
@@ -548,7 +550,7 @@ function renderInlines(nodes: MdInline[], cls: MdClasses, key: string): ReactNod
       case 'link':
         return h(
           'a',
-          { key: k, href: n.href, title: n.title, rel: 'noopener noreferrer', target: '_blank', className: cls.a },
+          { key: k, href: n.href, title: n.title, rel: 'noopener noreferrer', target: libraryHref(n.href) ? undefined : '_blank', className: cls.a },
           renderInlines(n.children, cls, k),
         )
     }

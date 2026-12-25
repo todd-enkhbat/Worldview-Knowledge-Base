@@ -125,9 +125,6 @@
 .knowledge-workbench .reading-highlight-actions button, .knowledge-workbench .reading-note footer button { display: inline-flex; align-items: center; border: 0; padding: 3px 0; background: transparent; color: var(--kb-muted); font-size: 9px; cursor: pointer; }
 .knowledge-workbench .reading-highlight-edit textarea { width: 100%; margin-top: 8px; border: 1px solid var(--kb-line); border-radius: 5px; padding: 8px; background: var(--kb-panel); font: 12px/1.7 var(--font-sans); }
 .knowledge-workbench .reading-highlight-edit > div { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 6px; font-size: 10px; }
-.knowledge-workbench .reading-note-form label { display: block; margin-bottom: 8px; font-size: 11px; }
-.knowledge-workbench .reading-note-form textarea { width: 100%; padding: 10px; border: 1px solid var(--kb-line); border-radius: 6px; background: var(--kb-panel); font: 12px/1.8 var(--font-sans); resize: vertical; }
-.knowledge-workbench .reading-note-form button { margin-top: 8px; font-size: 10px; }
 .knowledge-workbench .reading-note { margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--kb-line); }
 .knowledge-workbench .reading-note p { margin: 0 0 9px; font-size: 12px; line-height: 1.8; white-space: pre-wrap; }
 .knowledge-workbench .reading-note footer { display: flex; align-items: center; justify-content: space-between; color: var(--kb-muted); font-size: 9px; }
@@ -142,18 +139,19 @@
 .knowledge-workbench .reading-organize > .knowledge-button { margin-top: 24px; font-size: 10px; }
 .knowledge-workbench .reading-source-tags { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--kb-muted); font-size: 10px; }
 .knowledge-workbench .reading-save-status { min-height: 18px; color: var(--kb-muted); font-size: 10px; }
-.knowledge-workbench .reading-dialog { width: min(590px, calc(100vw - 30px)); max-height: calc(100dvh - 40px); margin: auto; padding: 24px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--kb-line); border-radius: 12px; color: var(--kb-text); background: var(--kb-bg); box-shadow: 0 24px 80px rgb(0 0 0 / 28%); }
+.knowledge-workbench .reading-dialog { overflow-wrap:anywhere; width: min(590px, calc(100vw - 30px)); max-height: calc(100dvh - 40px); margin: auto; padding: 24px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--kb-line); border-radius: 12px; color: var(--kb-text); background: var(--kb-bg); box-shadow: 0 24px 80px rgb(0 0 0 / 28%); }
 .knowledge-workbench .reading-dialog::backdrop { background: rgb(0 0 0 / 45%); backdrop-filter: blur(3px); }
-.knowledge-workbench .reading-dialog > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
-.knowledge-workbench .reading-dialog h2 { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -.4px; }
+.knowledge-workbench .reading-dialog > header { display: flex; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.knowledge-workbench .reading-dialog > header > button { flex: none; }
+.knowledge-workbench .reading-dialog h2 { min-width: 0; overflow-wrap: anywhere; margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -.4px; }
 .knowledge-workbench .reading-dialog form > p { margin: 0 0 20px; color: var(--kb-muted); font-size: 12px; line-height: 1.8; }
 .knowledge-workbench .reading-dialog label { display: block; margin-bottom: 17px; font-size: 12px; }
 .knowledge-workbench .reading-dialog label > span { color: var(--kb-muted); font-size: 10px; }
 .knowledge-workbench .reading-dialog label input, .knowledge-workbench .reading-dialog textarea { display: block; width: 100%; margin-top: 7px; padding: 10px 11px; border: 1px solid var(--kb-line); border-radius: 6px; background: var(--kb-panel); font: 13px/1.8 var(--font-sans); }
 .knowledge-workbench .reading-dialog textarea { resize: vertical; min-height: 70px; }
 .knowledge-workbench .reading-dialog footer { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-top: 25px; }
-.knowledge-workbench .reading-dialog footer > :first-child { color: var(--kb-muted); font-size: 10px; }
-.knowledge-workbench .reading-dialog footer .knowledge-button { white-space: nowrap; }
+.knowledge-workbench .reading-dialog footer > :first-child:not(button, a) { color: var(--kb-muted); font-size: 10px; }
+.knowledge-workbench .reading-dialog footer .knowledge-button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 
 @media (min-width: 1450px) {.knowledge-workbench .reading-files { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
  }
@@ -198,7 +196,7 @@
 .knowledge-workbench .reading-reader-toolbar { flex-wrap: wrap; gap: 7px; }
 .knowledge-workbench .reading-reader-toolbar .knowledge-button { font-size: 10px; padding: 7px; }
 .knowledge-workbench .reading-article-text.knowledge-prose { font-size: 16px; line-height: 1.95; }
-.knowledge-workbench .reading-selection-toolbar textarea, .knowledge-workbench .reading-note-form textarea, .knowledge-workbench .reading-highlight-edit textarea, .knowledge-workbench .reading-organize form input, .knowledge-workbench .reading-dialog input, .knowledge-workbench .reading-dialog textarea { font-size: 16px; }
+.knowledge-workbench .reading-selection-toolbar textarea, .knowledge-workbench .reading-highlight-edit textarea, .knowledge-workbench .reading-organize form input, .knowledge-workbench .reading-dialog input, .knowledge-workbench .reading-dialog textarea { font-size: 16px; }
 .knowledge-workbench .reading-dialog { padding: 20px; }
 .knowledge-workbench .reading-dialog footer { flex-wrap: wrap; }
 

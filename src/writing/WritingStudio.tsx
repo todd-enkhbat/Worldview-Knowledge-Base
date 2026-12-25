@@ -48,9 +48,10 @@ export default function WritingStudio({ hash }: { hash: string }) {
   const document = useMemo(() => entry && sourceWritingDocument(entry, sources, versions), [entry, sources, versions])
   const { writings } = usePersonalLibrary()
   const listing = trash ? docs : writings
-  const search = useMemo(() => new LocalTextIndex().update(listing.map((entry) => ({ id: entry.id, text: `${entry.title} ${entry.subtitle} ${plainTextFromWriting(entry.content)}` }))), [listing])
-  const matches = useMemo(() => search.search(query), [search, query])
-  const files = [...listing].filter((entry) => !!entry.archivedAt === trash && matches.has(entry.id)).sort((a, b) => b.updatedAt - a.updatedAt)
+  const searching = !!query.trim()
+  const search = useMemo(() => searching ? new LocalTextIndex().update(listing.map((entry) => ({ id: entry.id, text: `${entry.title} ${entry.subtitle} ${plainTextFromWriting(entry.content)}` }))) : null, [listing, searching])
+  const matches = useMemo(() => search?.search(query), [search, query])
+  const files = [...listing].filter((entry) => !!entry.archivedAt === trash && (!matches || matches.has(entry.id))).sort((a, b) => b.updatedAt - a.updatedAt)
   async function create(format: WritingFormat) {
     const store = getStore(), generation = getWorldGeneration()
     setBusy(true); setError('')
@@ -87,7 +88,7 @@ function WritingSession({ document, hash }: { document: WritingDocument; hash: s
   const [historyBusy, setHistoryBusy] = useState(false), [editorEpoch, setEditorEpoch] = useState(0)
   const reading = useReading(), sources = useKnowledge((state) => state.sources)
   const topicOptions = useMemo(() => resolveTopics(sources, reading.topics, reading.items).map((topic) => ({ id: topic.id, label: topic.name, aliases: topic.terms })), [sources, reading.topics, reading.items])
-  const homeTopic = topicOptions.find(topic => document.id === conceptNoteId(topic.id))
+  const homeTopic = useMemo(() => topicOptions.find(topic => document.id === conceptNoteId(topic.id)), [topicOptions, document.id])
   const [editor, setEditor] = useState<Editor | null>(null), [working, setWorking] = useState(''), [notice, setNotice] = useState(''), [failure, setFailure] = useState('')
   const [quote, setQuote] = useState<QuoteSelection | null>(null)
   useEffect(() => {

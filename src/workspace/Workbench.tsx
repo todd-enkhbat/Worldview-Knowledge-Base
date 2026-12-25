@@ -8,7 +8,7 @@ import { EnkiTodos } from '../study/EnkiTodos.tsx'
 import '../study/enki-todos.css'
 import './workspace-spacing.css'
 import { StudyDesk } from '../study/StudyDesk.tsx'
-import { Activity, lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { Activity, lazy, memo, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { IdentificationCard, Tray, Users, Quotes, ArrowUpRight, CaretDown, FunnelSimple, Microphone, List, Moon, SidebarSimple, BookOpen, Books, CaretLeft, ChatCircle, Check, CheckSquare, ClockCounterClockwise, DownloadSimple, FileText, FolderOpen, GearSix, MapTrifold, MagnifyingGlass, PencilSimple, Planet, Plus, Stack, Sun, TreeStructure, UploadSimple, Trash as TrashIcon, X, Briefcase, ClipboardText, Toolbox, Translate } from '@phosphor-icons/react'
 import { useApp, useWorld } from '../app/store.ts'
 import { refreshCloudAiStatus, useChat } from '../ai/chat/session.ts'
@@ -238,11 +238,22 @@ function useInboxCount(enabled: boolean, generation: number) {
   return enabled ? count : 0
 }
 
+// Keep background author updates from rendering every visited workspace.
+const PortraitUpdates = memo(function PortraitUpdates() {
+  useAuthorPortraits(true)
+  return null
+})
+
+// An inactive Activity keeps its last route. Passing every unrelated hash into
+// hidden editors and grids needlessly reparsed those views on navigation.
+const PanelContent = memo(function PanelContent({ children }: { active: boolean; children: ReactNode }) {
+  return children
+}, (_previous, next) => !next.active)
+
 export default function Workbench({ section, hash }: { section: WorkspaceSection; hash: string }) {
   const ready = useWorld((s) => s.loaded && s.settings?.firstRunComplete === true)
   const repoReady = useRepoStatus((s) => s.ready)
   const writer = useRepoStatus((s) => s.writer)
-  useAuthorPortraits(repoReady && writer)
   const fallback = useRepoStatus((s) => s.fallback)
   const error = useKnowledge((s) => s.error)
   const contextError = useWorkspacePersistence((s) => s.error)
@@ -407,7 +418,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
     const count = id === 'inbox' ? inboxCount : id === 'review' ? reviewCount : 0
     const accessibleLabel = count ? `${label} ${count} pending` : label
     return <a key={id} href={`#/${id}`} title={collapsed && !compact ? accessibleLabel : undefined} onClick={() => setNavigationOpen(false)} aria-label={accessibleLabel} aria-current={section === id ? 'page' : undefined}>
-      {section === id && <m.i layoutId="wv-current-section" className="wv-nav-indicator" aria-hidden="true" />}
+      {section === id && <m.i transition={{ layout: { type: 'spring', stiffness: 650, damping: 48, mass: .85 } }} layoutId="wv-current-section" className="wv-nav-indicator" aria-hidden="true" />}
       <Icon className="knowledge-rail-icon" size={18} weight={section === id ? 'fill' : 'regular'} aria-hidden="true" />
       <span>{label}</span>
       {count > 0 && <small aria-hidden="true"> {count}</small>}
@@ -417,7 +428,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
   const inboxCount = useInboxCount(hasInbox, worldGeneration)
   const graph = graphReturn(authUser)
   const active = SECTIONS.find((item) => item.id === section)!
-  const panel = (id: WorkspaceSection, children: ReactNode, preserve = false) => preserve && visited.includes(id) || section === id ? <Activity key={`${id}:${worldGeneration}`} mode={section === id ? 'visible' : 'hidden'}><div id={`knowledge-section-${id}`} data-section={id} className={`knowledge-page ${id === 'library' ? 'is-reader' : ''}`} ref={(element) => { if (element) panelElements.current[id] = element; else delete panelElements.current[id] }} onScroll={(event) => { if (section === id) panelPositions.current[positionKey] = event.currentTarget.scrollTop }}>{children}</div></Activity> : null
+  const panel = (id: WorkspaceSection, children: ReactNode, preserve = false) => preserve && visited.includes(id) || section === id ? <Activity key={`${id}:${worldGeneration}`} mode={section === id ? 'visible' : 'hidden'}><div id={`knowledge-section-${id}`} data-section={id} className={`knowledge-page ${id === 'library' ? 'is-reader' : ''}`} ref={(element) => { if (element) panelElements.current[id] = element; else delete panelElements.current[id] }} onScroll={(event) => { if (section === id) panelPositions.current[positionKey] = event.currentTarget.scrollTop }}><PanelContent active={section === id}>{children}</PanelContent></div></Activity> : null
   return <Motion><div data-theme={theme} data-active-section={section} data-people-rail-hidden={peopleRail.hidden || undefined} style={style} data-nav-side={layout.navigation.side} data-files-side={layout.files.side} data-writing-page={writingPage || undefined} className={`knowledge-workbench ${chat ? 'with-companion' : ''} ${collapsed && !compact ? 'is-nav-collapsed' : ''} ${navigationOpen ? 'is-nav-open' : ''}`}>
     <a className="knowledge-skip" href="#knowledge-main" onClick={(event) => { event.preventDefault(); document.getElementById('knowledge-main')?.focus() }}>Skip to workspace</a>
     {compact && navigationOpen && <button className="knowledge-nav-scrim" type="button" aria-hidden="true" tabIndex={-1} onClick={() => setNavigationOpen(false)} />}
@@ -443,9 +454,9 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
           <button type="button" className="knowledge-icon-button" aria-label={compact ? 'Open navigation' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-controls="workspace-navigation" aria-expanded={compact ? navigationOpen : !collapsed} onClick={toggleNavigation}>{compact ? <List size={21} aria-hidden="true" /> : <SidebarSimple size={20} aria-hidden="true" />}</button>
           {graph?.destination === hash && <a href={graph.hash} className="wv-graph-return" aria-label="Return to graph"><CaretLeft size={14} /><Planet size={17}/><span>Graph</span></a>}
           <h1>{active.label}</h1>
-          <ToolSwitcher section={section}/>
         </div>
         <div className="knowledge-top-actions">
+          <ToolSwitcher section={section}/>
           <button type="button" className="knowledge-button knowledge-command-shortcut" aria-label={IS_MAC ? 'Search and commands ⌘K' : 'Search and commands Ctrl+K'} aria-haspopup="dialog" aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'} title={IS_MAC ? 'Search and commands (⌘K)' : 'Search and commands (Ctrl+K)'} onClick={openCommandMenu}>
             <MagnifyingGlass size={16} aria-hidden="true" />
             <span>Search and commands</span>
@@ -484,6 +495,7 @@ export default function Workbench({ section, hash }: { section: WorkspaceSection
       </main>
     </div>
     {chat && <aside ref={quickCapture} className="knowledge-companion" aria-label={panelIsLocal ? "Quick capture" : "Companion"} role={compact ? 'dialog' : undefined} aria-modal={compact ? true : undefined} onClick={(event) => { if (compact && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && event.target instanceof Element && event.target.closest('a[href^="#/"]')) useApp.getState().togglePanel('chat', false) }} onKeyDown={(event) => { if (compact) trapKeys(event, quickCapture.current, dismissCapture) }}><Chat key={worldGeneration} embedded localOnly={localPanel} onDismiss={dismissCapture} /></aside>}
+    {repoReady && writer && <PortraitUpdates />}
     <CommandMenu /><FirstRun /><Settings /><NodeEditor /><Trash /><UndoToast />
   </div></Motion>
 }

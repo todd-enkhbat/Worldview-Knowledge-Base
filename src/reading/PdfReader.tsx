@@ -41,7 +41,10 @@ export default function PdfReader({ scrollRef, version, onDownloadOriginal, down
   const container = useRef<HTMLDivElement>(null), toolbar = useRef<HTMLDivElement>(null)
   const pane = scrollRef ?? container
   const [expanded, setExpanded] = useState(false)
-  const [showNotes, setShowNotes] = useState(false)
+  const [showNotes, setShowNotes] = useState(() => {
+    const route = new URLSearchParams(location.hash.split('?')[1])
+    return route.get('source') === version.sourceId && route.has('note')
+  })
   const [viewport, setViewport] = useState({ width: 640, height: 800 })
   const [jump, setJump] = useState<{ page: number; reason?: 'search' | 'annotation' } | null>(null)
   const goTo = useCallback((next: number, reason?: 'search' | 'annotation') => {

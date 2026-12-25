@@ -1,3 +1,4 @@
+import { libraryHref } from './materialHref.ts'
 import { z } from 'zod'
 import { validWritingSketch } from './sketch.ts'
 import type { WritingAppearance, WritingDocument, WritingNode, WritingSnapshot } from './types.ts'
@@ -103,7 +104,7 @@ export function validateWritingContent(value: unknown): WritingNode {
         else if (mark.type === 'textStyle') attrs(mark.attrs, { color: safeColor, backgroundColor: safeColor, fontFamily: safeFont, fontSize: safeSize })
         else if (mark.type === 'highlight') attrs(mark.attrs, { color: safeColor })
         else if (mark.type === 'writingMaterialLink') {
-          if (!object(mark.attrs) || !identifier(mark.attrs.id) || !['book','source'].includes(String(mark.attrs.kind)) || Object.keys(mark.attrs).some(key=>!['id','kind'].includes(key))) throw invalid()
+          if (!object(mark.attrs) || !identifier(mark.attrs.id) || !(mark.attrs.kind === 'reference' ? libraryHref(String(mark.attrs.id)) : ['book','source'].includes(String(mark.attrs.kind))) || Object.keys(mark.attrs).some(key=>!['id','kind'].includes(key))) throw invalid()
         }
         else if (mark.type === 'writingSourceLink') {
           const a = mark.attrs

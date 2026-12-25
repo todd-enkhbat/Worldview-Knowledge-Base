@@ -1,3 +1,4 @@
+import { validateWritingContent } from '../writing/model.ts'
 import { eras } from './types.ts'
 import { z } from 'zod'
 import type { SourceVersion } from '../knowledge/types.ts'
@@ -19,12 +20,16 @@ export const folderSchema = z.object({
   coverPreset: z.enum(['earth', 'library', 'forest', 'architecture', 'sky', 'none']).optional(),
   coverPosition: z.number().finite().min(0).max(100).optional(), linkedTopicId: id.optional(),
 })
+const noteContent = z.unknown().transform((value, ctx) => {
+  try { return validateWritingContent(value) }
+  catch { ctx.addIssue({ code: 'custom', message: 'Invalid reading note content' }); return z.NEVER }
+})
 const schema = z.object({
   schemaVersion: z.literal(1), revision: offset,
   profileTags: z.array(z.object({key:z.string().min(1),tags:z.array(z.string().trim().min(1).max(48)).max(100)})).optional(),
   folders: z.array(folderSchema),
   items: z.array(item), highlights: z.array(highlight),
-  notes: z.array(z.object({ id, sourceId: id, text: z.string().min(1).max(100000), createdAt: time, updatedAt: time })),
+  notes: z.array(z.object({ content: noteContent.optional(), format: z.literal('markdown').optional(), id, sourceId: id, text: z.string().min(1).max(100000), createdAt: time, updatedAt: time })),
   topics: z.array(z.object({ id, name,
     profile: z.object({ crmId: id.nullable().optional(), role: z.string().trim().max(100).optional(), era: z.union([z.enum(eras), z.literal('Unknown')]).optional(), life: z.enum(['Living', 'Deceased', 'Unknown']).optional() }).optional(),
     // Publisher and encyclopedia credits stay separate from the legacy Commons-only source.

@@ -19,12 +19,14 @@ import { reviewedEdition, translationGuide } from './translationGuide.ts'
 
 const syllabusIsbns = new Set(publishedEvidence.filter(r => r.relation === 'Assigned').map(r => r.isbn).filter(Boolean))
 
-function Cover({ edition }: { edition: CatalogEdition }) {
+function Cover({ edition, preview = false }: { edition: CatalogEdition; preview?: boolean }) {
   const primary = editionCover(edition)
   const [failed, setFailed] = useState<string[]>([])
   const url = primary && (edition.publisherCover ? editionCoverCandidates(edition) : [primary]).find(candidate => !failed.includes(candidate))
   return url ? (
     <img loading="lazy" src={url} alt={'Cover of ' + edition.title} onError={() => setFailed(previous => [...previous, url])} />
+  ) : preview ? (
+    <p>No cover available for this edition.</p>
   ) : (
     <span className="edition-paper">
       {edition.title}
@@ -262,11 +264,11 @@ export function CatalogPicker({
       </div>
       {subject && <RecommenderDialog subject={subject} onClose={() => editSubject(null)} />}
       {inspected && (
-        <dialog ref={preview} className="edition-preview" onClose={() => inspect(null)}>
+        <dialog ref={preview} className="edition-preview" aria-label="Edition preview" onClose={() => inspect(null)}>
           <button type="button" autoFocus onClick={() => preview.current?.close()}>
             Back to editions
           </button>
-          <Cover edition={inspected.edition} />
+          <Cover edition={inspected.edition} preview />
           <h3>{inspected.edition.title}</h3>
           <p>
             {[

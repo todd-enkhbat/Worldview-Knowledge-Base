@@ -6,6 +6,9 @@ import './galaxy.css'
 import App from './App.tsx'
 import { EmailClipboard } from './workspace/EmailClipboard.tsx'
 import { bootData } from './app/boot.ts'
+import { installTextareaTasks } from './textareaTasks.ts'
+
+installTextareaTasks(document)
 
 void bootData()
 

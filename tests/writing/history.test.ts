@@ -71,3 +71,15 @@ it('rejects corrupt or stale history rather than overwriting retained snapshots'
   expect(useWriting.getState().docs[0].title).toBe(doc.title)
   expect(await getStore().getKv(WRITING_HISTORY_KV)).toMatchObject({ schemaVersion: 9, revision: 3 })
 })
+
+it('does not re-download the entire history while an automatic checkpoint is fresh', async () => {
+  const first = await createWritingDocument({ title: 'First' })
+  const second = await createWritingDocument({ title: 'Second' })
+  const read = vi.spyOn(getStore(), 'getKv')
+  await updateWritingDocument(first.id, { title: 'First revision' })
+  await updateWritingDocument(first.id, { title: 'Next revision' })
+  await updateWritingDocument(first.id, { title: 'Final wording' })
+  expect(read.mock.calls.filter(([key]) => key === WRITING_HISTORY_KV)).toHaveLength(1)
+  await updateWritingDocument(second.id, { title: 'A different draft' })
+  expect(read.mock.calls.filter(([key]) => key === WRITING_HISTORY_KV)).toHaveLength(2)
+})

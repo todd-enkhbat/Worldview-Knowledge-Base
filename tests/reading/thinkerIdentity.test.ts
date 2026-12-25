@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveThinker, thinkerNamesMatch } from '../../src/reading/thinkerIdentity.ts'
+import { createThinkerResolver, resolveThinker, thinkerNamesMatch } from '../../src/reading/thinkerIdentity.ts'
 import type { ReadingTopic } from '../../src/reading/types.ts'
 const topic = (name: string, id = name): ReadingTopic => ({id,name,thinker:true,createdAt:1})
 describe('philosopher identity', () => {
@@ -23,4 +23,14 @@ describe('philosopher identity', () => {
   expect(resolveThinker('Smith',[topic('John Smith')])).toBeUndefined()
   expect(resolveThinker('Ibn Sina',[topic('Ibn Sina','one'),topic('Avicenna','two')])?.id).toBe('one')
  })
+})
+
+it('returns the same author as a full scan including aliases, collisions and ambiguous initials', () => {
+  const topics = [topic('John Adam Smith'), topic('John Benjamin Smith'), topic('Ibn Sina'),
+    { ...topic('René Descartes'), aliases: ['Renatus Cartesius'] }, topic('Georg Wilhelm Friedrich Hegel'),
+    { ...topic('Mary West', 'early'), wikidataId: 'Q1' }, { ...topic('Mary West', 'late'), wikidataId: 'Q2' }]
+  const lookup = createThinkerResolver(topics)
+  for (const name of ['John Smith', 'J. A. Smith', 'Smith', 'Ibn-Sīnā', 'Avicenna', 'Rene Descartes', 'R. Cartesius', 'Georg Hegel', 'Mary West', 'Plato']) {
+    expect(lookup(name)).toBe(resolveThinker(name, topics))
+  }
 })

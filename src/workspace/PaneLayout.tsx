@@ -69,25 +69,32 @@ export function LayoutMenu({ layout, change, library, people }: LayoutProps & { 
 }
 
 export function PaneDivider({ pane, layout, change }: LayoutProps & { pane: Pane }) {
-  const drag = useRef<{ x: number; width: number; value: number; root: HTMLElement; handle: HTMLElement } | null>(null)
+  const drag = useRef<{ x: number; width: number; value: number; frame?: number; root: HTMLElement; handle: HTMLElement } | null>(null)
   const { width, side } = layout[pane]
   const direction = side === 'left' ? 1 : -1
   const { min, max } = limits[pane]
   function finish(commit: boolean) {
     const state = drag.current
     if (!state) return
+    if (state.frame !== undefined) cancelAnimationFrame(state.frame)
     drag.current = null
     state.root.removeAttribute('data-resizing')
     state.root.style.setProperty('--' + pane + '-width', (commit ? state.value : width) + 'px')
     state.handle.setAttribute('aria-valuenow', String(commit ? state.value : width))
     if (commit) change(pane, { width: state.value })
   }
-  useEffect(() => () => { if (drag.current) drag.current.root.removeAttribute('data-resizing') }, [])
+  useEffect(() => () => {
+    const state = drag.current
+    if (!state) return
+    if (state.frame !== undefined) cancelAnimationFrame(state.frame)
+    state.root.removeAttribute('data-resizing')
+    drag.current = null
+  }, [])
   return <div role="separator" aria-label={'Resize ' + pane} aria-orientation="vertical" aria-controls={'workspace-' + pane}
     tabIndex={0} aria-valuenow={width} aria-valuemin={min} aria-valuemax={max}
     data-edge={side === 'left' ? 'right' : 'left'} className="pane-divider"
     onPointerDown={event => {
-      if (event.button !== 0 || !event.isPrimary) return
+      if (drag.current || event.button !== 0 || !event.isPrimary) return
       const root = event.currentTarget.closest<HTMLElement>('.knowledge-workbench')!
       const panel = document.getElementById('workspace-' + pane)!
       drag.current = { x: event.clientX, width: panel.getBoundingClientRect().width, value: width, root, handle: event.currentTarget }
@@ -99,8 +106,12 @@ export function PaneDivider({ pane, layout, change }: LayoutProps & { pane: Pane
       const state = drag.current
       if (!state || !event.currentTarget.hasPointerCapture(event.pointerId)) return
       state.value = clamp(pane, state.width + direction * (event.clientX - state.x))
-      state.root.style.setProperty('--' + pane + '-width', state.value + 'px')
-      event.currentTarget.setAttribute('aria-valuenow', String(state.value))
+      if (state.frame !== undefined) return
+      state.frame = requestAnimationFrame(() => {
+        state.frame = undefined
+        state.root.style.setProperty('--' + pane + '-width', state.value + 'px')
+        state.handle.setAttribute('aria-valuenow', String(state.value))
+      })
     }}
     onPointerUp={() => finish(true)} onPointerCancel={() => finish(false)} onLostPointerCapture={() => finish(false)}
     onKeyDown={event => {

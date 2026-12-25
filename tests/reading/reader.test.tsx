@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { Editor } from '@tiptap/core'
 import { webcrypto } from 'node:crypto'
 import { Blob as NodeBlob } from 'node:buffer'
 import { TextEncoder as NodeTextEncoder } from 'node:util'
@@ -41,6 +42,9 @@ async function render(source: KnowledgeSource, version: SourceVersion) {
   await act(async () => root.render(<div ref={scrollRef}><AnnotatedReader source={source} version={version} scrollRef={scrollRef} onReadVersion={readVersion} /></div>))
 }
 const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].find((entry) => entry.textContent?.trim() === label)!
+function noteEditor() {
+  return host.querySelector<HTMLElement & { editor: Editor }>('#reading-note [role=textbox]')!.editor
+}
 async function type(selector: string, value: string) {
   const element = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!
   await act(async () => { Object.getOwnPropertyDescriptor(element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(element, value); element.dispatchEvent(new Event('input', { bubbles: true })) })
@@ -128,7 +132,7 @@ it('saves a personal note, files the source and creates a connected topic throug
   const { source, version } = await article(), folder = await createFolder('Research folder')
   await render(source, version)
   await act(async () => button('Notes 0').click())
-  await type('#reading-note', 'My interpretation stays separate from the source.')
+  await act(async () => { noteEditor().commands.insertContent('My interpretation stays separate from the source.') })
   await act(async () => button('Save note').click())
   expect(useReading.getState().notes[0]).toMatchObject({ sourceId: source.id, text: 'My interpretation stays separate from the source.' })
   await act(async () => button('Organize').click())
@@ -144,11 +148,11 @@ it('does not carry an unsaved note into another source or continue the previous 
   const first = await article(), second = await article('Another source and its own text.', 'https://example.org/second')
   await render(first.source, first.version)
   await act(async () => button('Notes 0').click())
-  await type('#reading-note', 'A private unfinished note about the first source.')
+  await act(async () => { noteEditor().commands.insertContent('A private unfinished note about the first source.') })
   await render(second.source, second.version)
   expect(host.textContent).not.toContain('A private unfinished note about the first source.')
   await act(async () => button('Notes 0').click())
-  expect(host.querySelector<HTMLTextAreaElement>('#reading-note')?.value).toBe('')
+  expect(noteEditor().getText()).toBe('')
   expect(useReading.getState().notes).toEqual([])
 })
 
@@ -242,4 +246,86 @@ it('returns from a concept backlink to the exact imported words or margin note',
     expect(host.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain('Notes')
     expect(host.querySelector('[id="annotation-' + note.id + '"]')?.textContent).toContain('A margin note on Virtù')
   } finally { history.replaceState(null, '', original || '#') }
+})
+
+it('retains formatting and internal mentions when a source note is saved and edited', async () => {
+  const { source, version } = await article()
+  await render(source, version)
+  await act(async () => button('Notes 0').click())
+  await act(async () => {
+    noteEditor().commands.insertContent([
+      { type: 'text', text: 'Special Sciences', marks: [{ type: 'bold' }] },
+      { type: 'text', text: ' and ' },
+      { type: 'text', text: '@Positivism', marks: [{ type: 'writingMaterialLink', attrs: { kind: 'reference', id: '#/topics?topic=test' } }] },
+    ])
+  })
+  await act(async () => button('Save note').click())
+  expect(host.querySelector('.reading-note strong')?.textContent).toBe('Special Sciences')
+  expect(host.querySelector('.reading-note a')?.getAttribute('href')).toBe('#/topics?topic=test')
+  await act(async () => button('Edit').click())
+  await act(async () => { noteEditor().chain().setTextSelection({ from: 1, to: 17 }).toggleItalic().run() })
+  await act(async () => button('Save changes').click())
+  expect(host.querySelector('.reading-note em')?.textContent).toBe('Special Sciences')
+  expect(useReading.getState().notes).toHaveLength(1)
+  expect(host.querySelector('.reading-note a')?.textContent).toBe('@Positivism')
+})
+
+it('keeps plain source notes literal and restores the new draft after canceling an edit', async () => {
+  const { source, version } = await article()
+  const original = 'Special Sciences:\nPositivism: **literal**'
+  await readingStore.addReadingNote(source.id, original)
+  await render(source, version)
+  await act(async () => button('Notes 1').click())
+  expect(host.querySelector('.reading-note p')?.textContent).toBe(original)
+  await act(async () => { noteEditor().commands.insertContent('New thought') })
+  await act(async () => button('Edit').click())
+  expect(noteEditor().getText()).toContain('**literal**')
+  await act(async () => host.querySelector<HTMLButtonElement>('.reader-note-actions button:last-child')!.click())
+  expect(noteEditor().getText()).toBe('New thought')
+})
+
+it('opens existing Markdown for editing and preserves concept passages with their source note', async () => {
+  const { source, version } = await article()
+  await readingStore.addReadingNote(source.id, '**Science** [@Seminar](#/library?folder=test)', 'markdown')
+  await render(source, version)
+  await act(async () => button('Notes 1').click())
+  await act(async () => host.querySelector<HTMLElement>('.reader-saved-note strong')!.click())
+  expect(noteEditor().getHTML()).toContain('#/library?folder=test')
+  await act(async () => { noteEditor().commands.setTextSelection({ from: 1, to: 8 }) })
+  await act(async () => host.querySelector<HTMLButtonElement>('#reading-note .writing-notebook-toolbar .writing-make-concept')!.click())
+  await act(async () => button('Save changes').click())
+  const saved = readingStore.decodeReading(await getStore().getKv(READING_KV))
+  const topic = saved.topics.find(item => item.name === 'Science')!
+  const { writingPassages } = await import('../../src/writing/concepts.ts')
+  expect(writingPassages(saved.notes[0].content!)[0]).toMatchObject({ text: 'Science', topicId: topic.id })
+  expect(host.querySelector('.reading-note [data-writing-concept]')?.textContent).toBe('Science')
+  expect(host.querySelector('.reading-note [data-writing-material]')?.textContent).toBe('@Seminar')
+})
+
+it('shows recognized concepts on old and reopened notes without replacing explicit links', async () => {
+  const { source, version } = await article()
+  const topic = await readingStore.createTopic('Reductivism')
+  const original = 'Reductivism: physicalist thesis.\n\n**literal**'
+  await readingStore.addReadingNote(source.id, original)
+  await render(source, version)
+  await act(async () => button('Notes 1').click())
+  const recognized = () => host.querySelector('.reader-saved-note .writing-concept-mention')
+  expect(recognized()?.getAttribute('href')).toBe('#/topics?topic=' + topic.id)
+  expect(host.querySelector('.reader-saved-note p')?.textContent).toBe(original)
+  expect(useReading.getState().notes[0].content).toBeUndefined()
+  await act(async () => button('Edit').click())
+  await act(async () => {
+    noteEditor().chain().setTextSelection({ from: 1, to: 12 }).toggleBold().run()
+    noteEditor().commands.insertContentAt('Reductivism'.length + 1, [
+      { type: 'text', text: ' see ' },
+      { type: 'text', text: 'Reductivism', marks: [{ type: 'writingMaterialLink', attrs: { kind: 'reference', id: '#/library?folder=test' } }] },
+    ])
+  })
+  await act(async () => button('Save changes').click())
+  await act(async () => button('Highlights 0').click())
+  await act(async () => button('Notes 1').click())
+  expect(recognized()?.textContent).toBe('Reductivism')
+  expect(host.querySelector('.reader-saved-note strong')?.textContent).toBe('Reductivism')
+  expect(host.querySelector('.reader-saved-note [data-writing-material]')?.getAttribute('href')).toBe('#/library?folder=test')
+  expect(host.querySelector('.reader-saved-note a a')).toBeNull()
 })

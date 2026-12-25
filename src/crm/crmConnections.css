@@ -75,3 +75,11 @@
 .crm-reconnect > header p, .crm-reconnect small { color: var(--ink-secondary, #666); font-size: .82rem; }
 .crm-reconnect article { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--line, #ddd); padding: .6rem 0; }
 .crm-reconnect article > div { display: grid; justify-items: start; gap: .25rem; }
+
+@media (max-width: 480px) {
+  .crm-calendar-controls > label:has(select) { grid-column: 1 / -1; }
+  .crm-calendar-controls select { text-overflow: ellipsis; }
+}
+@media (max-width: 360px) {
+  .crm-calendar-controls { grid-template-columns: minmax(0, 1fr); }
+}

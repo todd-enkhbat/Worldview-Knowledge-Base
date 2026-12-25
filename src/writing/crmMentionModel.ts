@@ -18,7 +18,13 @@ export function mentionedPeople(content: unknown): Set<string> {
 export function mentionQuery(editor: import('@tiptap/core').Editor) {
   const { selection } = editor.state
   if (!selection.empty || !selection.$from.parent.isTextblock || editor.isActive('codeBlock') || editor.isActive('code')) return null
-  const prefix = selection.$from.parent.textBetween(0, selection.$from.parentOffset, '\n', '\ufffc')
+  // Allow a boundary, two @ signs and 80 full Unicode code points.
+  const end = selection.$from.parentOffset
+  const prefix = selection.$from.parent.textBetween(Math.max(0, end - 163), end, '\n', '\ufffc')
   const match = /(?:^|\s)(@@?)([\p{L}\p{N} .’'-]{0,80})$/u.exec(prefix)
+  // A linked @title is already a mention, including when the caret returns to its end.
+  if (match && editor.schema.marks.writingMaterialLink && editor.state.doc.rangeHasMark(
+    selection.from - match[1].length - match[2].length, selection.from, editor.schema.marks.writingMaterialLink
+  )) return null
   return match ? { thinker: match[1] === '@@', query: match[2], from: selection.from - match[2].length - match[1].length, to: selection.from } : null
 }

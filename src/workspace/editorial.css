@@ -25,13 +25,20 @@
 }
 .knowledge-workbench[data-theme] .knowledge-nav .knowledge-explore-link:hover {color:#cff4f2}
 .knowledge-workbench[data-theme] .knowledge-top {border-color:var(--kb-line)}
-.knowledge-workbench[data-theme] .knowledge-top-actions>button:not(.knowledge-icon-button) {border-radius:24px}
+.knowledge-workbench[data-theme] .knowledge-top-actions :is(button.knowledge-button, .wv-tool-switcher>button) {border-radius:24px}
 .knowledge-workbench[data-theme] .knowledge-page :is(.knowledge-today-heading,.topic-home-heading,.writing-desk>header,.maintained-summary,.sources-hub-heading,.atlas-title,.workspace-todos-head) h2 {
   font-family:var(--display);font-weight:400;letter-spacing:-.05em;line-height:1.04;font-size:clamp(36px,3.65vw,64px);text-wrap:balance;
 }
 .knowledge-workbench[data-theme] .knowledge-page .knowledge-today-heading h2 {font-size:clamp(34px,5.4cqi,52px)}
 .knowledge-workbench[data-theme] .knowledge-page .topic-home-heading {flex-wrap:wrap;gap:12px}
-.knowledge-workbench[data-theme] .knowledge-page .topic-home-heading>div:first-child {flex:1 1 220px}
+.knowledge-workbench[data-theme] .knowledge-page .topic-home-heading>div:first-child {flex:1 1 220px;min-width:0}
+.knowledge-workbench[data-theme] .topic-home-heading > a.knowledge-button {
+  flex:none;max-width:100%;padding-inline:14px;white-space:normal;text-align:center;
+}
+@media(max-width:540px) {
+  .knowledge-workbench[data-theme] .knowledge-page .topic-home-heading {align-items:stretch;gap:8px}
+  .knowledge-workbench[data-theme] .topic-home-heading > a.knowledge-button {width:100%;justify-content:space-between}
+}
 .knowledge-workbench[data-theme] :is(.topic-home-heading .knowledge-button,.folio-shortcut,.bookshelf-add,.bookshelf-kind,.bookshelf-kind button,.crm-heading-actions .crm-button,.crm-person-shortcuts a,.crm-person-shortcuts button) {
   border-radius:24px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;gap:6px;
 }
@@ -94,7 +101,10 @@
 }
 
 .knowledge-top {container:wv-top / inline-size}
-.knowledge-top .wv-tool-switcher {display:flex;flex:none;margin-left:6px}
+.knowledge-top .knowledge-top-location {min-width:0}
+.knowledge-top .knowledge-top-location > :not(h1) {flex:none}
+.knowledge-top .knowledge-top-location h1 {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.knowledge-top .wv-tool-switcher {display:flex;flex:none}
 .knowledge-top .wv-tool-switcher>button {display:flex;align-items:center;justify-content:center;gap:6px;min-height:34px;border-radius:18px;font-size:13px;padding:0 12px}
 .knowledge-top .wv-tool-switcher>button[aria-expanded=true] {background:var(--wv-soft);color:var(--wv-green)}
 #workspace-tools {position:fixed;top:52px;left:12px;width:min(314px,calc(100vw - 16px));max-height:calc(100dvh - 64px);overflow:auto;z-index:101;padding:6px;border-radius:18px;background:var(--kb-panel);color:var(--kb-text);border:1px solid var(--kb-line);box-shadow:0 12px 40px #101a2030,0 2px 6px #101a2018}
@@ -106,17 +116,14 @@
 #workspace-tools strong {font:600 14px/1.3 Inter,sans-serif;letter-spacing:-.018em}
 #workspace-tools small {font:400 12px/1.4 Inter,sans-serif;color:var(--kb-muted)}
 @container wv-top (max-width:940px) {
-  .knowledge-top .wv-tool-switcher {margin-left:0}
-  .knowledge-top .wv-tool-switcher>button {width:34px;padding:0}
+  .knowledge-top .wv-tool-switcher>button {width:var(--wv-regular);height:var(--wv-regular);padding:0}
   .knowledge-top .wv-tool-switcher>button :is(span,svg:last-child) {display:none}
 }
 @media(prefers-reduced-motion:no-preference) {
   #workspace-tools {transform-origin:top left;animation:wv-tools-in 125ms var(--wv-ease)}
   @keyframes wv-tools-in {from {opacity:.3;transform:translateY(-3px) scale(.98)}}
 }
-@container wv-top (max-width:650px) {
+@container wv-top (max-width:760px) {
   .knowledge-top .knowledge-top-actions :is(.knowledge-command-shortcut,.knowledge-quick-capture) :is(span,kbd) {display:none}
-  .knowledge-top .knowledge-top-actions :is(.knowledge-command-shortcut,.knowledge-quick-capture) {min-width:34px;width:34px;height:34px;padding:0;justify-content:center}
-  .knowledge-top .knowledge-top-location {min-width:0;gap:4px}
-  .knowledge-top .knowledge-top-location h1 {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  .knowledge-top .knowledge-top-actions :is(.knowledge-command-shortcut,.knowledge-quick-capture) {min-width:var(--wv-regular);width:var(--wv-regular);height:var(--wv-regular);padding:0;justify-content:center}
 }

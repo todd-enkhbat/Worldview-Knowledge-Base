@@ -737,7 +737,7 @@ export function Applications({
   const imports = edit && <>
     <label>
       Application text
-      <textarea
+      <textarea data-literal
         value={raw}
         onChange={(e) => setRaw(e.target.value)}
         placeholder="Paste the questions and your answers"

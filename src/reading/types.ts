@@ -30,7 +30,7 @@ export interface ReadingHighlight {
   id: string; sourceId: string; versionId: string; start: number; end: number; quote: string
   prefix: string; suffix: string; note: string; color: HighlightColor; createdAt: number; updatedAt: number
 }
-export interface ReadingNote { id: string; sourceId: string; text: string; createdAt: number; updatedAt: number }
+export interface ReadingNote { content?: import('../writing/types.ts').WritingNode; format?: 'markdown'; id: string; sourceId: string; text: string; createdAt: number; updatedAt: number }
 export interface ReadingPdfHighlight {
   id: string; sourceId: string; versionId: string; page: number; quote: string; prefix?: string; suffix?: string
   rects: { x: number; y: number; width: number; height: number }[]

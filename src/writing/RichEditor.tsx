@@ -33,6 +33,7 @@ export interface RichEditorProps {
   onInsertEmbed?: (editor: Editor) => void
   topics?: ConceptTerm[]
   conceptActions?: ConceptActions
+  references?: import('./CrmMentionPicker.tsx').ReferenceChoice[]
 }
 type SlashState = { from: number; to: number; query: string; active: number }
 type MenuCommand = { id: string; label: string; hint: string; run: (editor: Editor) => void }
@@ -53,14 +54,15 @@ function signature(content: WritingNode): string {
 export function RichEditor(props: RichEditorProps) { return <EditorSession key={props.documentId} {...props} /> }
 export default RichEditor
 
-function EditorSession({ toolbarTarget, content, onChange, onInvalidContent, ariaLabel, variant = 'document', editable = true, preview = false, header, footer, onReady, onUpload = insertWritingMedia, onInsertEmbed, topics = [], conceptActions }: RichEditorProps) {
+function EditorSession({ toolbarTarget, content, onChange, onInvalidContent, ariaLabel, variant = 'document', editable = true, preview = false, header, footer, onReady, onUpload = insertWritingMedia, onInsertEmbed, topics = [], conceptActions, references }: RichEditorProps) {
   const notebook = variant === 'notebook'
   const source = variant === 'source'
   const hasConcepts = !!conceptActions
   const initial = useRef<WritingNode | null>(null)
   if (!initial.current) { try { initial.current = validateWritingContent(normalizedWritingJSON(content)) } catch { initial.current = emptyWritingContent() } }
   const saved = useRef(initial.current), bookmark = useRef<Bookmark | null>(null), touched = useRef(false)
-  const acceptedProp = useRef(signature(initial.current)), echoes = useRef(new Set<string>())
+  const [initialSignature] = useState(() => signature(initial.current!))
+  const acceptedProp = useRef(initialSignature), echoes = useRef(new Set<string>())
   const mounted = useRef(false), activeEditor = useRef<Editor | null>(null)
   const callbacks = useRef({ onChange, onInvalidContent, onReady, onUpload, onInsertEmbed, canEdit: editable && !preview })
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [uploading, setUploading] = useState(false)
@@ -99,7 +101,7 @@ function EditorSession({ toolbarTarget, content, onChange, onInvalidContent, ari
         setBubble({ top: start.top, bottom: end.bottom, center: (start.left + end.left) / 2 })
       } catch { setBubble(null) }
     } else setBubble(null)
-    if (!selection.empty || !selection.$from.parent.isTextblock || current.isActive('codeBlock')) { setSlashMenu(null); return }
+    if (!selection.empty || selection.$from.parentOffset > 36 || !selection.$from.parent.isTextblock || current.isActive('codeBlock')) { setSlashMenu(null); return }
     const text = selection.$from.parent.textBetween(0, selection.$from.parentOffset, '\n', '\ufffc'), match = /^\/([\w -]{0,35})$/.exec(text)
     if (!match) { slashDismissed.current = ''; setSlashMenu(null); return }
     const next = { from: selection.from - text.length, to: selection.from, query: match[1].toLowerCase(), active: 0 }, identity = `${next.from}:${next.to}:${next.query}`
@@ -248,7 +250,7 @@ function EditorSession({ toolbarTarget, content, onChange, onInvalidContent, ari
       if (mounted.current) callbacks.current.onReady?.(created)
     },
     onBlur({ event }) { const target = event.relatedTarget; if (!(target instanceof Element) || !target.closest('.writing-paste-options,.writing-selection-menu,.writing-notebook-toolbar,.writing-rich-toolbar,.writing-editor-link-form,.writing-slash-menu')) { setBubble(null); setSlashMenu(null) } },
-    onSelectionUpdate({ editor: current }) { remember(current); updateOverlays(current) },
+    onSelectionUpdate({ editor: current, transaction }) { remember(current); if (!transaction.docChanged) updateOverlays(current) },
     onTransaction({ editor: current, transaction }) { if (transaction.docChanged && mounted.current) {
       if (pastedLinkRef.current && pastedLinkRef.current.doc !== current.state.doc) showPastedLink(null)
       updateOverlays(current)
@@ -283,6 +285,9 @@ function EditorSession({ toolbarTarget, content, onChange, onInvalidContent, ari
   }, [editor, editable, preview, setSlashMenu])
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
+    // onUpdate already validated this exact immutable node. An external prop
+    // or a cloned autosave result still goes through the conflict checks below.
+    if (content === saved.current) { setIncoming(null); return }
     let next: WritingNode
     try { next = validateWritingContent(normalizedWritingJSON(content)) } catch (failure) { setError(message(failure)); return }
     const nextSignature = signature(next)
@@ -325,7 +330,7 @@ function EditorSession({ toolbarTarget, content, onChange, onInvalidContent, ari
   }
   function openLink() { if (editor) editLink(editor) }
   function closeDialog() { setDialog(null); setLinkPosition(null); if (editor && !editor.isDestroyed) { restore(editor); editor.commands.focus(undefined, { scrollIntoView: false }) } }
-  function usePastedLink(action: 'bookmark' | 'embed') {
+  function applyPastedLink(action: 'bookmark' | 'embed') {
     const link = pastedLinkRef.current
     if (!editor || !link || editor.state.doc !== link.doc) { showPastedLink(null); return }
     const embed = action === 'embed' ? parseWritingEmbed(link.href) : null
@@ -437,7 +442,7 @@ function EditorSession({ toolbarTarget, content, onChange, onInvalidContent, ari
     }} />
   return <div className={`writing-rich-editor ${notebook ? 'is-notebook' : source ? 'is-source' : ''} ${preview ? 'is-preview' : ''}`}>
     {editor && <MentionOptions scope={editor.view.dom}/>}
-    {editor && editable && !preview && <><CrmMentionPicker editor={editor} /><SourcePicker editor={editor}/></>}
+    {editor && editable && !preview && <><CrmMentionPicker editor={editor} references={references} /><SourcePicker editor={editor}/></>}
     {toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar}
     {bubble && editable && !preview && !dialog && <div ref={selectionMenu} className={`writing-selection-menu ${hasConcepts ? 'has-concepts' : ''}`} role="toolbar" aria-label="Selection formatting" onPointerDownCapture={() => { if (editor) remember(editor) }} onKeyDown={event => {
       if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); editor?.commands.focus(undefined, { scrollIntoView: false }); setBubble(null) }
@@ -465,10 +470,10 @@ function EditorSession({ toolbarTarget, content, onChange, onInvalidContent, ari
       }}>
         <button type="button" onClick={() => { showPastedLink(null); editor?.commands.focus() }}>Keep link</button>
         <button type="button" onClick={() => { if (editor) editLink(editor, pastedLink) }}>Rename</button>
-        <button type="button" onClick={() => usePastedLink('bookmark')}>Bookmark</button>
-        {parseWritingEmbed(pastedLink.href) && <button type="button" onClick={() => usePastedLink('embed')}>Embed video</button>}
+        <button type="button" onClick={() => applyPastedLink('bookmark')}>Bookmark</button>
+        {parseWritingEmbed(pastedLink.href) && <button type="button" onClick={() => applyPastedLink('embed')}>Embed video</button>}
       </div>}
-      {dialog && !preview && <form className="writing-editor-link-form" onSubmit={event => submitUrl(event, (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'embed')} aria-labelledby={dialogId} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeDialog() } }}><label id={dialogId} htmlFor={`${dialogId}-url`}>{dialog === 'footnote' ? 'Footnote' : dialog === 'embed' ? 'YouTube or Vimeo URL' : 'Link URL'}</label>{dialog === 'footnote' ? <textarea id={`${dialogId}-url`} ref={(element) => { urlInput.current = element }} value={url} onChange={(event) => setUrl(event.target.value)} maxLength={20000} rows={3} placeholder="A source, an aside, a little context…" /> : <input id={`${dialogId}-url`} ref={(element) => { urlInput.current = element }} value={url} onChange={(event) => setUrl(event.target.value)} type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://…" />} {dialog === 'link' && <><label htmlFor={`${dialogId}-label`}>Display text</label><input ref={linkLabelInput} id={`${dialogId}-label`} value={linkLabel} onChange={event => setLinkLabel(event.target.value)} maxLength={4000} placeholder="Use the URL" /></>}<button type="submit" disabled={!url.trim()}>{dialog === 'footnote' ? 'Save footnote' : dialog === 'embed' ? 'Insert video' : 'Apply link'}</button>{dialog === 'link' && parseWritingEmbed(url) && <button type="submit" value="embed">Embed video</button>}
+      {dialog && !preview && <form className="writing-editor-link-form" onSubmit={event => submitUrl(event, (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'embed')} aria-labelledby={dialogId} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeDialog() } }}><label id={dialogId} htmlFor={`${dialogId}-url`}>{dialog === 'footnote' ? 'Footnote' : dialog === 'embed' ? 'YouTube or Vimeo URL' : 'Link URL'}</label>{dialog === 'footnote' ? <textarea data-literal id={`${dialogId}-url`} ref={(element) => { urlInput.current = element }} value={url} onChange={(event) => setUrl(event.target.value)} maxLength={20000} rows={3} placeholder="A source, an aside, a little context…" /> : <input id={`${dialogId}-url`} ref={(element) => { urlInput.current = element }} value={url} onChange={(event) => setUrl(event.target.value)} type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://…" />} {dialog === 'link' && <><label htmlFor={`${dialogId}-label`}>Display text</label><input ref={linkLabelInput} id={`${dialogId}-label`} value={linkLabel} onChange={event => setLinkLabel(event.target.value)} maxLength={4000} placeholder="Use the URL" /></>}<button type="submit" disabled={!url.trim()}>{dialog === 'footnote' ? 'Save footnote' : dialog === 'embed' ? 'Insert video' : 'Apply link'}</button>{dialog === 'link' && parseWritingEmbed(url) && <button type="submit" value="embed">Embed video</button>}
       {dialog === 'link' && editor?.state.selection && url && <button type="button" onClick={() => { apply((chain) => chain.extendMarkRange('link').unsetLink()); closeDialog() }}>Remove link</button>}<button type="button" aria-label="Close link form" onClick={closeDialog}><X size={17} aria-hidden="true" /></button></form>}
     </div>}
 
@@ -561,7 +566,8 @@ function WritingToolbar({ docked, notebook, conceptControl, editor, disabled, up
             title="Connect this line (⌘/Ctrl + Shift + Enter)" aria-keyshortcuts="Meta+Shift+Enter Control+Shift+Enter" disabled={off}
             onMouseDown={event => event.preventDefault()} onClick={() => { onConnect(); setExpanded(false) }}>
             Connect this line</button></div>
-    <div className="writing-toolbar-group">{!notebook && icon('Bold', TextB, () => apply((chain) => chain.toggleBold()), state?.bold)}{!notebook && icon('Italic', TextItalic, () => apply((chain) => chain.toggleItalic()), state?.italic)}{icon('Underline', TextUnderline, () => apply((chain) => chain.toggleUnderline()), state?.underline)}{icon('Strikethrough', TextStrikethrough, () => apply((chain) => chain.toggleStrike()), state?.strike)}{icon('Inline code', Code, () => apply((chain) => chain.toggleCode()), state?.code)}<label className="writing-text-color" title="Text color"><span>A</span><input type="color" aria-label="Text color" disabled={off} value={/^#[a-f\d]{6}$/i.test(state?.color ?? '') ? state!.color : '#292624'} onChange={(event) => { const value = event.target.value; apply((chain) => chain.setColor(value)) }} /></label><select className="writing-highlight-color" aria-label="Highlight color" disabled={off} value={state?.highlight ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.unsetBackgroundColor().setHighlight({ color: value }) : chain.unsetHighlight().unsetBackgroundColor()) }}>{state?.highlight && !['#fff2a8', '#bfdbfe', '#fecdd3', '#bbf7d0'].includes(state.highlight) && <option value={state.highlight}>Custom highlight</option>}<option value="">Highlight</option><option value="#fff2a8">Yellow</option><option value="#bfdbfe">Blue</option><option value="#fecdd3">Rose</option><option value="#bbf7d0">Green</option></select><label className="writing-text-color" title="Custom highlight"><Highlighter size={17}/><input type="color" aria-label="Custom highlight color" disabled={off} value={/^#[a-f0-9]{6}$/i.test(state?.highlight ?? '') ? state!.highlight : '#fff2a8'} onChange={e => { const color = e.target.value; apply(chain => chain.unsetBackgroundColor().setHighlight({ color })) }} /></label></div>
+    <div className="writing-toolbar-group">{!notebook && icon('Bold', TextB, () => apply((chain) => chain.toggleBold()), state?.bold)}{!notebook && icon('Italic', TextItalic, () => apply((chain) => chain.toggleItalic()), state?.italic)}{icon('Underline', TextUnderline, () => apply((chain) => chain.toggleUnderline()), state?.underline)}{icon('Strikethrough', TextStrikethrough, () => apply((chain) => chain.toggleStrike()), state?.strike)}{icon('Inline code', Code, () => apply((chain) => chain.toggleCode()), state?.code)}<label className="writing-text-color" title="Text color"><span>A</span><input type="color" aria-label="Text color" disabled={off} value={/^#[a-f\d]{6}$/i.test(state?.color ?? '') ? state!.color : '#292624'} onChange={(event) => { const value = event.target.value; apply((chain) => chain.setColor(value)) }} /></label></div>
+    <div className="writing-toolbar-group"><select className="writing-highlight-color" aria-label="Highlight color" disabled={off} value={state?.highlight ?? ''} onChange={(event) => { const value = event.target.value; apply((chain) => value ? chain.unsetBackgroundColor().setHighlight({ color: value }) : chain.unsetHighlight().unsetBackgroundColor()) }}>{state?.highlight && !['#fff2a8', '#bfdbfe', '#fecdd3', '#bbf7d0'].includes(state.highlight) && <option value={state.highlight}>Custom highlight</option>}<option value="">Highlight</option><option value="#fff2a8">Yellow</option><option value="#bfdbfe">Blue</option><option value="#fecdd3">Rose</option><option value="#bbf7d0">Green</option></select><label className="writing-text-color" title="Custom highlight"><Highlighter size={17}/><input type="color" aria-label="Custom highlight color" disabled={off} value={/^#[a-f0-9]{6}$/i.test(state?.highlight ?? '') ? state!.highlight : '#fff2a8'} onChange={e => { const color = e.target.value; apply(chain => chain.unsetBackgroundColor().setHighlight({ color })) }} /></label></div>
     <div className="writing-toolbar-group writing-toolbar-secondary">{!notebook && icon('Bullet list', ListBullets, () => apply((chain) => chain.toggleBulletList()), state?.bullet)}{icon('Numbered list', ListNumbers, () => apply((chain) => chain.toggleOrderedList()), state?.ordered)}{icon('Align left', TextAlignLeft, () => apply((chain) => chain.setTextAlign('left')), state?.alignment === 'left')}{icon('Align center', TextAlignCenter, () => apply((chain) => chain.setTextAlign('center')), state?.alignment === 'center')}{icon('Align right', TextAlignRight, () => apply((chain) => chain.setTextAlign('right')), state?.alignment === 'right')}{icon('Justify text', TextAlignJustify, () => apply((chain) => chain.setTextAlign('justify')), state?.alignment === 'justify')}</div>
     <div className="writing-toolbar-group">{icon('Edit link', LinkIcon, onLink, state?.link)}{icon('Unlink', LinkBreak, () => apply((chain) => chain.extendMarkRange('link').unsetLink()), undefined, !state?.link)}{icon('Insert divider', Minus, () => apply((chain) => chain.setHorizontalRule()))}</div>
     <div className="writing-toolbar-group writing-toolbar-secondary">{icon('Insert image', Image, () => onPickMedia('image'), undefined, !canUpload || uploading)}{icon('Insert video file', VideoCamera, () => onPickMedia('video'), undefined, !canUpload || uploading)}{icon('Insert audio file', MusicNote, () => onPickMedia('audio'), undefined, !canUpload || uploading)}<button className="writing-embed-button" type="button" disabled={off} onMouseDown={(event) => event.preventDefault()} onClick={onEmbed}>Embed video</button></div>

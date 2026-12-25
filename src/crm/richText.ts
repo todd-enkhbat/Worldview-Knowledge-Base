@@ -2,7 +2,8 @@ import { Editor, Extension, type JSONContent } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
-import { parseMarkdown, safeHref, type MdBlock, type MdInline } from '../hud/markdown.ts'
+import { parseMarkdown, libraryHref, safeHref, type MdBlock, type MdInline } from '../hud/markdown.ts'
+import { taskListExtensions } from '../taskList.ts'
 import './richText.css'
 
 const inline = (items: MdInline[], marks: NonNullable<JSONContent['marks']> = []): JSONContent[] => items.flatMap(item => {
@@ -15,8 +16,25 @@ const inline = (items: MdInline[], marks: NonNullable<JSONContent['marks']> = []
   const text = item.type === 'wiki' ? item.raw : 'text' in item ? item.text : ''
   return text ? [{ type: 'text', text, ...(item.type === 'code' ? { marks: [...marks, { type: 'code' }] } : marks.length ? { marks } : {}) }] : []
 })
-const blocks = (items: MdBlock[]): JSONContent[] => items.map(item => {
-  if (item.type === 'list') return { type: item.ordered ? 'orderedList' : 'bulletList', attrs: { start: item.start }, content: item.items.map(children => ({ type: 'listItem', content: blocks(children) })) }
+function listBlocks(item: Extract<MdBlock, { type: 'list' }>): JSONContent[] {
+  const lists: JSONContent[] = []
+  for (const children of item.items) {
+    const content = blocks(children)
+    const first = content[0]?.type === 'paragraph' && content[0].content?.[0]
+    const marker = !item.ordered && first && !first.marks?.length && first.text?.match(/^\[([ xX])\](?: |$)/)
+    const type = marker ? 'taskList' : item.ordered ? 'orderedList' : 'bulletList'
+    if (lists.at(-1)?.type !== type) lists.push({ type, attrs: item.ordered ? { start: item.start } : {}, content: [] })
+    if (marker && first) {
+      first.text = first.text!.slice(marker[0].length)
+      if (!first.text) content[0].content!.shift()
+      lists.at(-1)!.content!.push({ type: 'taskItem', attrs: { checked: marker[1] !== ' ' }, content })
+    } else lists.at(-1)!.content!.push({ type: 'listItem', content })
+  }
+  return lists
+}
+
+const blocks = (items: MdBlock[]): JSONContent[] => items.flatMap<JSONContent>(item => {
+  if (item.type === 'list') return listBlocks(item)
   if (item.type === 'blockquote') return { type: 'blockquote', content: blocks(item.children) }
   if (item.type === 'hr') return { type: 'horizontalRule' }
   if (item.type === 'code') return { type: 'codeBlock', content: item.text ? [{ type: 'text', text: item.text }] : [] }
@@ -35,16 +53,16 @@ export function crmRichMarkdown(node: JSONContent): string {
       if (mark.type === 'bold') text = '**' + text + '**'
       if (mark.type === 'italic') text = '*' + text + '*'
       if (mark.type === 'strike') text = '~~' + text + '~~'
-      if (mark.type === 'link' && safeHref(String(mark.attrs?.href ?? ''))) text = '[' + text + '](' + String(mark.attrs!.href).replace(/\(/g, '%28').replace(/\)/g, '%29') + ')'
+      if (mark.type === 'link' && (libraryHref(String(mark.attrs?.href)) || safeHref(String(mark.attrs?.href ?? '')))) text = '[' + text + '](' + String(mark.attrs!.href).replace(/\(/g, '%28').replace(/\)/g, '%29') + ')'
     }
     return text
   }
   if (node.type === 'hardBreak') return '  \n'
   if (node.type === 'horizontalRule') return '\n---\n\n'
   if (node.type === 'codeBlock') return '```\n' + (node.content ?? []).map(item => item.text ?? '').join('') + '\n```\n\n'
-  if (node.type === 'bulletList' || node.type === 'orderedList') return (node.content ?? []).map((item, index) => {
-    const marker = node.type === 'bulletList' ? '- ' : `${Number(node.attrs?.start ?? 1) + index}. `
-    return marker + crmRichMarkdown(item).trimEnd().replace(/\n/g, '\n' + ' '.repeat(marker.length)) + '\n'
+  if (node.type === 'taskList' || node.type === 'bulletList' || node.type === 'orderedList') return (node.content ?? []).map((item, index) => {
+    const marker = node.type === 'taskList' ? '- [' + (item.attrs?.checked ? 'x' : ' ') + '] ' : node.type === 'bulletList' ? '- ' : `${Number(node.attrs?.start ?? 1) + index}. `
+    return marker + crmRichMarkdown(item).trimEnd().replace(/\n/g, '\n' + ' '.repeat(node.type === 'taskList' ? 2 : marker.length)) + '\n'
   }).join('') + '\n'
   if (node.type === 'blockquote') return children().trimEnd().split('\n').map(line => '> ' + line).join('\n') + '\n\n'
   if (node.type === 'heading') return '#'.repeat(Number(node.attrs?.level ?? 2)) + ' ' + children() + '\n\n'
@@ -98,7 +116,7 @@ export async function resolveCrmNoteMentions(value: string, search: CrmMentionSe
   return changed ? crmRichMarkdown(content).trimEnd() : value
 }
 
-export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (query: string, signal?: AbortSignal) => Promise<{ label: string; href: string; kind: string }[]>; toolbar?: boolean; value?: string; label: string; disabled?: boolean; onChange?: (value: string) => void; onSubmit?: () => void }) {
+export function mountCrmEditor(host: HTMLElement, options: { libraryMentions?: boolean; searchMentions?: (query: string, signal?: AbortSignal) => Promise<{ label: string; href: string; kind: string }[]>; toolbar?: boolean; value?: string; label: string; disabled?: boolean; onChange?: (value: string) => void; onSubmit?: () => void }) {
   const doc = host.ownerDocument, tools = doc.createElement('div'), body = doc.createElement('div'), linkForm = doc.createElement('div'), url = doc.createElement('input'), feedback = doc.createElement('small')
   host.classList.add('crm-rich-editor'); tools.className = 'crm-rich-tools'; tools.setAttribute('role', 'toolbar'); tools.setAttribute('aria-label', options.label + ' formatting')
   body.className = 'crm-rich-body'; linkForm.className = 'crm-rich-link'; linkForm.hidden = true
@@ -108,7 +126,7 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
   const menu = doc.createElement('div')
   menu.className = 'crm-mention-options'
   menu.setAttribute('role', 'listbox')
-  menu.setAttribute('aria-label', 'CRM mentions')
+  menu.setAttribute('aria-label', options.libraryMentions ? 'Library files' : 'CRM mentions')
   let generation = 0, active = 0, timer: ReturnType<typeof setTimeout> | undefined
   let pendingSearch: AbortController | undefined
   let matches: { label: string; href: string; kind: string }[] = []
@@ -121,6 +139,7 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
     }
   }
   function positionMentions() {
+    if (options.libraryMentions) return
     const bounds = host.getBoundingClientRect()
     let caret
     try { caret = editor.view.coordsAtPos(editor.state.selection.from) } catch { return }
@@ -170,7 +189,7 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
         const decoration = Decoration.inline(range.from, range.to, { class: 'crm-mention-match' })
         editor.view.dispatch(editor.state.tr.setMeta(mentionPreview, DecorationSet.create(editor.state.doc, [decoration])))
       }
-    } else menu.textContent = 'No saved people or companies match.'
+    } else menu.textContent = options.libraryMentions ? 'No matching files.' : 'No saved people or companies match.'
     positionMentions()
   }
   function refreshMentions() {
@@ -188,10 +207,10 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
     menu.hidden = false
     if (immediate.length) showMatches(immediate, range, query)
     else {
-      menu.textContent = query ? 'Searching CRM…' : 'Type a person or company name…'
+      menu.textContent = options.libraryMentions ? 'Searching Library…' : query ? 'Searching CRM…' : 'Type a person or company name…'
       positionMentions()
     }
-    if (!query) return
+    if (!query && !options.libraryMentions) return
     const controller = new AbortController()
     pendingSearch = controller
     timer = setTimeout(async () => {
@@ -208,12 +227,12 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
           row.href === immediate[i].href && row.label === immediate[i].label && row.kind === immediate[i].kind)) return
         showMatches(rows, range, query)
       } catch {
-        if (version === generation) { matches = []; menu.textContent = 'CRM search unavailable'; positionMentions() }
+        if (version === generation) { matches = []; menu.textContent = options.libraryMentions ? 'Library search unavailable' : 'CRM search unavailable'; positionMentions() }
       }
     }, 65)
   }
   const openLink = () => { if (!editor.isEditable) return; bookmark = { from: editor.state.selection.from, to: editor.state.selection.to }; url.value = String(editor.getAttributes('link').href ?? ''); linkForm.hidden = false; url.focus() }
-  const editor = new Editor({ element: body, extensions: [MentionPreview, StarterKit.configure({ link: { openOnClick: false, protocols: ['http', 'https'], isAllowedUri: href => !!safeHref(href) } })], content: crmRichContent(value), editable: !options.disabled,
+  const editor = new Editor({ element: body, extensions: [MentionPreview, ...taskListExtensions, StarterKit.configure({ link: { openOnClick: false, protocols: ['http', 'https'], isAllowedUri: href => !!(libraryHref(href) || safeHref(href)) } })], content: crmRichContent(value), editable: !options.disabled,
     editorProps: { attributes: { role: 'textbox', 'aria-label': options.label, 'aria-multiline': 'true', spellcheck: 'true' },
       handleKeyDown: (view, event) => {
         if (event.isComposing || view.composing || !view.editable) return false
@@ -271,7 +290,7 @@ export function mountCrmEditor(host: HTMLElement, options: { searchMentions?: (q
   host.replaceChildren(...(options.toolbar === false ? [] : [tools]), linkForm, body, menu, feedback)
   closeMentions()
   editor.on('selectionUpdate', refreshMentions).on('update', refreshMentions).on('blur', closeMentions).on('destroy', closeMentions)
-  return { get value() { return value }, focus: () => editor.commands.focus(), setValue(next: string) { if (next !== value) { value = next; editor.commands.setContent(crmRichContent(next), { emitUpdate: false }) } }, setDisabled(disabled: boolean) { editor.setEditable(!disabled); host.querySelectorAll('button').forEach(button => { button.disabled = disabled }) }, destroy() { editor.destroy(); host.replaceChildren() } }
+  return { editor, openLink, get value() { return value }, focus: () => editor.commands.focus(options.libraryMentions ? 'end' : undefined), setValue(next: string) { if (next !== value) { value = next; editor.commands.setContent(crmRichContent(next), { emitUpdate: false }) } }, setDisabled(disabled: boolean) { editor.setEditable(!disabled); host.querySelectorAll('button').forEach(button => { button.disabled = disabled }) }, destroy() { editor.destroy(); host.replaceChildren() } }
 }
 
 export function renderCrmText(host: HTMLElement, value: string) {
@@ -281,17 +300,29 @@ export function renderCrmText(host: HTMLElement, value: string) {
     if (node.type === 'text') {
       let element: Node = doc.createTextNode(node.text ?? '')
       for (const mark of node.marks ?? []) {
-        const href = mark.type === 'link' ? safeHref(String(mark.attrs?.href ?? '')) : null
+        const internal = mark.type === 'link' && libraryHref(String(mark.attrs?.href ?? ''))
+        const href = mark.type === 'link' ? internal || safeHref(String(mark.attrs?.href ?? '')) : null
         if (mark.type === 'link' && !href) continue
         const wrapper = doc.createElement(mark.type === 'bold' ? 'strong' : mark.type === 'italic' ? 'em' : mark.type === 'code' ? 'code' : mark.type === 'strike' ? 's' : 'a')
-        if (href) { wrapper.setAttribute('href', href); wrapper.setAttribute('target', '_blank'); wrapper.setAttribute('rel', 'noopener noreferrer') }
+        if (href) { wrapper.setAttribute('href', href); if (!internal) wrapper.setAttribute('target', '_blank'); wrapper.setAttribute('rel', 'noopener noreferrer') }
         wrapper.append(element); element = wrapper
       }
       return element
     }
-    const tags: Record<string, string> = { doc: 'div', paragraph: 'p', heading: 'h3', bulletList: 'ul', orderedList: 'ol', listItem: 'li', blockquote: 'blockquote', codeBlock: 'pre', hardBreak: 'br', horizontalRule: 'hr' }
+    const tags: Record<string, string> = { doc: 'div', paragraph: 'p', heading: 'h3', taskList: 'ul', taskItem: 'li', bulletList: 'ul', orderedList: 'ol', listItem: 'li', blockquote: 'blockquote', codeBlock: 'pre', hardBreak: 'br', horizontalRule: 'hr' }
     const element = doc.createElement(tags[node.type ?? ''] ?? 'div')
-    for (const child of node.content ?? []) element.append(render(child))
+    if (node.type === 'taskList') element.dataset.type = 'taskList'
+    if (node.type === 'taskItem') {
+      const box = doc.createElement('input')
+      box.type = 'checkbox'
+      box.disabled = true
+      box.checked = !!node.attrs?.checked
+      box.setAttribute('aria-label', 'Task completed')
+      element.append(box)
+    }
+    const container = node.type === 'taskItem' ? doc.createElement('div') : element
+    if (container !== element) element.append(container)
+    for (const child of node.content ?? []) container.append(render(child))
     return element
   }
   host.replaceChildren(render(crmRichContent(value)))

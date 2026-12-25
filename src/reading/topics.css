@@ -56,7 +56,7 @@
 .topic-assign input[type=checkbox] { accent-color:var(--kb-accent); }
 .topic-assign small { display:block; color:var(--kb-muted); margin-top:4px; font-size:10px; }
 .topic-home :is(a,button,input,summary):focus-visible { outline:2px solid var(--kb-accent); outline-offset:3px; }
-@media(max-width:800px) { .knowledge-workbench .topic-home { padding:23px 19px 45px; }.topic-home-layout { grid-template-columns:1fr; gap:25px; }.topic-index nav { display:flex; max-height:none; overflow:auto; }.topic-index nav a { flex-shrink:0; max-width:210px; }.topic-create { max-width:360px; margin-top:12px; }.topic-home-heading { align-items:flex-start; margin-bottom:22px; }.topic-home-heading > a { font-size:10px; max-width:135px; }.topic-welcome { padding-top:15px; }.topic-tabs { gap:18px; }.topic-section { padding-top:24px; } }
+@media(max-width:800px) { .knowledge-workbench .topic-home { padding:23px 19px 45px; }.topic-home-layout { grid-template-columns:1fr; gap:25px; }.topic-index nav { display:flex; max-height:none; overflow:auto; }.topic-index nav a { flex-shrink:0; max-width:210px; }.topic-create { max-width:360px; margin-top:12px; }.topic-home-heading { align-items:flex-start; margin-bottom:22px; }.topic-welcome { padding-top:15px; }.topic-tabs { gap:18px; }.topic-section { padding-top:24px; } }
 
 .topic-passage-list { padding:24px 0 12px; border-bottom:1px solid var(--kb-line); }
 .concept-list-header,.concept-reference-heading,.concept-reference footer,.concept-reference-filters,.concept-aliases form { display:flex; align-items:center; }
@@ -101,3 +101,15 @@
 
 .concept-list-header,.concept-reference-filters { flex-wrap:wrap; row-gap:.4rem; }
 .concept-reference-main,.concept-extra a { overflow-wrap:anywhere; }
+
+/* Topic names can be much longer than the action label. */
+.topic-actions { flex-wrap:wrap; }
+.topic-actions > a:first-child { flex:none; }
+.topic-actions .concept-actions { min-width:0; max-width:100%; }
+.knowledge-workbench .concept-actions .knowledge-button {
+  max-width:100%; white-space:normal; overflow-wrap:anywhere; text-align:center;
+}
+@media (max-width:600px) {
+  .topic-actions .concept-actions { width:100%; }
+  .topic-actions .concept-actions .knowledge-button { width:100%; min-height:var(--wv-regular); }
+}

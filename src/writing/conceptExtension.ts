@@ -17,31 +17,41 @@ export function conceptExtension(terms: () => ConceptTerm[]) {
     addProseMirrorPlugins() {
       let lastTerms: ConceptTerm[] | undefined, lastDoc: DocNode | undefined
       let match = conceptMentions([]), decorations = DecorationSet.empty
+      // ProseMirror reuses untouched text blocks. Cache relative offsets so
+      // typing above a long paragraph never rescans that paragraph's prose.
+      let blocks = new WeakMap<DocNode, ReturnType<typeof match>>()
       let pointerStart: { x: number; y: number } | undefined
       return [new Plugin({
         props: {
           decorations(state) {
             const options = terms()
             if (state.doc === lastDoc && lastTerms === options) return decorations
-            if (lastTerms !== options) { match = conceptMentions(options); lastTerms = options }
+            if (lastTerms !== options) { match = conceptMentions(options); lastTerms = options; blocks = new WeakMap() }
             lastDoc = state.doc
             const hits: Decoration[] = []
             if (options.length) state.doc.descendants((node, pos) => {
               if (node.type.spec.code || node.type.name === 'writingCitation') return false
               if (!node.isTextblock) return
-              let text = '', start = pos + 1
-              const flush = () => {
-                for (const hit of match(text)) hits.push(Decoration.inline(start + hit.from, start + hit.to, {
-                  nodeName: 'a', tabindex: '0', href: topicHref(hit.id), 'data-writing-concept': hit.id, class: 'writing-concept-mention', title: 'Open recognized concept',
-                }))
-                text = ''
+              let matches = blocks.get(node)
+              if (!matches) {
+                const local: ReturnType<typeof match> = []
+                let text = '', start = 0
+                const flush = () => {
+                  for (const hit of match(text)) local.push({ id: hit.id, from: start + hit.from, to: start + hit.to })
+                  text = ''
+                }
+                node.forEach((child, offset) => {
+                  if (!child.isText || child.marks.some(mark => ['code', 'link', 'writingMaterialLink', 'writingSourceLink', 'writingQuote', conceptMark].includes(mark.type.name))) { flush(); return }
+                  if (!text) start = 1 + offset
+                  text += child.text || ''
+                })
+                flush()
+                blocks.set(node, local)
+                matches = local
               }
-              node.forEach((child, offset) => {
-                if (!child.isText || child.marks.some(mark => ['code', 'link', 'writingQuote', conceptMark].includes(mark.type.name))) { flush(); return }
-                if (!text) start = pos + 1 + offset
-                text += child.text || ''
-              })
-              flush()
+              for (const hit of matches) hits.push(Decoration.inline(pos + hit.from, pos + hit.to, {
+                nodeName: 'a', tabindex: '0', href: topicHref(hit.id), 'data-writing-concept': hit.id, class: 'writing-concept-mention', title: 'Open recognized concept',
+              }))
               return false
             })
             decorations = DecorationSet.create(state.doc, hits)

@@ -1,3 +1,4 @@
+import { materialHref } from './materialHref.ts'
 import { useBookshelfCover } from '../bookshelf/useCover.ts'
 import { useBookshelf } from '../bookshelf/store.ts'
 import './mentionOptions.css'
@@ -70,7 +71,7 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
     const dom = scope
     if (!dom) return
     const target = (event: Event) => event.target instanceof Element && dom.contains(event.target)
-      ? event.target.closest<HTMLAnchorElement>('a[data-crm-company], a[data-crm-person], a[data-writing-thinker], a[data-writing-material]') : null
+      ? event.target.closest<HTMLAnchorElement>('a[data-crm-company], a[data-crm-person], a[data-writing-thinker], a[data-writing-material]:not([data-material-kind="reference"])') : null
     const open = (event: Event) => {
       const link = target(event)
       if (!link) return
@@ -136,7 +137,7 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
   const { crmCompany, crmPerson, writingThinker, writingMaterial, materialKind } = anchor.dataset
   const book = useBookshelf.getState().books.find(book=>book.id===writingMaterial)
   const kind = writingMaterial ? 'Source' : crmCompany ? 'Company' : crmPerson ? 'Person' : 'Profile'
-  const href = writingMaterial ? (materialKind==='book'?'#/bookshelf?book=':'#/library?source=')+encodeURIComponent(writingMaterial) : writingThinker ? topicHref(writingThinker) : crmMentionHref((crmCompany || crmPerson)!, !!crmCompany)
+  const href = writingMaterial ? materialHref(materialKind, writingMaterial) : writingThinker ? topicHref(writingThinker) : crmMentionHref((crmCompany || crmPerson)!, !!crmCompany)
   const passagesHref = href + (writingThinker ? '&tab=mentions' : '&pane=mentions')
   const width = Math.min(240, innerWidth - 12)
   const left = Math.max(6, Math.min(rect.left, innerWidth - width - 6))
@@ -149,7 +150,7 @@ export function MentionOptions({ scope }: { scope: HTMLElement | null }) {
       {crmCompany && <CompanyHeader key={crmCompany} id={crmCompany} label={label} />}
       {crmPerson && <ContactHeader key={crmPerson} id={crmPerson} label={label} />}
       {writingThinker && <ThinkerHeader key={writingThinker} id={writingThinker} label={label} />}
-      {writingMaterial && <MaterialHeader id={writingMaterial} label={label}/>}
+      {writingMaterial && materialKind !== 'reference' && <MaterialHeader id={writingMaterial} label={label}/>}
       <a href={writingMaterial && book?.sourceId ? '#/library?source='+encodeURIComponent(book.sourceId) : href}>{writingMaterial ? 'Open source' : writingThinker ? 'Open profile' : 'Open '+kind.toLowerCase()+' profile'}</a>
       {(crmPerson || writingThinker) && <a href={'#/profiles?file='+encodeURIComponent(crmPerson ? 'crm:'+crmPerson : 'topic:'+writingThinker)}>Open name file</a>}
       {writingMaterial ? <a href={materialKind==='book' ? href : book?.sourceId ? '#/library?source='+encodeURIComponent(book.sourceId) : href}>Open notes</a> : <a href={passagesHref}>View mentioned passages</a>}

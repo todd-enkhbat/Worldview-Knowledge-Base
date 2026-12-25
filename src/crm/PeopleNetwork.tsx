@@ -158,7 +158,7 @@ export default function PeopleNetwork({ onSelectPerson, groupId, initialQuery = 
   </>, [map, pool, focused, related, detailed, term, matchingIds, focusId, onSelectPerson, choosePerson, moveFocus, labelScale, labelSize, hubHeight])
   return <section className="crm-network crm-network-browser">
     <header className="crm-network-toolbar"><div><UsersThree size={19} /><strong>People map</strong><span>{pool.length.toLocaleString()} people · {map.edges.filter(edge => edge.kind === 'relationship').length.toLocaleString()} confirmed connections · {map.isolated.toLocaleString()} unconnected</span></div>
-      <label className="crm-search"><MagnifyingGlass size={16} /><input aria-label="Find someone on the map" value={query} placeholder="Find a person, role or organization" onChange={e => { setQuery(e.target.value); setFocus('') }} onKeyDown={e => { if (e.key === 'Enter' && matches[0]) { e.preventDefault(); choosePerson(matches[0].id) } }} /></label>
+      <label className="crm-search"><MagnifyingGlass size={16} /><input aria-label="Find someone on the map" value={query} placeholder="Person, role or organization" onChange={e => { setQuery(e.target.value); setFocus('') }} onKeyDown={e => { if (e.key === 'Enter' && matches[0]) { e.preventDefault(); choosePerson(matches[0].id) } }} /></label>
     </header>
     <div className="crm-network-filters">
       {!groupId && <label>Group<select aria-label="Explore a network group" value={bucket} onChange={e => { setBucket(e.target.value); setFocus(''); setQuery('') }}><option value="">All groups</option>{[...graph.buckets].sort((a, b) => b[1].count - a[1].count || a[1].name.localeCompare(b[1].name)).map(([id, group]) => <option key={id} value={id}>{group.name} ({group.count})</option>)}</select></label>}

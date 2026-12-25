@@ -1,4 +1,4 @@
-import { Plus } from '@phosphor-icons/react'
+import { Plus, LinkSimple } from '@phosphor-icons/react'
 import { buildNameIndex, nameChoices, type Choice } from '../profiles/mentionIndex.ts'
 import { thinkerPortrait } from '../reading/thinkerPortraits.ts'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -13,19 +13,38 @@ import { saveNameFile, useReading } from '../reading/store.ts'
 import { mentionQuery } from './crmMentionModel.ts'
 
 type Query = NonNullable<ReturnType<typeof mentionQuery>>
-export function CrmMentionPicker({ editor }: { editor: Editor }) {
+export type ReferenceChoice = { label: string; href: string; kind: string }
+type MentionChoice = Choice & { reference?: string }
+export function CrmMentionPicker({ editor, references }: { editor: Editor; references?: ReferenceChoice[] }) {
   const id = useId(), [query, setQuery] = useState<Query | null>(null), [index, setIndex] = useState<MentionPerson[]>([]), [loading, setLoading] = useState(true), [reload, setReload] = useState(0), [selected, setSelected] = useState(0), [message, setMessage] = useState(''), [position, setPosition] = useState({ top: 0, left: 0 })
   const books = useBookshelf(state => state.books)
   const [thinkerError, setThinkerError] = useState('')
   const inserting = useRef(false)
   const topics = useReading(state => state.topics)
   const roster = useMemo(() => buildNameIndex(topics, books, index), [topics, books, index])
-  const people = useMemo(() => query ? nameChoices(roster, query.query, query.thinker) : [], [roster, query])
+  const people = useMemo<MentionChoice[]>(() => {
+    if (!query) return []
+    const names = nameChoices(roster, query.query, query.thinker)
+    if (!references || query.thinker) return names
+    const term = query.query.trim().toLowerCase()
+    const files = references.filter(row => row.label.toLowerCase().includes(term))
+      .sort((a,b) => a.label.toLowerCase().indexOf(term) - b.label.toLowerCase().indexOf(term))
+      .slice(0, 8).map(row => ({ id: row.href, reference: row.href, fullName: row.label, firstName: '', lastName: '', emails: [], jobTitle: row.kind }))
+    return [...names.filter(n => !n.create), ...files, ...names.filter(n => n.create)]
+  }, [roster, query, references])
   const live = useRef({ query, people, selected }), dismissed = useRef('')
   live.current = { query, people, selected }
-  async function insert(person: Choice) {
+  async function insert(person: MentionChoice) {
     const range = live.current.query, current = mentionQuery(editor)
     if (!range || !current || current.from !== range.from || current.to !== range.to || current.query !== range.query || current.thinker !== range.thinker || !live.current.people.includes(person) || !editor.isEditable) return
+    if (person.reference) {
+      editor.chain().focus().insertContentAt({ from: current.from, to: current.to }, [
+        { type: 'text', text: '@' + person.fullName, marks: [{ type: 'writingMaterialLink', attrs: { kind: 'reference', id: person.reference } }] },
+        { type: 'text', text: ' ' },
+      ]).run()
+      setQuery(null)
+      return
+    }
     const file = person.file
     // Use the original CRM atom for a private contact without a knowledge file, even from @@.
     if (!person.company && (current.thinker ? !file?.contact || file.topic || file.books.length : file && !file.contact)) {
@@ -111,8 +130,8 @@ export function CrmMentionPicker({ editor }: { editor: Editor }) {
     if (query) document.getElementById(id + '-' + selected)?.scrollIntoView?.({ block: 'nearest' })
   }, [query, selected, id])
   if (!query) return null
-  return createPortal(<div className="writing-crm-picker" style={{ top: position.top, left: position.left }} onMouseDown={event => event.preventDefault()}><header>{query.thinker ? 'Profiles & contacts' : 'People & companies'} <small>↑ ↓ · Enter · Esc</small></header><div id={id} role="listbox" aria-label={query.thinker ? 'Mention an author, thinker or character' : 'Mention a person or company'}>{people.map((person, index) => <button type="button" role="option" aria-selected={selected === index} id={`${id}-${index}`} key={(('company' in person && person.company) ? 'company:' : 'person:')+person.id} onMouseEnter={() => { live.current.selected = index; setSelected(index) }} onClick={() => insert(person)}>
-      {person.create ? <Plus aria-hidden="true" size={20} style={{ flex: '0 0 32px' }} /> : (person.file?.topic?.portrait || (!person.avatarAssetId && (query.thinker || !person.file?.contact) && !person.company)) ? <ThinkerIcon name={person.file?.name ?? person.fullName} /> : <CrmAvatar name={mentionName(person)} assetId={person.avatarAssetId} size={32} />}
+  return createPortal(<div className="writing-crm-picker" style={{ top: position.top, left: position.left }} onMouseDown={event => event.preventDefault()}><header>{query.thinker ? 'Profiles & contacts' : references ? 'People, topics & files' : 'People & companies'} <small>↑ ↓ · Enter · Esc</small></header><div id={id} role="listbox" aria-label={query.thinker ? 'Mention an author, thinker or character' : 'Mention a person or company'}>{people.map((person, index) => <button type="button" role="option" aria-selected={selected === index} id={`${id}-${index}`} key={(('company' in person && person.company) ? 'company:' : 'person:')+person.id} onMouseEnter={() => { live.current.selected = index; setSelected(index) }} onClick={() => insert(person)}>
+      {person.reference ? <LinkSimple size={20}/> : person.create ? <Plus aria-hidden="true" size={20} style={{ flex: '0 0 32px' }} /> : (person.file?.topic?.portrait || (!person.avatarAssetId && (query.thinker || !person.file?.contact) && !person.company)) ? <ThinkerIcon name={person.file?.name ?? person.fullName} /> : <CrmAvatar name={mentionName(person)} assetId={person.avatarAssetId} size={32} />}
       <span><strong style={{ overflowWrap: 'anywhere' }}>{person.create ? `Create profile “${mentionName(person)}”` : mentionName(person)}</strong>{!person.create && <small>{person.jobTitle || person.emails[0] || 'CRM contact'}</small>}</span>
     </button>)}</div>{!query.thinker && loading && !people.length && <p role="status">Opening your contacts…</p>}{!query.thinker && !loading && !message && !people.length && <p role="status">No person or company matches “{query.query.trim()}”. <a href="#/people">Open CRM to add them</a></p>}{thinkerError && <p role="alert">{thinkerError}</p>}{message && <p role="alert">{message}<button type="button" onClick={() => setReload(value => value + 1)}>Retry search</button></p>}</div>, editor.view.dom.closest('dialog[open]') ?? document.body)
 }

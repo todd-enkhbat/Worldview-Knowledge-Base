@@ -1,15 +1,22 @@
+import { conceptMentions } from '../writing/concepts.ts'
+import { usePersonalLibrary } from './personalLibrary.ts'
+import { RichEditor } from '../writing/RichEditor.tsx'
+import { emptyWritingContent, plainTextFromWriting } from '../writing/model.ts'
+import type { WritingNode } from '../writing/types.ts'
+import { noteDocument, ReaderNoteEditor } from './ReaderNoteEditor.tsx'
+import { CrmRichTextView } from '../crm/CrmRichText.tsx'
 import { recoverArticleBibliography } from '../bookshelf/pdfArticles.ts'
 import { placeholderPdfTitle } from '../knowledge/pdfBibliography.ts'
 import { ReadingProjects } from './ReadingProjects.tsx'
 import { folderTrail } from './hierarchy.ts'
 import { useBookshelf } from '../bookshelf/store.ts'
 import { scrollWithinReader } from './readerScroll.ts'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ArrowUpRight, Check, DownloadSimple, Highlighter, NotePencil, Plus, Star, Tag, TreeStructure, X } from '@phosphor-icons/react'
 import { getStore, getWorldGeneration, isRepoReady, useRepoStatus } from '../data/repo.ts'
 import { useAuth } from '../data/auth.ts'
 import type { KnowledgeSource, SourceVersion } from '../knowledge/types.ts'
-import { bulkUpdateReadingItems, addHighlight, addPdfHighlight, addReadingNote, assignTopics, createTopic, recordReadingProgress, removeHighlight, removePdfHighlight, removeReadingNote, updateHighlight, updatePdfHighlight, updateReadingItem, useReading } from './store.ts'
+import { bulkUpdateReadingItems, addHighlight, addPdfHighlight, addReadingNote, assignTopics, createTopic, recordReadingProgress, removeHighlight, removePdfHighlight, removeReadingNote, updateReadingNote, updateHighlight, updatePdfHighlight, updateReadingItem, useReading } from './store.ts'
 import type { ReadingHighlight, ReadingPdfHighlight } from './types.ts'
 import { QuoteCapture } from '../quotes/QuoteCapture.tsx'
 import { versionAuthor } from '../quotes/model.ts'
@@ -59,6 +66,19 @@ export default function AnnotatedReader(props: AnnotatedReaderProps) {
   return <ReaderSession key={`${account}:${getWorldGeneration()}:${props.source.id}`} {...props} />
 }
 
+// Older notes have no document marks. Decorate matches without interpreting
+// literal Markdown or changing whitespace and stored text.
+const PlainNote = memo(function PlainNote({ text, match }: { text: string; match: ReturnType<typeof conceptMentions> }) {
+  let offset = 0
+  const parts = []
+  for (const { id, from, to } of match(text)) {
+    parts.push(text.slice(offset, from), <a key={from} href={topicHref(id)} data-writing-concept={id}
+      className="writing-concept-mention">{text.slice(from, to)}</a>)
+    offset = to
+  }
+  return <p>{parts}{text.slice(offset)}</p>
+})
+
 function ReaderSession({ source, version, scrollRef, onReadVersion, onDownloadOriginal, downloading }: AnnotatedReaderProps) {
   const reading = useReading(), writer = useRepoStatus((state) => state.writer)
   const article = useBookshelf(state => state.books.find(book => !book.archivedAt && book.kind === 'article' && book.sourceId === source.id && book.sourceVersionId === version.id))
@@ -71,11 +91,15 @@ function ReaderSession({ source, version, scrollRef, onReadVersion, onDownloadOr
   const highlights = useMemo(() => [...textHighlights, ...pdfHighlights].sort((a, b) => a.createdAt - b.createdAt), [textHighlights, pdfHighlights])
   const notes = reading.notes.filter((entry) => entry.sourceId === source.id)
   const canonicalTopics = useMemo(() => resolveTopics([source], reading.topics, reading.items), [source, reading.topics, reading.items])
+  const library = usePersonalLibrary()
+  const terms = useMemo(() => resolveTopics(library.sources, reading.topics, reading.items)
+    .map(t => ({ id: t.id, label: t.name, aliases: t.terms })), [library.sources, reading.topics, reading.items])
+  const match = useMemo(() => conceptMentions(terms), [terms])
   const versionHighlights = useMemo(() => textHighlights.filter((entry) => entry.versionId === version.id), [textHighlights, version.id])
   const textElement = useRef<HTMLDivElement>(null), pendingLocate = useRef<string | null>(null)
   const [selection, setSelection] = useState<TextSelection | PdfSelection | null>(null), [comment, setComment] = useState(''), [color, setColor] = useState<ReadingHighlight['color']>('yellow')
   const [quoteSelection, setQuoteSelection] = useState<TextSelection | PdfSelection | null>(null)
-  const [tab, setTab] = useState<'highlights' | 'notes' | 'organize'>('highlights'), [note, setNote] = useState(''), [topic, setTopic] = useState('')
+  const [tab, setTab] = useState<'highlights' | 'notes' | 'organize'>('highlights'), [note, setNote] = useState(emptyWritingContent), [topic, setTopic] = useState('')
   const [error, setError] = useState(''), [saving, setSaving] = useState(false), [notice, setNotice] = useState('')
   const repair = useRef('')
   useEffect(() => {
@@ -151,6 +175,26 @@ function ReaderSession({ source, version, scrollRef, onReadVersion, onDownloadOr
     pendingLocate.current = null
   }, [version.id, versionHighlights, originalPdf, scrollRef])
   async function perform(action: () => Promise<unknown>) { setSaving(true); setError(''); try { await action() } catch (failure) { setError(failureText(failure)) } finally { setSaving(false) } }
+  const [edit, setEdit] = useState<{ id: string; content: WritingNode } | null>(null)
+  const [draftKey, setDraftKey] = useState(0)
+  const content = edit?.content ?? note
+  const submitted = plainTextFromWriting(content)
+  function startEdit(entry: typeof notes[number]) {
+    if (writer && !saving && !edit) setEdit({ id:entry.id, content:noteDocument(entry) })
+  }
+  function saveNote() {
+    if (!writer || saving || !submitted.trim()) return
+    void perform(async () => {
+      if (edit) {
+        await updateReadingNote(edit.id, submitted, content)
+        setEdit(null)
+      } else {
+        await addReadingNote(source.id, submitted, content)
+        setNote(emptyWritingContent()); setDraftKey(key => key + 1)
+      }
+      setNotice('Your note is saved with this source.')
+    })
+  }
   async function saveHighlight() {
     if (!selection) return
     const savedSelection = selection, savedComment = comment
@@ -194,7 +238,32 @@ function ReaderSession({ source, version, scrollRef, onReadVersion, onDownloadOr
     </div><aside className="reading-annotations" aria-label="Highlights, notes and organization"><ReadingProjects sourceId={source.id} disabled={!writer || saving} /><div className="reading-annotation-tabs" role="tablist" aria-label="Reading details" onKeyDown={(event) => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return; event.preventDefault(); const tabs = ["highlights", "notes", "organize"] as const; const next = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[2] : tabs[(tabs.indexOf(tab) + (event.key === "ArrowRight" ? 1 : 2)) % 3]; setTab(next); requestAnimationFrame(() => document.getElementById(`reading-tab-${next}`)?.focus()) }}>{([{ id: 'highlights', label: `Highlights ${highlights.length}`, icon: Highlighter }, { id: 'notes', label: `Notes ${notes.length}`, icon: NotePencil }, { id: 'organize', label: 'Organize', icon: Tag }] as const).map(({ id, label, icon: Icon }) => <button key={id} id={`reading-tab-${id}`} type="button" role="tab" tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} aria-controls={`reading-detail-${id}`} onClick={() => setTab(id)}><Icon size={15} />{label}</button>)}</div>
       <div id={`reading-detail-${tab}`} role="tabpanel" aria-labelledby={`reading-tab-${tab}`}>
       {tab === 'highlights' && <>{highlights.length ? highlights.map((entry) => <HighlightCard key={entry.id} highlight={entry} currentVersion={version.id} onLocate={() => locate(entry)} onFailure={setError} />) : <div className="reading-aside-empty"><Highlighter size={24} weight="thin" /><h3>Keep what stands out.</h3><p>Select a passage in the article, then save a highlight. Add your thoughts alongside it.</p></div>}</>}
-      {tab === 'notes' && <><form className="reading-note-form" onSubmit={(event) => { event.preventDefault(); const submitted = note; if (!submitted.trim()) return; void perform(async () => { await addReadingNote(source.id, submitted); setNote((current) => current === submitted ? '' : current); setNotice('Your note is saved with this source.') }) }}><label htmlFor="reading-note">Your thoughts on this source</label><textarea id="reading-note" value={note} rows={5} maxLength={20000} placeholder="What changed your mind? What would you connect this to?" onChange={(event) => setNote(event.target.value)} /><button className="knowledge-button" disabled={!writer || saving || !note.trim()}><Plus size={14} />Save note</button></form>{notes.map((entry) => <article className="reading-note" id={'annotation-' + entry.id} tabIndex={-1} key={entry.id}><p>{entry.text}</p><footer><time>{new Date(entry.createdAt).toLocaleDateString()}</time><button type="button" disabled={!writer || saving} aria-label="Remove note" onClick={() => void perform(() => removeReadingNote(entry.id))}><X size={13} /></button></footer></article>)}</>}
+      {tab === 'notes' && <>
+        <section className="reading-note-form" aria-label="Source note">
+          <ReaderNoteEditor library={library} terms={terms} key={edit?.id ?? draftKey} source={source} article={article} editing={!!edit}
+            value={content} onChange={next => edit ? setEdit({ ...edit, content:next }) : setNote(next)}
+            disabled={!writer || saving} submit={saveNote}/>
+          <div className="reader-note-actions" onMouseDown={event => { if (event.target instanceof Element && event.target.closest('button')) event.preventDefault() }}>
+            <button type="button" className="knowledge-button" disabled={!writer || saving || !submitted.trim()} onClick={saveNote}>
+              {edit ? <Check size={14}/> : <Plus size={14}/>}{edit ? 'Save changes' : 'Save note'}
+            </button>
+            {edit ? <button type="button" className="knowledge-button" disabled={saving} onClick={() => setEdit(null)}>Cancel</button>
+              : <small>@ Mention · / Commands</small>}
+          </div>
+        </section>
+        {notes.filter(entry => entry.id !== edit?.id).map(entry => <article className="reading-note" id={'annotation-' + entry.id} tabIndex={-1} key={entry.id}>
+          <div className="reader-saved-note" onClick={event => {
+            if (!(event.target as Element).closest('a,button,input,video,audio') && !window.getSelection()?.toString()) startEdit(entry)
+          }}>
+            {entry.content ? <RichEditor variant="notebook" documentId={entry.id} content={entry.content} topics={terms} editable={false} preview onChange={() => {}}/>
+              : entry.format === 'markdown' ? <CrmRichTextView value={entry.text}/> : <PlainNote text={entry.text} match={match}/>}
+          </div>
+          <footer><time>{new Date(entry.createdAt).toLocaleDateString()}</time>
+            <button type="button" disabled={!writer || saving || !!edit} aria-label="Edit note" onClick={() => startEdit(entry)}><NotePencil size={16}/>Edit</button>
+            <button type="button" disabled={!writer || saving || !!edit} aria-label="Remove note" onClick={() => void perform(() => removeReadingNote(entry.id))}><X size={15}/></button>
+          </footer>
+        </article>)}
+      </>}
       {tab === 'organize' && <div className="reading-organize"><label>Folder<select aria-label="File in folder" value={shelfItem?.folderId ?? item?.folderId ?? ''} disabled={!writer || saving} onChange={(event) => {
         const folderId = event.target.value || null
         void perform(() => bulkUpdateReadingItems(shelfItem ? [source.id, shelfItem.sourceId] : [source.id], { folderId }))

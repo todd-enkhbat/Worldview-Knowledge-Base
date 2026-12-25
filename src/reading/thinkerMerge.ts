@@ -1,5 +1,5 @@
 import type { ReadingSnapshot, ReadingTopic } from './types.ts'
-import { canonicalThinker, sameThinkerIdentity } from './thinkerIdentity.ts'
+import { canonicalThinker, sameThinkerIdentity, thinkerIdentityKeys } from './thinkerIdentity.ts'
 
 /** Keep old IDs as redirects so retained writing and immutable citations stay valid. */
 function retainedEntries<T extends {id:string}>(entries:T[]):T[] {
@@ -11,14 +11,45 @@ function retainedEntries<T extends {id:string}>(entries:T[]):T[] {
   }
   return [...byId.values()]
 }
-export function consolidateThinkers(snapshot: ReadingSnapshot): number {
+// Most profiles share no name or public ID. Only consider groups with an exact
+// key in common, in insertion order, and keep the full identity conflict checks.
+function groupThinkers(topics: readonly ReadingTopic[], firstOnly: boolean) {
   const groups: ReadingTopic[][] = []
-  for (const topic of snapshot.topics.filter(topic => topic.thinker)) {
-    const group = groups.find(group => group.some(member => sameThinkerIdentity(member,topic)) && new Set([...group,topic].flatMap(t => t.profile?.crmId !== undefined ? [t.profile.crmId] : [])).size <= 1 && new Set([...group,topic].flatMap(t => t.wikidataId ? [t.wikidataId] : [])).size <= 1)
-    if (group) group.push(topic); else groups.push([topic])
+  const byKey = new Map<string, Set<number>>()
+  for (const topic of topics) {
+    if (!topic.thinker) continue
+    const keys = thinkerIdentityKeys(topic)
+    if (topic.wikidataId) keys.push('id:' + topic.wikidataId)
+    const candidates = new Set<number>()
+    for (const key of keys) byKey.get(key)?.forEach(index => candidates.add(index))
+    let match = groups.length
+    for (const index of candidates) {
+      if (index >= match) continue
+      const group = groups[index]
+      if (group.some(member =>
+        (topic.profile?.crmId !== undefined && member.profile?.crmId !== undefined && member.profile.crmId !== topic.profile.crmId) ||
+        (topic.wikidataId && member.wikidataId && member.wikidataId !== topic.wikidataId))) continue
+      if (group.some(member => sameThinkerIdentity(member, topic))) match = index
+    }
+    if (match === groups.length) groups.push([topic])
+    else {
+      groups[match].push(topic)
+      if (firstOnly) return [groups[match]]
+    }
+    for (const key of keys) {
+      const bucket = byKey.get(key)
+      if (bucket) bucket.add(match)
+      else byKey.set(key, new Set([match]))
+    }
   }
+  return groups.filter(group => group.length > 1)
+}
+export function hasDuplicateThinkers(topics: readonly ReadingTopic[]) {
+  return groupThinkers(topics, true).length > 0
+}
+export function consolidateThinkers(snapshot: ReadingSnapshot): number {
   const redirects = new Map<string,string>()
-  for (const group of groups.filter(group => group.length > 1)) {
+  for (const group of groupThinkers(snapshot.topics, false)) {
     const target = canonicalThinker(group)!
     // Prefer the spelling with diacritics, keeping the oldest stable profile ID.
     const preferred = [...group].sort((a,b) => (b.name.normalize('NFD').match(/\p{M}/gu)?.length ?? 0)-(a.name.normalize('NFD').match(/\p{M}/gu)?.length ?? 0))[0]

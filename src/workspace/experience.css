@@ -43,7 +43,8 @@
 .knowledge-workbench[data-theme] :is(.knowledge-button,.wv-button,.crm-button):not(.is-primary,[data-variant=primary],[data-variant=danger],[data-variant=quiet]) {
   background:var(--kb-panel);color:var(--kb-text);border-color:var(--kb-line)
 }
-.knowledge-workbench[data-theme] :is(.knowledge-button,.wv-button,.crm-button):enabled:hover {background:var(--kb-hover);border-color:var(--wv-stroke)}
+.knowledge-workbench[data-theme] :is(.knowledge-button,.crm-button,.wv-button) > svg {flex:none}
+.knowledge-workbench[data-theme] :is(.knowledge-button,.wv-button,.crm-button):is(:enabled,a[href]):hover {background:var(--kb-hover);border-color:var(--wv-stroke)}
 .knowledge-workbench[data-theme] :is(.knowledge-button.is-primary,.crm-button.is-primary,button.wv-button[data-variant=primary],.enki-submit,.enki-save-application,.dictionary-save) {
   background:var(--wv-green);color:var(--wv-on-green);border-color:transparent;font-weight:600;box-shadow:inset 0 1px #fff2,0 2px 4px #122e2310
 }
@@ -57,11 +58,22 @@
 .knowledge-workbench[data-theme] :is(.knowledge-tabs,.crm-entity-tabs,.book-detail-tabs) button {min-height:var(--wv-small);border-radius:8px}
 .knowledge-workbench[data-theme] :is(.knowledge-tabs,.crm-entity-tabs,.book-detail-tabs) button:is([aria-selected=true],[aria-pressed=true]) {color:var(--wv-green);background:var(--wv-soft)}
 .knowledge-workbench[data-theme] :is(.knowledge-scope-options,.crm-filter-panel,.crm-columns-panel,.workspace-command-menu,.bookshelf-dialog) {background:var(--kb-panel);color:var(--kb-text);border-radius:16px;border:1px solid var(--kb-line);box-shadow:0 18px 60px #06182533,0 4px 8px #0618250a}
-.knowledge-workbench[data-theme] dialog::backdrop {background:#05111d69;backdrop-filter:blur(4px)}
+.knowledge-workbench[data-theme] dialog::backdrop {background:#05111d75;backdrop-filter:none}
 .knowledge-workbench[data-theme] :is(.knowledge-error,.crm-error,.enki-error) {color:var(--kb-danger)}
 .knowledge-workbench[data-theme] :is(.knowledge-notice,.crm-notice,.bookshelf-notice,.knowledge-saved) {padding:10px 14px;background:var(--wv-soft);color:var(--wv-green);border:0;border-radius:10px}
 .knowledge-workbench[data-theme] :is(.knowledge-notice.is-error,.crm-error) {color:var(--kb-danger);background:color-mix(in srgb,var(--kb-danger) 8%,var(--kb-bg))}
 .knowledge-workbench[data-theme] :where(button,a,summary,input,textarea,select,[tabindex="0"]):focus-visible {outline:2px solid var(--wv-green);outline-offset:2px}
+/* Compound search fields have a single focus boundary, including the icon. */
+.knowledge-workbench[data-theme] :is(.bookshelf-search,.reading-file-search,.reading-graph-search,.writing-research-search,.crm-search,.knowledge-search-form,.atlas-search,.pf-search):has(> input:focus) {
+  outline:2px solid var(--wv-focus);
+  outline-offset:-2px;
+  box-shadow:none;
+}
+.knowledge-workbench[data-theme] :is(.bookshelf-search,.reading-file-search,.reading-graph-search,.writing-research-search,.crm-search,.knowledge-search-form,.atlas-search,.pf-search) > input:focus {
+  outline:none;
+  box-shadow:none;
+}
+
 .knowledge-workbench[data-theme] :is(.knowledge-nav,.knowledge-page,.crm-main,.crm-nav,.crm-table-scroll,.knowledge-reader-content,.ci-shell) {scrollbar-width:thin;scrollbar-color:var(--wv-stroke) transparent}
 .knowledge-workbench[data-theme] .knowledge-today .knowledge-capture {container:thought / inline-size;background:transparent;padding:0;box-shadow:none;border:0;color:var(--kb-text);overflow:visible}
 .knowledge-workbench[data-theme] .knowledge-today-heading {position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(118px,17cqi,150px);margin:0;overflow:hidden}
@@ -130,9 +142,8 @@ body[data-workspace-theme] .writing-crm-picker {width:min(320px,calc(100vw - 16p
 body[data-workspace-theme] .writing-crm-picker button[role=option] {border-radius:8px;min-height:44px}
 body[data-workspace-theme] .writing-crm-picker button[aria-selected=true] {box-shadow:inset 3px 0 var(--wv-green,#298275)}
 @media (max-width:760px){
- .knowledge-workbench[data-theme] .knowledge-top {min-height:52px;padding:6px 12px;gap:4px}
- .knowledge-workbench[data-theme] .knowledge-top :is(.knowledge-top-location,.knowledge-top-actions){gap:4px}
- .knowledge-workbench[data-theme] .knowledge-top .knowledge-top-actions :is(.knowledge-quick-capture,.knowledge-command-shortcut){padding-inline:6px}
+ .knowledge-workbench[data-theme] .knowledge-top {min-height:52px;padding:6px 10px;gap:12px}
+ .knowledge-workbench[data-theme] .knowledge-top .knowledge-top-actions{gap:4px}
  .knowledge-workbench[data-theme] .knowledge-today .knowledge-capture form {padding:0 12px 12px}
  .knowledge-workbench[data-theme] .knowledge-capture .knowledge-capture-save-actions button {padding-inline:8px;font-size:12px}
  .knowledge-workbench .wv-graph-return span {display:none}
@@ -147,18 +158,27 @@ body[data-workspace-theme] .writing-crm-picker button[aria-selected=true] {box-s
  .knowledge-workbench[data-theme] {--wv-small:44px;--wv-regular:44px;--wv-primary:44px}
  .knowledge-workbench[data-theme] :is(.knowledge-search-form input,.knowledge-capture textarea,.ci-editor textarea) {font-size:16px}
 }
+/* Keep page switches immediate. Move only the newly opened surface. */
 @media(prefers-reduced-motion:no-preference){
- .knowledge-workbench[data-theme] :where(button,a,summary,.enki-task,.ci-row,.knowledge-record-list>button) {transition:background-color 130ms,border-color 130ms,color 130ms,box-shadow 140ms,scale 90ms}
- .knowledge-workbench[data-theme] :is(.knowledge-button,.crm-button,.wv-button,.enki-submit,.knowledge-capture-shortcut,.knowledge-icon-button,.crm-icon):enabled:active {scale:.972}
- .knowledge-workbench[data-theme] :is(.workspace-command-menu,dialog[open],.crm-person-inspector,.crm-entity-inspector,.knowledge-companion,.knowledge-saved) {animation:wv-reveal 190ms var(--wv-ease)}
- .knowledge-workbench[data-theme] :is(.knowledge-scope-options,.crm-columns-panel,.crm-filter-panel,.wv-icon-tooltip),.writing-crm-picker,.crm-mention-options:not([hidden]) {animation:wv-reveal 120ms cubic-bezier(.22,.8,.24,1)}
- .knowledge-workbench[data-theme] .knowledge-page {animation:wv-page 155ms var(--wv-ease)}
+ .knowledge-workbench[data-theme] :is(.knowledge-button,.crm-button,.wv-button,.knowledge-capture-shortcut,.knowledge-icon-button,.crm-icon,.bookshelf-tool) {transition:scale 155ms var(--wv-ease)}
+ .knowledge-workbench[data-theme] :is(.knowledge-button,.crm-button,.wv-button,.knowledge-capture-shortcut,.knowledge-icon-button,.crm-icon,.bookshelf-tool):enabled:active {scale:.975;transition-duration:65ms}
+ .knowledge-workbench[data-theme] :is(dialog[open],.workspace-command-menu) {animation:wv-dialog 165ms var(--wv-ease)}
+ .knowledge-workbench[data-theme] .workspace-command-menu {transform-origin:50% 12%}
+ .knowledge-workbench[data-theme] dialog[open]::backdrop {animation:wv-dim 125ms ease-out}
+ .knowledge-workbench[data-theme] :is(.crm-person-inspector,.crm-entity-inspector,.knowledge-companion) {animation:wv-slide-in 175ms var(--wv-ease)}
+ /* Mention menus can be portaled outside the themed workbench. */
+ .knowledge-workbench[data-theme] :is(.knowledge-scope-options,.crm-columns-panel,.crm-filter-panel,.wv-icon-tooltip,.knowledge-saved),.writing-crm-picker,.crm-mention-options:not([hidden]) {animation:wv-reveal 115ms var(--wv-ease,cubic-bezier(.22,.8,.24,1))}
  .knowledge-workbench .enki-task-check:has(input:checked),.knowledge-saved>svg {animation:wv-check 210ms cubic-bezier(.22,.8,.24,1)}
- .knowledge-workbench .bookshelf-cover {transition:translate 180ms var(--wv-ease),box-shadow 180ms}
- .knowledge-workbench .bookshelf-cover:hover {translate:0 -3px}
- @keyframes wv-page {from {opacity:.72}}
- @keyframes wv-reveal {from{opacity:0;translate:0 5px}}
+ @keyframes wv-dim {from{opacity:0}}
+ @keyframes wv-dialog {from{opacity:0;translate:0 5px;scale:.988}}
+ @keyframes wv-slide-in {from{opacity:.3;translate:10px 0}}
+ @keyframes wv-reveal {from{opacity:0;translate:0 3px}}
  @keyframes wv-check {0%{scale:.8}55%{scale:1.12}100%{scale:1}}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine){
+ .knowledge-workbench .bookshelf-volume .bookshelf-cover {transition:translate 180ms var(--wv-ease),scale 180ms var(--wv-ease)}
+ .knowledge-workbench .bookshelf-volume:has(.bookshelf-volume-details>button:is(:hover,:focus-visible)) .bookshelf-cover {translate:0 -3px;scale:1.018}
+ .knowledge-workbench .bookshelf-volume:has(.bookshelf-volume-details>button:active) .bookshelf-cover {translate:0 0;scale:.99;transition-duration:75ms}
 }
 @media(prefers-reduced-motion:reduce){
  .knowledge-workbench :is(button,a,dialog,.knowledge-page,.knowledge-companion,.knowledge-saved,.bookshelf-cover,.enki-task),.writing-crm-picker,.crm-mention-options {animation:none!important;transition:none!important}
@@ -188,6 +208,8 @@ body[data-workspace-theme] .writing-crm-picker button[aria-selected=true] {box-s
  .knowledge-workbench[data-theme] .knowledge-capture-save-actions {display:grid;grid-template-columns:1fr 1fr;align-items:stretch}
  .knowledge-workbench[data-theme] .knowledge-capture-save-actions button {height:100%;white-space:normal;padding-inline:6px}
  .knowledge-workbench[data-theme] .knowledge-capture-save-actions button svg {display:none}
- .knowledge-workbench[data-theme] .crm-people-heading .crm-heading-actions {display:flex;flex-wrap:wrap;gap:4px}
- .knowledge-workbench[data-theme] .crm-people-heading .crm-heading-actions :is(.crm-button,.wv-button) {font-size:12px;padding-inline:6px;gap:4px}
+ .knowledge-workbench[data-theme] .crm-people-heading .crm-heading-actions {display:flex;flex-wrap:wrap;gap:8px;width:100%}
+ .knowledge-workbench[data-theme] .crm-people-heading .crm-heading-actions :is(.crm-button,.wv-button):not([data-icon-only]) {
+   flex:1 0 auto;min-height:var(--wv-regular);font-size:12px;padding-inline:12px;gap:6px;border-radius:var(--wv-control-radius)
+ }
 }

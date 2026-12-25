@@ -78,6 +78,6 @@ export type StoreChange =
   | { type: 'settings' }
   | { type: 'events' }
   | { type: 'assets'; ids: string[] }
-  | { type: 'kv'; keys: string[] }
+  | { type: 'kv'; keys: string[]; localPublisher?: symbol }
   | { type: 'wipe' }
   | { type: 'import' }

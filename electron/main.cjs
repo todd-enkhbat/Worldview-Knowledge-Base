@@ -242,6 +242,23 @@ function createWorkspaceWindow() {
   })
   view.webContents.on('did-navigate', (_event, url) => saveWorkspacePage(view, url))
   view.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => { if (isMainFrame) saveWorkspacePage(view, url) })
+  // A terminated renderer cannot recover through a keyboard reload. Reopen
+  // only the current local workspace, once per minute at most. A slow or
+  // unresponsive renderer may still contain live edits and must be left alone.
+  let lastRecovery = 0
+  view.webContents.on('render-process-gone', (_event, { reason }) => {
+    if (!['crashed', 'oom', 'abnormal-exit'].includes(reason) || window !== view ||
+        changing || stopping || !workspaceReady || view.isDestroyed()) return
+    const now = Date.now()
+    if (now - lastRecovery < 60000) {
+      dialog.showErrorBox('Worldview could not reopen this page', 'Reopen Worldview to retry. Saved work remains in your workspace.')
+      return
+    }
+    lastRecovery = now
+    void view.loadURL(origin + '/' + resumeWorkspacePage()).catch(() => {
+      if (!stopping && !view.isDestroyed()) dialog.showErrorBox('Could not reopen Worldview', 'Close this window and reopen your workspace.')
+    })
+  })
   view.once('ready-to-show', () => view.show())
   view.on('closed', () => { if (process.platform !== 'darwin') floatingCapture?.close(); if (window === view) window = null })
   window = view

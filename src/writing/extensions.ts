@@ -8,8 +8,8 @@ import { savedQuote } from './quoteLink.ts'
 import { conceptExtension } from './conceptExtension.ts'
 import type { ConceptTerm } from './concepts.ts'
 import { topicHref } from '../reading/topics.ts'
-import { Mark, Extension, Node, InputRule, textInputRule, wrappingInputRule, type JSONContent } from '@tiptap/core'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { Mark, Extension, Node, InputRule, textInputRule, type JSONContent } from '@tiptap/core'
+import { taskListExtensions } from '../taskList.ts'
 import StarterKit from '@tiptap/starter-kit'
 import { TextStyleKit } from '@tiptap/extension-text-style'
 import TextAlign from '@tiptap/extension-text-align'
@@ -21,6 +21,7 @@ import { Fragment } from '@tiptap/pm/model'
 import type { Editor } from '@tiptap/core'
 import { ReactNodeViewRenderer } from '@tiptap/react'
 import { WritingEmbedView, WritingMediaView } from './WritingMediaView.tsx'
+import { materialHref } from './materialHref.ts'
 import { safeWritingLink } from './model.ts'
 import type { WritingNode } from './types.ts'
 
@@ -125,7 +126,7 @@ const WritingMaterialLink = Mark.create({
   name:'writingMaterialLink', inclusive:false,
   addAttributes(){return {id:{default:''},kind:{default:'book'}}},
   renderHTML({mark}) {return ['a',{'data-writing-material':mark.attrs.id,'data-material-kind':mark.attrs.kind,
-    href:(mark.attrs.kind==='book'?'#/bookshelf?book=':'#/library?source=')+encodeURIComponent(mark.attrs.id),class:'writing-topic-link',tabindex:'0'},0]}
+    href:materialHref(mark.attrs.kind, mark.attrs.id),class:'writing-topic-link',tabindex:'0'},0]}
 })
 const WritingSourceLink = Mark.create({
   name: 'writingSourceLink', inclusive: false,
@@ -224,13 +225,7 @@ export function writingExtensions(options: { topics?: () => ConceptTerm[]; place
     StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, link: { openOnClick: false, autolink: false, linkOnPaste: false, defaultProtocol: 'https', isAllowedUri: (url) => safeWritingLink(url), HTMLAttributes: { tabindex: '0', target: '_blank', rel: 'noopener noreferrer' } } }),
     connectedLinesExtension(options.topics ?? (() => [])),
     WritingEmDash,
-    TaskList,
-    TaskItem.extend({
-      addInputRules() {
-        return [wrappingInputRule({ find: /^\[([ xX]?)\]$/, type: this.type,
-          getAttributes: ([, marker]) => ({ checked: marker.toLowerCase() === 'x' }) })]
-      },
-    }).configure({ nested: true }),
+    ...taskListExtensions,
     TextStyleKit.configure({ lineHeight: false }),
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Highlight.configure({ multicolor: true }),

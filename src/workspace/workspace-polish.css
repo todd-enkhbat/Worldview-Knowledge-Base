@@ -410,3 +410,13 @@ body[data-workspace-theme] .hud-dialog-frame .text-concrete { color: var(--kb-mu
 .knowledge-reader .knowledge-prose { font-size:13px; line-height:1.45; }
 .knowledge-reader .knowledge-prose p { margin-bottom:.65em; }
 .knowledge-evidence-prose :is(p,li,strong,em,h1,h2,h3,h4) { color:inherit; }
+
+/* Keep each attribution and its license together inside narrow Settings panels. */
+.fixture-credits { container-type: inline-size; }
+@container (max-width: 34rem) {
+  .fixture-credits table { min-width: 0; }
+  .fixture-credits thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .fixture-credits :is(table, tbody, tr, td) { display: block; overflow-wrap: anywhere; }
+  .fixture-credits tr { padding-block: 8px; }
+  .fixture-credits td { padding: 2px 0; }
+}

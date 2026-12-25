@@ -1,3 +1,5 @@
+import { shouldPublishSnapshot } from '../data/worldState.ts'
+import type { WritingNode } from '../writing/types.ts'
 import { changeTags } from '../profiles/tags.ts'
 import { consolidateThinkers } from './thinkerMerge.ts'
 import { resolveThinker, thinkerAliases, thinkerNamesMatch } from './thinkerIdentity.ts'
@@ -18,6 +20,8 @@ export const useReading = create<ReadingSnapshot & { loaded: boolean; busy: bool
 let boundStore: WorldStore | null = null, generation = 0
 let queue: Promise<unknown> = Promise.resolve()
 const cleanup: (() => void)[] = []
+const publisher = Symbol('reading')
+let opening: { epoch: number; promise: Promise<void> } | undefined
 interface Scope { store: WorldStore; generation: number; replacement: number }
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 const scope = (): Scope | null => isRepoReady() ? { store: getStore(), generation, replacement: getWorldGeneration() } : null
@@ -38,7 +42,7 @@ export async function refreshReading(): Promise<void> {
   const active = scope()!
   try {
     const snapshot = decodeReading(await active.store.getKv(READING_KV))
-    if (current(active) && snapshot.revision >= useReading.getState().revision) publish(snapshot)
+    if (current(active) && shouldPublishSnapshot(snapshot, useReading.getState())) publish(snapshot)
   } catch (error) { if (current(active)) useReading.setState({ error: message(error) }); throw error }
 }
 export async function initializeReading(): Promise<void> {
@@ -47,19 +51,23 @@ export async function initializeReading(): Promise<void> {
   if (boundStore !== store) {
     resetReading(); boundStore = store
     cleanup.push(subscribeRepo((change) => {
+      if (change.type === 'kv' && change.localPublisher === publisher) return
       if (boundStore !== store || !isRepoReady() || getStore() !== store) return
       if (change.type === 'wipe' || change.type === 'import') { generation++; queue = Promise.resolve(); useReading.setState({ profileTags:undefined, ...emptyReading(), loaded: false, busy: false, error: null }) }
       if (change.type === 'wipe' || change.type === 'import' || change.type === 'kv' && change.keys.includes(READING_KV)) void refreshReading().catch(() => {})
     }))
     cleanup.push(useRepoStatus.subscribe((status) => { if (!status.ready && boundStore === store) resetReading() }))
   }
-  await refreshReading()
+  if (opening?.epoch === generation) return opening.promise
+  const request = { epoch: generation, promise: refreshReading() }
+  opening = request
+  try { await request.promise } finally { if (opening === request) opening = undefined }
 }
 
 function mutate<T>(change: (snapshot: ReadingSnapshot, corpus: KnowledgeSnapshot) => T, needsCorpus = true): Promise<T> {
   if (!isRepoReady()) return Promise.reject(new Error('Open a workspace before changing reading data.'))
-  const initialization = initializeReading()
-  void initialization.catch(() => {})
+  const initialization = boundStore === getStore() && useReading.getState().loaded ? null : initializeReading()
+  void initialization?.catch(() => {})
   const requestedStore = getStore(), replacement = getWorldGeneration(), requestedGeneration = generation
   const task = queue.catch(() => {}).then(async () => {
     await initialization
@@ -75,11 +83,14 @@ function mutate<T>(change: (snapshot: ReadingSnapshot, corpus: KnowledgeSnapshot
       const before = JSON.stringify(snapshot)
       consolidateThinkers(snapshot)
       const result = change(snapshot, corpus ?? { schemaVersion: 1, revision: 0, sources: [], versions: [], passages: [], imports: [], proposals: [], jobs: [] })
-      if (before === JSON.stringify(snapshot)) return structuredClone(result)
+      if (before === JSON.stringify(snapshot)) {
+        if (shouldPublishSnapshot(snapshot, useReading.getState())) publish(snapshot)
+        return structuredClone(result)
+      }
       decodeReading(snapshot)
       snapshot.revision++
       if (!current(active)) throw changed()
-      await compareAndSwapWorldState(READING_KV, snapshot, expected)
+      await compareAndSwapWorldState(READING_KV, snapshot, expected, publisher)
       if (!current(active)) throw changed()
       publish(snapshot)
       return structuredClone(result)
@@ -193,10 +204,31 @@ export function updateHighlight(id: string, patch: { note?: string; color?: Read
 }
 export function removeHighlight(id: string): Promise<void> { return mutate((snapshot) => { snapshot.highlights = snapshot.highlights.filter((entry) => entry.id !== id) }) }
 function noteText(text: string) { const clean = text.trim(); if (!clean || clean.length > 100000) throw new Error('Write a note of 1 to 100,000 characters.'); return clean }
-export function addReadingNote(sourceId: string, text: string) {
-  return mutate((snapshot, corpus) => { sourceOf(corpus, sourceId); const now = Date.now(), note = { id: crypto.randomUUID(), sourceId, text: noteText(text), createdAt: now, updatedAt: now }; snapshot.notes.push(note); return note })
+export function addReadingNote(sourceId: string, text: string, body?: 'markdown' | WritingNode) {
+  return mutate((snapshot, corpus) => {
+    sourceOf(corpus, sourceId)
+    const now = Date.now()
+    const note = {
+      id: crypto.randomUUID(), sourceId, text: noteText(text), createdAt: now, updatedAt: now,
+      ...(body === 'markdown' ? { format:body } : body ? { content:body } : {}),
+    }
+    snapshot.notes.push(note)
+    return note
+  })
 }
-export function updateReadingNote(id: string, text: string) { return mutate((snapshot) => { const note = snapshot.notes.find((entry) => entry.id === id); if (!note) throw new Error('This reading note is no longer available.'); note.text = noteText(text); note.updatedAt = Date.now(); return note }) }
+export function updateReadingNote(id: string, text: string, body?: 'markdown' | WritingNode) {
+  return mutate(snapshot => {
+    const note = snapshot.notes.find(entry => entry.id === id)
+    if (!note) throw new Error('This reading note is no longer available.')
+    note.text = noteText(text)
+    delete note.content
+    delete note.format
+    if (body === 'markdown') note.format = body
+    else if (body) note.content = body
+    note.updatedAt = Date.now()
+    return note
+  })
+}
 export function removeReadingNote(id: string): Promise<void> { return mutate((snapshot) => { snapshot.notes = snapshot.notes.filter((entry) => entry.id !== id) }) }
 const topicTerms = (topic: ReadingTopic) => [topic.name, ...(topic.aliases ?? [])].map(normalized)
 export function updateProfileTags(key:string, aliases:string[], add:string[], remove?:string) {
@@ -317,7 +349,7 @@ export async function saveThinker(name: string) {
     topic.thinker = true
     topic.aliases = [...new Set([...(topic.aliases ?? []), ...thinkerAliases(name), name.trim()])].filter(alias => alias !== topic.name).slice(0, 50)
     return topic
-  })
+  }, false)
 }
 export function saveProfileEntry(name: string, input: { body: string; attachments?: import('./types.ts').ProfileAttachment[]; mentions?: import('./types.ts').NoteMention[]; target?: string; edit?: {id:string; original:string; originalAssets?:string[]} }) {
   return mutate(snapshot => {

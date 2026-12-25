@@ -1,7 +1,8 @@
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryStore } from '../../src/data/memoryStore.ts'
-import { closeRepo, completeFirstRun, getStore, initRepo, useRepoStatus } from '../../src/data/repo.ts'
+import { coverPreview } from '../../src/bookshelf/useCover.ts'
+import { compareAndSwapWorldState, getWorldGeneration, closeRepo, completeFirstRun, getStore, initRepo, useRepoStatus } from '../../src/data/repo.ts'
 import { archiveBook, archiveBookCollection, BOOKSHELF_KV, createBook, createBookCollection, createBookFromSource, decodeBookshelf, emptyBookshelf, getBookshelfOriginalReferences, initializeBookshelf, renameBookCollection, resetBookshelf, reorderBooks, restoreBookRevision, saveBookSnapshot, saveAttribution, removeAttribution, updateBook, useBookshelf } from '../../src/bookshelf/store.ts'
 import { readBookshelfOriginal, uploadBookshelfCover } from '../../src/bookshelf/media.ts'
 import { exportBookshelfJSON, importBookshelfFile } from '../../src/bookshelf/portability.ts'
@@ -191,4 +192,36 @@ it('repairs a filename stored as an embedded title in place without overwriting 
   await recoverArticleBibliography()
   expect(useBookshelf.getState().books).toMatchObject([{id:book.id,title:'My own title',authors:['My own author']}])
   resetKnowledge()
+})
+
+it('shares initial reads and ignores only the publishing store’s own save event', async () => {
+  resetBookshelf()
+  const reads = vi.spyOn(getStore(), 'getKv')
+  const count = () => reads.mock.calls.filter(([key]) => key === BOOKSHELF_KV).length
+  await Promise.all([initializeBookshelf(), initializeBookshelf(), initializeBookshelf()])
+  expect(count()).toBe(1)
+  reads.mockClear()
+  await createBook({ title: 'One read', authors: ['Writer'] })
+  expect(count()).toBe(1)
+  const other = decodeBookshelf(await getStore().getKv(BOOKSHELF_KV))
+  const prior = other.revision++
+  other.books[0].title = 'Changed elsewhere'
+  await compareAndSwapWorldState(BOOKSHELF_KV, other, prior)
+  await vi.waitFor(() => expect(useBookshelf.getState().books[0].title).toBe('Changed elsewhere'))
+})
+
+it('shares concurrent cover reads, retries after failure and still verifies originals on export', async () => {
+  const image = new NodeFile([new Uint8Array([137,80,78,71,13,10,26,10,0])], 'tiny.png', { type: 'image/png' }) as unknown as File
+  const id = await uploadBookshelfCover(image)
+  const store = getStore(), generation = getWorldGeneration()
+  const reads = vi.spyOn(store, 'getBlob').mockRejectedValueOnce(new Error('Unavailable'))
+  const preview = () => coverPreview(id, store, generation)
+  await expect(preview()).rejects.toThrow('Unavailable')
+  const [a, b] = await Promise.all([preview(), preview()])
+  expect(a).toBe(b)
+  expect(await preview()).toBe(a)
+  expect(reads).toHaveBeenCalledTimes(2)
+  await readBookshelfOriginal(id)
+  expect(reads).toHaveBeenCalledTimes(3)
+  await expect(coverPreview(id, store, generation + 1)).rejects.toThrow(/workspace changed/)
 })

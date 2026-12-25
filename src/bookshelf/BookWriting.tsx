@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import { bookNoteKey, canResumeBookNote, clearBookNote, pendingBookNotes, rememberBookNote, rememberUnreadableBookNote } from './bookDraftRecovery.ts'
 import {DeskAction,deskPref,putDeskPref} from './DeskActions.tsx'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowSquareOut, BookOpen, CaretDown, Check, CornersOut, DotsThree, FloppyDisk, Plus, Quotes, X, Books } from '@phosphor-icons/react'
 import type { Editor } from '@tiptap/core'
 import { useKnowledge } from '../knowledge/index.ts'
@@ -114,10 +114,17 @@ function NotebookSession({ book, hash, disabled, onCapture, beforeClose }: Noteb
   const chapters = bookChapters(lists?.find(row => row.bookId === book.id)?.names ?? [], docs, book.id)
   const [chapterError, setChapterError] = useState('')
   const chapterSelect = useRef<HTMLSelectElement>(null)
+  const restoreChapterFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (restoreChapterFocus.current && !mode && !switching && chapterSelect.current) {
+      restoreChapterFocus.current = false
+      chapterSelect.current.focus()
+    }
+  }, [mode, switching])
   function cancelChapter() {
     setMode(null)
     setChapterError('')
-    requestAnimationFrame(() => chapterSelect.current?.focus())
+    restoreChapterFocus.current = true
   }
   async function change(action: ChapterChange) {
     if (disabled || switching) return
@@ -142,7 +149,7 @@ function NotebookSession({ book, hash, disabled, onCapture, beforeClose }: Noteb
       }
       setMode(null)
       setName('')
-      if (action !== 'add') requestAnimationFrame(() => chapterSelect.current?.focus())
+      if (action !== 'add') restoreChapterFocus.current = true
     } catch (cause) {
       setChapterError(cause instanceof Error ? cause.message : 'The chapter could not be saved.')
     } finally { setSwitching(false) }

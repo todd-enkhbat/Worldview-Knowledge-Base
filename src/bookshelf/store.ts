@@ -1,3 +1,4 @@
+import { shouldPublishSnapshot } from '../data/worldState.ts'
 import { create } from 'zustand'
 import type { WorldStore } from '../data/WorldStore.ts'
 import { compareAndSwapWorldState, getStore, getWorldGeneration, isRepoReady, subscribeRepo, useRepoStatus } from '../data/repo.ts'
@@ -14,6 +15,8 @@ export * from './model.ts'
 export const useBookshelf = create<BookshelfSnapshot & { loaded: boolean; busy: boolean; error: string | null }>()(() => ({ ...emptyBookshelf(), loaded: false, busy: false, error: null }))
 let bound: WorldStore | null = null, epoch = 0, queue: Promise<unknown> = Promise.resolve()
 const cleanup: (() => void)[] = []
+const publisher = Symbol('bookshelf')
+let opening: { epoch: number; promise: Promise<void> } | undefined
 interface Scope { store: WorldStore; generation: number; epoch: number }
 const current = (scope: Scope) => isRepoReady() && getStore() === scope.store && bound === scope.store && getWorldGeneration() === scope.generation && epoch === scope.epoch
 const changed = () => new Error('The workspace changed. Reopen this bookshelf before saving.')
@@ -24,8 +27,10 @@ export async function refreshBookshelf(): Promise<void> {
   if (!isRepoReady()) return
   if (bound !== getStore()) return initializeBookshelf()
   const scope = { store: getStore(), generation: getWorldGeneration(), epoch }
-  try { const snapshot = decodeBookshelf(await scope.store.getKv(BOOKSHELF_KV)); if (current(scope) && snapshot.revision >= useBookshelf.getState().revision) publish(snapshot) }
-  catch (cause) { if (current(scope)) useBookshelf.setState({ error: message(cause) }); throw cause }
+  try {
+    const snapshot = decodeBookshelf(await scope.store.getKv(BOOKSHELF_KV))
+    if (current(scope) && shouldPublishSnapshot(snapshot, useBookshelf.getState())) publish(snapshot)
+  } catch (cause) { if (current(scope)) useBookshelf.setState({ error: message(cause) }); throw cause }
 }
 export async function initializeBookshelf(): Promise<void> {
   if (!isRepoReady()) return
@@ -33,33 +38,56 @@ export async function initializeBookshelf(): Promise<void> {
   if (bound !== store) {
     resetBookshelf(); bound = store
     cleanup.push(subscribeRepo((change) => {
+      if (change.type === 'kv' && change.localPublisher === publisher) return
       if (!isRepoReady() || getStore() !== store || bound !== store) return
       if (change.type === 'wipe' || change.type === 'import') { epoch++; queue = Promise.resolve(); useBookshelf.setState({ ...emptyBookshelf(), loaded: false, busy: false, error: null }) }
       if (change.type === 'wipe' || change.type === 'import' || change.type === 'kv' && change.keys.includes(BOOKSHELF_KV)) void refreshBookshelf().catch(() => {})
     }))
     cleanup.push(useRepoStatus.subscribe((status) => { if (!status.ready && bound === store) resetBookshelf() }))
   }
-  await refreshBookshelf()
+  if (opening?.epoch === epoch) return opening.promise
+  const request = { epoch, promise: refreshBookshelf() }
+  opening = request
+  try { await request.promise } finally { if (opening === request) opening = undefined }
 }
-function mutate<T>(change: (snapshot: BookshelfSnapshot, scope: Scope) => T | Promise<T>): Promise<T> {
+function mutate<T>(change: (snapshot: BookshelfSnapshot, scope: Scope) => T | Promise<T>, editId?: string): Promise<T> {
   if (!isRepoReady()) return Promise.reject(new Error('Open a workspace before saving to your bookshelf.'))
-  const initialization = initializeBookshelf(); void initialization.catch(() => {})
+  const initialization = bound === getStore() && useBookshelf.getState().loaded ? null : initializeBookshelf(); void initialization?.catch(() => {})
   const scope = { store: getStore(), generation: getWorldGeneration(), epoch }
   const task = queue.catch(() => {}).then(async () => {
     await initialization
     if (!current(scope)) throw changed()
     if (!useRepoStatus.getState().writer) throw new Error('This bookshelf is read only. Open the editing tab to save.')
     if (useRepoStatus.getState().interruptedImport) throw new Error('Finish backup recovery before editing your bookshelf.')
-    useBookshelf.setState({ busy: true, error: null })
+    if (!editId) useBookshelf.setState({ busy: true, error: null })
     try {
+      // An edit replaces one validated book and appends one revision. Other
+      // cards keep their references. CAS still rejects a stale base on disk.
+      const base = useBookshelf.getState()
+      if (editId && base.loaded && !base.error) {
+        const { schemaVersion, revision, books, history, shelves, imports, attributions } = base
+        const snapshot = { schemaVersion, revision, books: books.map(book => book.id === editId ? { ...book } : book),
+          history: history.slice(), shelves, imports, attributions }
+        const result = await change(snapshot, scope)
+        if (!current(scope)) throw changed()
+        if (snapshot.history.length !== history.length) {
+          snapshot.revision++
+          decodeBookshelf(snapshot)
+          await compareAndSwapWorldState(BOOKSHELF_KV, snapshot, revision, publisher)
+          if (!current(scope)) throw changed()
+          if (shouldPublishSnapshot(snapshot, useBookshelf.getState())) publish(snapshot)
+        }
+        return structuredClone(result)
+      }
       const snapshot = decodeBookshelf(await scope.store.getKv(BOOKSHELF_KV))
       if (!current(scope)) throw changed()
       const before = JSON.stringify(snapshot), expected = snapshot.revision, result = await change(snapshot, scope)
       if (!current(scope)) throw changed()
-      if (before !== JSON.stringify(snapshot)) { snapshot.revision++; decodeBookshelf(snapshot); if (!current(scope)) throw changed(); await compareAndSwapWorldState(BOOKSHELF_KV, snapshot, expected); if (!current(scope)) throw changed(); publish(snapshot) }
+      if (before !== JSON.stringify(snapshot)) { snapshot.revision++; decodeBookshelf(snapshot); if (!current(scope)) throw changed(); await compareAndSwapWorldState(BOOKSHELF_KV, snapshot, expected, publisher); if (!current(scope)) throw changed(); publish(snapshot) }
+      else if (shouldPublishSnapshot(snapshot, useBookshelf.getState())) publish(snapshot)
       return structuredClone(result)
     } catch (cause) { if (current(scope)) { await refreshBookshelf().catch(() => {}); useBookshelf.setState({ error: message(cause) }) } throw cause }
-    finally { if (current(scope)) useBookshelf.setState({ busy: false }) }
+    finally { if (!editId && current(scope)) useBookshelf.setState({ busy: false }) }
   })
   queue = task; return task
 }
@@ -188,7 +216,7 @@ export function updateBook(id: string, patch: BookPatch, expectedUpdatedAt: numb
     if (JSON.stringify(bookValue(next)) === JSON.stringify(bookValue(original))) return original
     retain(snapshot, original, 'edit', 'Before editing details')
     next.updatedAt = Math.max(Date.now(), original.updatedAt + 1); Object.assign(original, next); return original
-  })
+  }, id)
 }
 export function archiveBook(id: string, archived = true, expectedUpdatedAt?: number): Promise<ShelfBook> {
   return mutate((snapshot) => { const book = findBook(snapshot, id); if (expectedUpdatedAt !== undefined && book.updatedAt !== expectedUpdatedAt) throw new Error('This book changed before it could be moved. Reopen its details.'); if (!!book.archivedAt === archived) return book; retain(snapshot, book, archived ? 'archive' : 'restore', archived ? 'Before moving to Trash' : 'Before restoring from Trash'); book.archivedAt = archived ? Date.now() : null; book.updatedAt = Math.max(Date.now(), book.updatedAt + 1); return book })

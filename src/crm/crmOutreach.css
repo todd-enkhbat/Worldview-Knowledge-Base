@@ -64,3 +64,15 @@
 .crm-outreach-notice { display: flex; align-items: center; gap: 8px; border-left: 2px solid var(--kb-accent); background: var(--kb-panel); padding: 12px 15px; color: var(--kb-text) !important; }
 @media (max-width: 800px) { .crm-outreach-layout { grid-template-columns: minmax(140px, 180px) minmax(0, 1fr); } .crm-outreach-main { padding-left: 18px; } .crm-recipient-list { grid-template-columns: 1fr; } .crm-outreach-editor-heading { align-items: start; flex-direction: column; } .crm-message-preview > header { flex-direction: column; } .crm-message-preview > header select { max-width: none; } }
 @media (max-width: 550px) { .crm-outreach-heading { align-items: start; gap: 10px; } .crm-outreach-heading h2 { font-size: 23px; } .crm-outreach-heading p { font-size: 11px; } .crm-outreach-layout { grid-template-columns: minmax(0, 1fr); } .crm-outreach-list { display: flex; overflow-x: auto; padding: 12px 0; border-right: 0; border-bottom: 1px solid var(--kb-line); } .crm-outreach-list > button { flex: 0 0 165px; } .crm-outreach-list-empty { display: none; } .crm-outreach-main { padding-left: 0; } .crm-mail-send { flex-direction: column; align-items: stretch; } .crm-recipient-pagination { flex-wrap: wrap; } .crm-outreach input:not([type=checkbox]), .crm-outreach textarea, .crm-outreach select { font-size: 16px; } }
+
+.crm-outreach { container: outreach / inline-size; min-width: 0; width: 100%; }
+.crm-outreach-heading, .crm-outreach-editor-heading > div, .crm-send-confirmation > div,
+.crm-sequence-editor article > header, .crm-outreach-recipients > header { flex-wrap: wrap; }
+.crm-outreach-heading > div { flex: 1 1 260px; }
+@container outreach (max-width: 460px) {
+  .crm-outreach-heading { gap: 8px; }
+  .crm-outreach-heading > .knowledge-button { width: 100%; }
+  .crm-outreach-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .crm-outreach-tabs > button { justify-content: center; font-size: 12px; min-height: 44px; }
+  .crm-outreach-tabs > button svg { display: none; }
+}

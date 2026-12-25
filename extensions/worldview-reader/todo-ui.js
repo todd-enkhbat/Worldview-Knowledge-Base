@@ -9073,7 +9073,7 @@ var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescr
 	return t.json();
 };
 function te({ search: e, token: t, onText: n, value: r, onKeyDown: i, ...a }) {
-	let [o, s] = (0, b.useState)(null), [c, l] = (0, b.useState)([]), [u, d] = (0, b.useState)(""), [f, p] = (0, b.useState)(0), m = (0, b.useId)(), h = o === null ? null : r.slice(0, o).match(/(?:^|\s)(@@?)([^@\n\[\]]{1,100})$/), g = h?.[2].trim(), _ = h?.[1] === "@@";
+	let [o, s] = (0, b.useState)(null), [c, l] = (0, b.useState)([]), [u, d] = (0, b.useState)(""), [f, p] = (0, b.useState)(0), m = (0, b.useId)(), h = o === null ? null : r.slice(Math.max(0, o - 103), o).match(/(?:^|\s)(@@?)([^@\n[\]]{1,100})$/), g = h?.[2].trim(), _ = h?.[1] === "@@";
 	(0, b.useEffect)(() => {
 		let n = !0;
 		if (l([]), p(0), d(""), !g || !t) return;
@@ -9099,7 +9099,7 @@ function te({ search: e, token: t, onText: n, value: r, onKeyDown: i, ...a }) {
 	]);
 	function v(e, t) {
 		if (!h || o === null) return;
-		let i = o - h[1].length - h[2].length, a = "[" + e.label.replace(/[\[\]\n]/g, " ") + "](" + e.href.replace(/\)/g, "%29") + ") ", c = r.slice(0, i) + a + r.slice(o);
+		let i = o - h[1].length - h[2].length, a = "[" + e.label.replace(/[[\]\n]/g, " ") + "](" + e.href.replace(/\)/g, "%29") + ") ", c = r.slice(0, i) + a + r.slice(o);
 		c.length > 4e3 ? d("Shorten the task to insert this mention") : (n(c), s(null), t.focus(), requestAnimationFrame(() => t.setSelectionRange(i + a.length, i + a.length)));
 	}
 	return /* @__PURE__ */ (0, x.jsxs)("div", {
